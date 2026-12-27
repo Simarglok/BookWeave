@@ -2,7 +2,7 @@
 
 What BookWeave may and can read on `archiveofourown.org`. Studied on 27 December 2026 for [issue 3](https://github.com/Simarglok/BookWeave/issues/3).
 
-**In short:** the rules allow the planned features for private use, except AO3's own download files. In practice AO3 sends programs to separate servers that are often overloaded: four of our six requests were refused. An update can take hours. Before a reader is built, the owner has to answer the [questions](#questions-for-the-owner).
+**In short:** the rules allow the planned features for private use, except AO3's own download files. In practice AO3 sends programs to separate servers that are often overloaded: four of our six requests were refused. An update can take hours. The owner has decided [how to go on](#what-the-owner-decided).
 
 How sure each statement is:
 
@@ -58,7 +58,7 @@ On downloads by readers the terms set no rule of their own. They only exclude li
 
 Two limits on "allowed":
 
-- "An app that hosts AO3 content" is forbidden. A private library for one household is not meant by that, we assume; a BookWeave that anybody can open would be. See [question 2](#questions-for-the-owner).
+- "An app that hosts AO3 content" is forbidden. A BookWeave on the user's own computer is not meant by that, we assume; one that anybody can open would be. The project itself [offers no public service](#what-the-owner-decided).
 - AO3 may ban a program at its discretion, and it often has no room for programs (see [Pace](#pace)).
 
 There is no public API for reading: `/api/v2` needs a key and is made for importing archives (code: `app/controllers/api/v2/base_controller.rb`).
@@ -111,8 +111,8 @@ From the code (`application_controller.rb`, `works_controller.rb`):
 
 | Case | Answer for a visitor | What BookWeave does |
 | --- | --- | --- |
-| Adult (which ratings count is set in AO3's data) | 200 with a warning instead of the work: `p.caution`, a link with `view_adult=true`, and the work's entry | Never take it for an empty work. With the user's confirmation add `view_adult=true`; AO3 then sets a cookie of the same name. Send it back, or add the parameter to every address: a redirect drops it |
-| Only for registered users | Redirect to `/users/login?restricted=true&return_to=...` | "Needs an AO3 login". Keep the saved book, do not log in. In the lists for visitors such works are missing |
+| Adult (which ratings count is set in AO3's data) | 200 with a warning instead of the work: `p.caution`, a link with `view_adult=true`, and the work's entry | Never take it for an empty work. When the user has [chosen to load such works](#what-the-owner-decided), add `view_adult=true`; AO3 then sets a cookie of the same name. Send it back, or add the parameter to every address: a redirect drops it |
+| Only for registered users | Redirect to `/users/login?restricted=true&return_to=...` | "Needs an AO3 login". Keep the saved book. Signing in is [wanted, but not built before its study](#what-the-owner-decided). In the lists for visitors such works are missing |
 | Hidden by AO3 | Redirect to the login page without `restricted` | "Not available at the moment". Keep the book |
 | Not yet revealed (part of a collection) | 200 with a notice, no text | "Not revealed yet" |
 | Deleted, or the ID never existed | 404 (assumed: the code raises "record not found") | "Not found". Keep the book |
@@ -181,31 +181,21 @@ Read at commit `adf8573` of [BookSplice](https://github.com/Simarglok/BookSplice
 
 New in BookWeave: Cloudflare replaces e-mail addresses in the text, also invented ones, by `[email protected]` and keeps the address in `data-cfemail` ([FanFicFare issue 1462](https://github.com/JimmXinu/FanFicFare/issues/1462), November 2026). It has to be decoded, or the text is damaged. According to that issue AO3's own downloads show the same damage.
 
-## Questions for the owner
+## What the owner decided
 
-1. **AO3 often has no room for programs. How do we go on?**
-   - A. Build the reader with the pace above and accept that an update may take hours or fail for a day.
-   - B. Ask [AO3 Support](https://archiveofourown.org/support) first: describe BookWeave, its name and pace, and ask whether and how it may read. Only the owner can send this.
-   - C. Let the user hand over a file: AO3's HTML download or a page saved in the browser. BookWeave builds and updates the book from it. No request by the program, but no automatic checks.
-   - D. Leave AO3 out and begin with Ficbook.
+On 27 December 2026; the wording that counts is in the [decisions](../decisions.md).
 
-   Recommended: A and C, with B before the first beta. The terms allow A and AO3 keeps servers for programs, but its answer is uncertain; C works whatever AO3 does. A letter costs little and may bring a better way.
-2. **Who may open a BookWeave?** The terms forbid "an app that hosts" AO3 content.
-   - A. Only people with an account on the owner's server, no public pages, stated in the README.
-   - B. Leave it to whoever installs it.
+| Question | Decision | What follows here |
+| --- | --- | --- |
+| How to get the books | BookWeave loads them itself, and the user can hand over a downloaded file | The [pace](#pace) above applies; an update can take hours or fail for a day. A file needs no request by the program, but there are no automatic checks for it |
+| Who may open a BookWeave | It is a free application on the user's own computer, and the user is responsible. No public service or hosting by the project at this stage | The ban on "an app that hosts" AO3 content still applies to anyone who opens their BookWeave to the public |
+| Works for adults | The user chooses, within what AO3 offers them. BookWeave adds no rules of its own | See the proposal below |
+| Works only for registered users | Signing in from the application is to be worked out | Studied in [issue 9](https://github.com/Simarglok/BookWeave/issues/9), nothing is built before. Until then BookWeave says why such a work is not loaded, and accepts a file |
 
-   Recommended: A, and mention it in the letter to AO3.
-3. **Adult works.** The site asks each visitor to confirm.
-   - A. Each BookWeave user confirms once in the settings; without it such works are not loaded.
-   - B. Ask for every work.
-   - C. Never load them.
+Technical proposals, not decided by the owner:
 
-   Recommended: A. The program must not confirm on its own.
-4. **Works only for registered users.**
-   - A. Do not load them, say why, and accept a file from the user (1 C).
-   - B. Let the user give BookWeave an AO3 login.
-
-   Recommended: A. The authors chose to keep these works from visitors and programs, and a ban would hit the user's account.
+- **Adult works:** AO3 asks each visitor to confirm. One setting per user, confirmed once, instead of a question for every work. The program does not confirm on its own.
+- **Files:** AO3's HTML download, or a page saved in the browser.
 
 ## Not verified
 
