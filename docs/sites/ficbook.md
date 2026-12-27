@@ -2,7 +2,7 @@
 
 What BookWeave may and can read on [ficbook.net](https://ficbook.net). As of 27 December 2026, from issue #4.
 
-**Result: BookWeave must not read Ficbook automatically at the moment.** The user agreement forbids automated programs without special permission, and the site answers a program that names itself honestly with a security check. A module for Ficbook pages can be planned only after Ficbook has given permission. What remains without it are files the user has downloaded.
+**Result: BookWeave must not read Ficbook automatically at the moment.** According to a search excerpt that was not checked on the live page, the user agreement forbids automated programs without special permission. And the site answers a program that names itself honestly with a security check. A module for Ficbook pages can be planned only after Ficbook has given permission. What remains without it are files the user has downloaded.
 
 How sure each statement is:
 
@@ -54,9 +54,11 @@ Disallow: *printfic*
 Sitemap: https://ficbook.net/sitemap.xml
 ```
 
-It does not name `/readfic/`, `/series/` or `/tags/`. It is no permission: the agreement is stricter, and the stricter one applies.
+Further pages of a fandom's list are allowed (`/fanfiction/*?p=*`), further pages of a tag are not. The file does not name `/readfic/`, `/series/` or `/tags/`. It is no permission: the agreement is stricter, and the stricter one applies.
 
 ## What is allowed
+
+The column on the user agreement rests on the search excerpts above, not on the live page.
 
 | Planned feature | `robots.txt` | User agreement | For BookWeave |
 | --- | --- | --- | --- |
@@ -77,7 +79,7 @@ None of these pages was opened. Unless marked otherwise the source is the Ficboo
 | --- | --- | --- |
 | Work | `/readfic/<work>` | `<work>`: a number for older works, a UUID for newer ones. Keep it as text |
 | Chapter | `/readfic/<work>/<chapter>` | `<chapter>`: a number, also in works with a UUID |
-| Series | Linked from the work after «Серия:». Assumed: `/series/<number>` | The last part of the address |
+| Series | Linked from the work after «Серия:». Assumed: `/series/<number>` | The last part of the address (assumed) |
 | Tag | Linked from the work as `/tags/<tag>` | The last part of the address |
 | Fandom | `/fanfiction/<group>/<fandom>` (the last part is assumed) | The path |
 
@@ -93,14 +95,15 @@ None of these pages was opened. Unless marked otherwise the source is the Ficboo
 - **New chapter**: yes. The IDs in the list are enough, one request per work, except for works of one part (above).
 - **Corrected chapter**: the ID allows the decision to be applied, but whether the list shows that a text was changed is not known. FanFicFare reads one date per chapter; it can be the date of publication, which a correction would not move. Safe is only comparing the saved text with a newly loaded one, which costs one request per chapter.
 - **Deleted chapter**: its ID is missing from the list. The saved text stays.
-- A security check, an error or a page without the expected parts is never "no chapters".
+- **Only one chapter is left**: the list presumably disappears, as for every work of one part. A missing list counts as "one part" only if the text (`#content`) is there. If several chapters were saved before, all of them stay, the remaining one is found by comparing the text, and the user is told.
+- A security check, an error or a page with neither a list nor a text is never "no chapters".
 
 With files the user has downloaded, it is not known whether they contain chapter IDs. See [question 2](#questions-for-the-owner).
 
 ## Login and age
 
 - **Reading** works without an account, **downloading** files needs one, says a third-party page shown by the search (sense only, not checked). How often a file can be downloaded is limited: 10 times in 24 hours, 100 with a paid account, says the description of a [user script](https://greasyfork.org/en/scripts/436224-ficbook-notifications-improvement). Ficbook's own statement was not found.
-- **Age**: FanFicFare expects a block `#adultCoverWarning` on the work's page and removes it, so the page behind it seems to be complete (assumed). A user's guide on the site says a window asks for the age, usually once (index).
+- **Age**: FanFicFare expects a block `#adultCoverWarning` on the work's page. It removes the block only if its user has confirmed being an adult, and stops otherwise. So the page behind it seems to be complete (assumed). A user's guide on the site says a window asks for the age, usually once (index).
 - BookWeave would not confirm an age by itself. The user would confirm it once in the settings, and without that such a work is reported as "needs an age confirmation".
 - Whether some works are shown only to signed-in users is not known. Such a work would be reported as "needs a login". BookWeave does not sign in.
 
@@ -123,8 +126,8 @@ The pace is hardly the cause (assumed): this was the first ordinary page, a minu
 
 What Ficbook asks for comes first. Without other numbers:
 
-- One request at a time, 20 seconds between requests; each subscription checked once a day, spread over the day. Reason: `robots.txt` names no pace, and the only limit found is a report of [429 when chapters are loaded in a row](https://github.com/kaihotabito/figbook-downloader), which passes after 1 to 2 minutes. 20 seconds is a cautious guess, not a measured limit. A work with 60 chapters takes 20 minutes, which is fine in the background.
-- After 429 or 503: stop everything for this site and wait as long as `Retry-After` says. Without it 10 minutes, then double each time up to 24 hours. Continue with a single request. Reason: 10 minutes is well above the reported 1 to 2, and doubling keeps a busy site free of repeats.
+- One request at a time, 20 seconds between requests; each subscription checked once a day, spread over the day. Reason: `robots.txt` names no pace, and the only limit found is a report of [429 when chapters are loaded in a row](https://github.com/kaihotabito/figbook-downloader), where the advice is to wait 1 to 2 minutes (cited only for this report). 20 seconds is a cautious guess, not a measured limit. A work with 60 chapters takes 20 minutes, which is fine in the background.
+- After 429 or 503: stop everything for this site and wait for the longer of `Retry-After` and the program's own pause. This pause is 10 minutes at first and doubles each time up to 24 hours. Continue with a single request. Reason: 10 minutes is well above the reported 1 to 2, and doubling keeps a busy site free of repeats.
 - After 403 or a security check, recognised by `cf-mitigated: challenge` whatever the status: stop for this site, do not retry by itself, and tell the user. Reason: waiting does not solve it, and repeating looks like an attack.
 - In all these cases the saved book stays as it is, and the user sees that the site is busy or closed.
 
@@ -132,7 +135,7 @@ What Ficbook asks for comes first. Without other numbers:
 
 Looked at in BookSplice at commit `adf8573`.
 
-- `src/html.rs`, `xhtml()`: turns messy HTML into XHTML and drops scripts and forms. Fits as it is.
+- `src/html.rs`, `xhtml()`: turns messy HTML into XHTML and drops scripts and form controls; text inside a form stays. Fits as it is.
 - `src/webpage.rs`, `archive()`: built for AO3 downloads (`#x-preface`, `#x-chapters`). Nothing in it fits Ficbook.
 - `src/webpage.rs`, `sheet()`: keeps `white-space` from styles inside the file. Ficbook separates paragraphs with line breaks and `white-space: pre-wrap` from the site's own stylesheet ([source](https://github.com/JimmXinu/FanFicFare/blob/639a1fefbd9fbd9c04b109715f9e360620fe9369/fanficfare/defaults.ini)). Taken over unchanged, all paragraphs of a chapter would run together. They have to become `<p>` first.
 - `src/epub.rs` reads EPUB files, which importing a downloaded file needs.
