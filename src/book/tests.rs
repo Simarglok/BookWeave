@@ -5,7 +5,6 @@ use super::*;
 use crate::work::{Series, Status};
 use std::time::{Duration, UNIX_EPOCH};
 
-const COPIES_AND_TEXT: usize = 50_000_000;
 const LINK: &str = "https://site.example/works/7";
 
 fn clean(html: &str) -> String {
@@ -134,6 +133,18 @@ fn hostile_html_becomes_harmless() {
 fn anchors_spaces_and_numbers_are_kept() {
     for (from, to) in [
         (
+            "<ul><li value=5>x</ul><li value=3>y",
+            "<ul><li>x</li></ul><ul><li>y</li></ul>",
+        ),
+        (
+            "<span title=t><p>x</p><p>y</p></span>",
+            "<p title=\"t\"><span>x</span></p><p><span>y</span></p>",
+        ),
+        (
+            "<a href='http://a@b@c.example/'>x</a><a href='http://a.example:/'>y</a>",
+            "<p><span>x</span><a href=\"http://a.example:/\">y</a></p>",
+        ),
+        (
             "<p><a href='#n'>1</a></p><a name=n><p>Note</p></a>",
             "<p><a href=\"#u-n\">1</a></p><p id=\"u-n\"><span>Note</span></p>",
         ),
@@ -241,6 +252,8 @@ fn soup(seed: u32) -> (String, usize) {
         "<br/>",
         "<img src=//e.example/i alt=i>",
         "<ol start=x>",
+        "<li value=4>",
+        "<i title=t>",
         "</ol>",
         "<span title='>'",
         "<font size=2>",
@@ -318,14 +331,14 @@ fn huge_and_deep_html() {
     let long = "y".repeat(100_000);
     for start in [
         format!("<span title='{long}'>"),
-        format!("<a href='http://e.example/{long}'>"),
+        format!("<a href='http://e.example/{}'>", &long[..3900]),
     ] {
         let out = clean(&(start + &"<p>x</p>".repeat(3000)));
         assert_eq!(
             out.matches('x').count() - out.matches("example").count(),
             3000
         );
-        assert!(out.len() < 2 * COPIES_AND_TEXT, "{}", out.len());
+        assert!(out.len() < 5_000_000, "{}", out.len());
     }
 }
 

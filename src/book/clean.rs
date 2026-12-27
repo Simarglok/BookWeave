@@ -37,7 +37,10 @@ pub struct Cleaner<'a> {
 }
 /// Bytes per page. An honest page needs a small part of it; without a limit
 /// a few long attributes around many paragraphs would fill the memory.
-const COPIES: usize = 50_000_000;
+const COPIES: usize = 4_000_000;
+/// Longer addresses are no links; longer explanations are cut.
+const ADDRESS: usize = 4000;
+const TITLE: usize = 1000;
 
 impl<'a> Cleaner<'a> {
     pub fn new(base: &'a str, lang: Lang) -> Self {
@@ -160,7 +163,10 @@ impl<'a> Cleaner<'a> {
                     blank_out(el.kids),
                     |n| !is(n, &["li"]),
                     |loose| vec![element("li", orphans(loose))],
-                )
+                );
+                if el.name == "ul" {
+                    el.kids = unnumbered(el.kids);
+                }
             }
             "dl" => {
                 el.kids = blank_out(el.kids);
@@ -210,7 +216,7 @@ impl<'a> Cleaner<'a> {
                         push("href", v);
                     }
                 }
-                "title" if !v.is_empty() => push("title", v.into()),
+                "title" if !v.is_empty() => push("title", v.chars().take(TITLE).collect()),
                 "dir" if matches!(v, "ltr" | "rtl" | "auto") => push("dir", v.into()),
                 "lang" if is_language(v) => {
                     push("lang", v.into());
@@ -284,8 +290,21 @@ fn orphans(mut nodes: Vec<Node>) -> Vec<Node> {
         rename(n, &["dt", "dd"], "div");
         rename(n, &["rt", "rp"], "span");
     }
-    let nodes = group(nodes, |n| is(n, &["li"]), |li| vec![element("ul", li)]);
+    let nodes = group(
+        nodes,
+        |n| is(n, &["li"]),
+        |li| vec![element("ul", unnumbered(li))],
+    );
     group(nodes, |n| is(n, TABLE_PARTS), table)
+}
+/// Items of a list without numbers may not have one.
+fn unnumbered(mut items: Vec<Node>) -> Vec<Node> {
+    for item in &mut items {
+        if let Node::El(li) = item {
+            li.attrs.retain(|(n, _)| n != "value");
+        }
+    }
+    items
 }
 fn rename(n: &mut Node, from: &[&str], to: &str) {
     if let Node::El(e) = n {
@@ -357,12 +376,16 @@ fn split(mut el: El, out: &mut Vec<Node>, inside: bool, budget: &mut usize) {
         }
         flush(&mut run, &mut el, out, budget);
         let mut k = k;
-        // No text came before: the anchor belongs to this block.
-        if let Some(i) = el.attrs.iter().position(|(n, _)| n == "id") {
-            let id = el.attrs.remove(i);
+        // No text came before: these belong to this block.
+        for name in ["id", "title"] {
+            let Some(i) = el.attrs.iter().position(|(n, _)| n == name) else {
+                continue;
+            };
+            let attr = el.attrs.remove(i);
             match &mut k {
-                Node::El(b) if b.attr("id").is_none() => b.attrs.push(id),
-                _ => out.push(mark(id)),
+                Node::El(b) if b.attr(name).is_none() => b.attrs.push(attr),
+                _ if name == "id" => out.push(mark(attr)),
+                _ => {}
             }
         }
         out.push(if inside { wrap(&el, k, budget) } else { k });
@@ -628,6 +651,9 @@ pub fn web_address(href: &str, base: &str) -> Option<String> {
     } else {
         return None;
     };
+    if full.len() > ADDRESS {
+        return None;
+    }
     let (scheme, rest) = full.split_once(':')?;
     let scheme = scheme.to_ascii_lowercase();
     if scheme == "mailto" {
@@ -636,13 +662,16 @@ pub fn web_address(href: &str, base: &str) -> Option<String> {
         }
     } else {
         let host = rest.strip_prefix("//")?.split(['/', '?', '#']).next()?;
-        let host = host.rsplit('@').next()?;
+        let host = host.split_once('@').map_or(host, |(_, h)| h);
         let (name, port) = host.split_once(':').unwrap_or((host, "80"));
         let good = |c: char| c.is_alphanumeric() || matches!(c, '-' | '_');
         let label = |l: &str| l.starts_with(char::is_alphanumeric) && l.chars().all(good);
         let digits = port.bytes().all(|b| b.is_ascii_digit());
         let name = name.strip_suffix('.').unwrap_or(name);
-        if !name.split('.').all(label) || !digits || port.parse::<u16>().is_err() {
+        if !name.split('.').all(label)
+            || !digits
+            || !port.is_empty() && port.parse::<u16>().is_err()
+        {
             return None;
         }
     }
