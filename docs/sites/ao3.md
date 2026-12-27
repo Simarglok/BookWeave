@@ -306,6 +306,29 @@ A 403 counts as a page of the protection, and so does an HTML page with status 2
 
 The first wait is 15 minutes because a page came after 21 minutes, and shorter waits only add load. Never answer a refusal with another User-Agent, a browser's cookies, a proxy or a mirror address.
 
+## Downloaded files
+
+A file that the user has downloaded in the browser is read by `src/sites/ao3/download.rs`, without a request. Its structure is from the code (`app/views/downloads/`, `app/views/layouts/barebones.html.erb`, `app/helpers/byline_helper.rb`), not from a real file.
+
+**Only the HTML file.** AO3 makes the EPUB, AZW3, MOBI and PDF from this same HTML with Calibre (`app/models/download_writer.rb`). They hold no more, are split and marked by Calibre in its own way, and that changes with its version. BookWeave recognises them and asks for the HTML.
+
+| Subject | In the file |
+| --- | --- |
+| Parts | `#preface`, `#chapters`, `#afterword`, in this order. No `</html>`: the file is cut off |
+| Work ID | The link to the work in `#preface p.message` |
+| Chapters | `div.meta.group` with `h2.heading`, then `div.userstuff`, then perhaps `div.meta#endnotesN`. **No chapter IDs**: see [Which chapter is which](../chapters.md) |
+| Work planned with one chapter | Only the text, no heading, and no notes of the chapter. The title stays empty |
+| Number of chapters | "Chapters: 2/5" in the details. Fewer in the file is an error. Until April 2023 (otwarchive `b41a859dc8`) files of works planned with one chapter did not have it |
+| Status | As AO3 decides it: complete when both numbers are equal. "On hold" does not exist |
+| "Updated" | Missing when it is the day of "Published" |
+| Language | Only the name. A name that is not in our table counts as unknown |
+| E-mail addresses | Restored from `data-cfemail` and `/cdn-cgi/l/email-protection#`. Where nothing is left of them, the result names the chapter as damaged |
+
+- Files from before February 2019 have no `#preface` and are not read: download them again.
+- The author's end notes on the work stand after the first notes, below a line, because `Work` has one place for both ([issue 27](https://github.com/Simarglok/BookWeave/issues/27)).
+- Left out: category, collections, number of words, the authors of a single chapter, and the lists of works that inspired this one, translate it or are inspired by it.
+- Anything AO3's templates do not write is an error, so that no text is lost without a word: a file with a new label or part needs a change of the reader. This also happens with more than about 55 `div` inside each other.
+
 ## From BookSplice
 
 Read at commit `adf8573` of [BookSplice](https://github.com/Simarglok/BookSplice).

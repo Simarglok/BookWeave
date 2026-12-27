@@ -5,11 +5,11 @@
 
 mod check;
 mod clean;
-mod entities;
+pub(crate) mod entities;
 mod media;
 mod package;
 mod pages;
-mod soup;
+pub(crate) mod soup;
 mod xml;
 mod zip;
 
