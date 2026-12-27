@@ -17,3 +17,4 @@ What the owner has decided, newest last. A decision is changed only by the owner
 | 2026-12-27 | BookWeave is a free application with a local server on the user's own computer. The user is responsible for how it is used. At this stage the project offers no public service or hosting | |
 | 2026-12-27 | Works for adults on AO3: the user chooses what to load, within what AO3 offers them. BookWeave adds no rules of its own | BookWeave is an interface for loading. Who gets which works is a matter of AO3's policies |
 | 2026-12-27 | Works for registered users on AO3: signing in from the application is to be worked out, first as a study in [issue 9](https://github.com/Simarglok/BookWeave/issues/9) | AO3 requires it for these works |
+| 2026-12-27 | BookWeave is an ordinary application for macOS and Windows, in Rust. A Docker image stays in the plans | The image is not needed now |

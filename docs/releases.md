@@ -2,7 +2,9 @@
 
 Users get tagged versions, not `main`. A release is an issue of its own. Its worker does everything on this page: version, notes, pull request, and after the merge the tag, the publishing and the last checks. Only one release runs at a time.
 
-*Planned:* the image `ghcr.io/simarglok/bookweave` for `linux/amd64` and `linux/arm64`. The first beta sets it up. Until then the steps about the image do not apply.
+*Planned:* the application for macOS and Windows. How it is packaged and installed has to be decided before the first beta, which adds the steps for publishing it here.
+
+*Planned for later:* the Docker image `ghcr.io/simarglok/bookweave` for `linux/amd64` and `linux/arm64`. Until it exists the steps about the image do not apply.
 
 - Betas are `X.Y.Z-beta.N` with tag `vX.Y.Z-beta.N`, a stable release is `X.Y.Z` with tag `vX.Y.Z`. After a stable release the next beta starts a new version. The first line is `0.1.0`.
 - Files to change: `Cargo.toml`, then `cargo update --offline -p bookweave`; the notes in English and Russian, `BETA.md` for a beta and `RELEASE.md` for a stable release; `README.md` if features changed.
@@ -10,7 +12,7 @@ Users get tagged versions, not `main`. A release is an issue of its own. Its wor
 ## Before any release
 
 1. The [checks](../AGENTS.md#checks), and the green Checks workflow of exactly the commit that gets the tag.
-2. *Planned:* start the image with an empty data folder and with data from the previous release. Both must work.
+2. *Planned:* start the application with an empty data folder and with data from the previous release. Both must work.
 3. *Planned:* build a book from the test pages, add a chapter, rebuild. The result is one valid EPUB with all chapters, and one Calibre record.
 
 ## Beta
@@ -37,6 +39,7 @@ Only after the owner has approved this release. A finished beta or an earlier ap
 
 ## After publishing
 
+- *Planned:* download the published application into an empty scratch folder, start it and compare the version.
 - Pull the image by its tag into an empty scratch folder, start it and compare the version.
 - `gh release view` without a tag shows the last stable release.
 - Publishing is not installing: the owner's own BookWeave is updated only when the owner asks.
