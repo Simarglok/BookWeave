@@ -314,8 +314,12 @@ fn update_chapter(
         sql,
         params![saved.key, title, summary, notes, body, end_notes, now],
     )?;
-    // Other markup or line breaks around the same text are no correction.
-    let page = |c| book::page(work, c).unwrap_or_default();
+    // White space beside a tag is no correction: a file and a page of the site
+    // break the lines in different places.
+    let page = |c| {
+        let page = book::page(work, c).unwrap_or_default();
+        page.replace('<', " <").replace('>', "> ")
+    };
     let (old, new) = (page(old), page(new));
     Ok(!old.split_whitespace().eq(new.split_whitespace()))
 }

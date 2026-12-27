@@ -161,7 +161,7 @@ fn a_correction_keeps_the_earlier_text() {
 
     // The same text in other markup: no correction, but the old markup stays.
     let mut same = work(&[("1", "One"), ("2", "Two")]);
-    same.chapters[1].body = "<p data-n='5'>Two</p>\n<script>more".into();
+    same.chapters[1].body = "\n<p data-n='5'>\nTwo </p>\n<script>more".into();
     assert_eq!(library.save(&same, day(3)).unwrap(), Changes::default());
     let saved = load(&library);
     assert_eq!(saved.chapters[1].chapter.body, same.chapters[1].body);

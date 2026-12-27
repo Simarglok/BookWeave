@@ -114,11 +114,14 @@ pub(super) fn open(folder: &Path, steps: &[&str]) -> Result<Connection, Error> {
     if found < 0 || found == 0 && !empty {
         return Err(Error::Damaged(format!("version {found}")));
     }
-    let filled = |name| fs::read_dir(folder.join(name)).is_ok_and(|mut f| f.next().is_some());
-    if empty && (filled("books") || filled("backups")) {
+    let filled = |name, ending| {
+        let mut files = fs::read_dir(folder.join(name)).into_iter().flatten();
+        files.any(|f| f.is_ok_and(|f| f.file_name().to_string_lossy().contains(ending)))
+    };
+    if empty && (filled("books", ".epub") || filled("backups", ".db")) {
         // Not a first start. A new database would replace the books by ones
         // without the chapters that only they still have.
-        let text = "bookweave.db is missing or empty, but there are books or backups";
+        let text = "bookweave.db is missing or empty, but there are finished books or copies of it; put back the latest copy from the folder backups, or move both folders away to start anew";
         return Err(Error::Damaged(text.into()));
     }
     if found < known {
