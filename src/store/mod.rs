@@ -7,7 +7,7 @@
 //!
 //! In the folder: `bookweave.db` (SQLite, see `schema.rs`), `bookweave.lock`,
 //! `backups/` (copies made before the database was brought up to date) and
-//! `books/`.
+//! `books/`. The server adds `server.json`, see `src/server/running.rs`.
 
 mod books;
 mod folder;
@@ -17,8 +17,9 @@ mod works;
 #[cfg(test)]
 mod tests;
 
-pub use books::Placed;
+pub use books::{BookState, Placed};
 pub use folder::{default_folder, FOLDER_VARIABLE};
+pub(crate) use works::status_name;
 pub use works::{Changes, Earlier, Listed, SavedChapter, SavedWork};
 
 use crate::book::{self, Lang};

@@ -6,7 +6,7 @@
 
 pub mod download;
 mod email;
-mod tree;
+pub(crate) mod tree;
 
 use super::{Answer, Pace, Site};
 use std::time::Duration;

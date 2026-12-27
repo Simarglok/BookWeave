@@ -2,6 +2,7 @@
 
 pub mod book;
 pub mod chapters;
+pub mod server;
 pub mod sites;
 pub mod store;
 pub mod work;

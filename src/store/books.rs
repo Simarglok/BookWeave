@@ -5,12 +5,13 @@
 //! for its place, `NAME.epub` is the book. Each step is one renaming, so that
 //! a stop at any moment leaves the old book or the new one, never a half.
 
-use super::{at, Error, Library};
+use super::{at, Error, Library, Listed};
 use crate::book;
 use crate::work::Work;
 use std::fs::{self, File};
 use std::io::{self, Write};
 use std::path::{Path, PathBuf};
+use std::time::Duration;
 
 /// Where the new book is.
 #[derive(Debug)]
@@ -21,6 +22,18 @@ pub enum Placed {
     /// happens while a program has it open. The new one is whole and waits
     /// beside it, until [`Library::place_waiting_books`] or the next start.
     Waiting { new: PathBuf, reason: io::Error },
+}
+
+/// Whether a work has its book.
+#[derive(Debug)]
+pub enum BookState {
+    /// It holds the work as it was last saved.
+    Ready,
+    /// The new book is whole, but the old one could not be replaced yet.
+    Waiting(Error),
+    /// The work was saved after the book was built. The old book is there.
+    Outdated,
+    Missing,
 }
 
 impl Library {
@@ -54,6 +67,43 @@ impl Library {
             }
             Err(reason) => Placed::Waiting { new, reason },
         })
+    }
+
+    /// Looks at the book of a work. One that waits is first tried again.
+    pub fn book_state(&self, work: &Listed) -> Result<BookState, Error> {
+        let path = self.book_path(&work.site, &work.id)?;
+        let new = with(&path, "new");
+        if new.exists() {
+            match place(&new) {
+                Ok(()) => sync_folder(&self.folder.join("books")),
+                // A damaged one is no book. The next one takes its place.
+                Err(Error::Book(_)) => {}
+                Err(reason) => return Ok(BookState::Waiting(reason)),
+            }
+        }
+        let written = match fs::metadata(&path).and_then(|m| m.modified()) {
+            Err(e) if e.kind() == io::ErrorKind::NotFound => return Ok(BookState::Missing),
+            other => other.map_err(at(&path))?,
+        };
+        // The clock of a file system is less exact than the one of the program.
+        let old = written + Duration::from_secs(2) < work.saved;
+        Ok(if old {
+            BookState::Outdated
+        } else {
+            BookState::Ready
+        })
+    }
+
+    /// The newest whole EPUB of a work, also one that waits for its place.
+    /// None when there is none.
+    pub fn read_book(&self, work: &Listed) -> Result<Option<Vec<u8>>, Error> {
+        let mut path = self.book_path(&work.site, &work.id)?;
+        match self.book_state(work)? {
+            BookState::Missing => return Ok(None),
+            BookState::Waiting(_) => path = with(&path, "new"),
+            BookState::Ready | BookState::Outdated => {}
+        }
+        fs::read(&path).map(Some).map_err(at(&path))
     }
 
     /// Tries again to put the books in place that are still waiting, and

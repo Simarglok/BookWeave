@@ -1,0 +1,128 @@
+//! The local server: the API for the pages, the CLI and the MCP server.
+//!
+//! [`start`] is the way in. The calls are described in `docs/api.md`. Who may
+//! call is settled in `guard.rs`, before anything else looks at a request.
+//!
+//! Why axum: it is the usual small layer over hyper, both are maintained and
+//! under MIT, and it runs on macOS and Windows. tiny_http would need fewer
+//! packages, but its last release is from 2022.
+//!
+//! The library is one, behind a lock, and used on threads that may wait.
+//! Whoever connects the queue of a site: a call to the API must not wait for
+//! its answer, which can take hours, nor hold the lock meanwhile. Take the
+//! order, answer 202, and let the caller ask for the state.
+
+mod add;
+mod api;
+mod body;
+mod guard;
+mod names;
+mod problem;
+mod running;
+
+use crate::book::Lang;
+use crate::store::{self, Library};
+use std::io;
+use std::net::{Ipv4Addr, TcpListener};
+use std::path::Path;
+use std::sync::{Arc, Mutex};
+
+/// Tried first, so that the address usually stays the same. Below the ports
+/// that systems hand out on their own.
+pub const PORT: u16 = 27483;
+
+/// What [`start`] has found.
+pub enum Start {
+    /// This program has the folder. Call [`Server::run`].
+    Ready(Server),
+    /// Another one has it and answers at this address.
+    Running(String),
+}
+
+#[derive(Debug)]
+pub enum Error {
+    Store(store::Error),
+    System(io::Error),
+}
+impl Error {
+    /// For the user. The detail after the colon is in English.
+    pub fn message(&self, lang: Lang) -> String {
+        match (self, lang) {
+            (Error::Store(e), _) => e.message(lang),
+            (Error::System(e), Lang::Ru) => format!("Не удалось запустить BookWeave: {e}"),
+            (Error::System(e), Lang::En) => format!("BookWeave could not start: {e}"),
+        }
+    }
+}
+impl From<io::Error> for Error {
+    fn from(e: io::Error) -> Self {
+        Error::System(e)
+    }
+}
+
+/// Bound to its address, not yet answering.
+pub struct Server {
+    listener: TcpListener,
+    shared: Arc<Shared>,
+}
+
+/// What all requests use.
+struct Shared {
+    library: Mutex<Library>,
+    /// "127.0.0.1:27483"
+    host: String,
+    /// Made anew at each start.
+    token: String,
+}
+impl Shared {
+    fn address(&self) -> String {
+        running::address(&self.host, &self.token)
+    }
+}
+
+/// Opens the folder and takes a port of this computer: `port`, or any free one
+/// when that is taken.
+pub fn start(folder: &Path, port: u16) -> Result<Start, Error> {
+    let library = match Library::open(folder) {
+        Ok(library) => library,
+        Err(store::Error::InUse) => {
+            let found = running::find(folder);
+            return found
+                .map(Start::Running)
+                .ok_or(Error::Store(store::Error::InUse));
+        }
+        Err(e) => return Err(Error::Store(e)),
+    };
+    let listener = TcpListener::bind((Ipv4Addr::LOCALHOST, port))
+        .or_else(|_| TcpListener::bind((Ipv4Addr::LOCALHOST, 0)))?;
+    let mut random = [0; 32];
+    getrandom::fill(&mut random).map_err(io::Error::from)?;
+    let shared = Shared {
+        library: Mutex::new(library),
+        host: listener.local_addr()?.to_string(),
+        token: random.iter().map(|b| format!("{b:02x}")).collect(),
+    };
+    running::write(folder, &shared.host, &shared.token)?;
+    let shared = Arc::new(shared);
+    Ok(Start::Ready(Server { listener, shared }))
+}
+
+impl Server {
+    /// The address to open in the browser, with the token.
+    pub fn address(&self) -> String {
+        self.shared.address()
+    }
+
+    /// Answers until the program ends. It may be stopped at any moment: the
+    /// library saves a work completely or not at all.
+    pub fn run(self) -> io::Result<()> {
+        self.listener.set_nonblocking(true)?;
+        let runtime = tokio::runtime::Builder::new_current_thread()
+            .enable_all()
+            .build()?;
+        runtime.block_on(async {
+            let listener = tokio::net::TcpListener::from_std(self.listener)?;
+            axum::serve(listener, api::routes(self.shared)).await
+        })
+    }
+}

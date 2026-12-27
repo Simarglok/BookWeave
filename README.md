@@ -33,7 +33,7 @@ When chapter 13 comes out, your library still has one book, now with chapters 1â
 
 ## Build from source
 
-Install Git and [Rust](https://rustup.rs/) 1.94 or newer. For now the program only prints its version.
+Install Git and [Rust](https://rustup.rs/) 1.94 or newer. The program prints an address for the browser; there are no pages yet, only the [API](docs/api.md). `Ctrl+C` stops it. The environment variable `BOOKWEAVE_DATA` names another folder for its data.
 
 ```sh
 git clone https://github.com/Simarglok/BookWeave.git

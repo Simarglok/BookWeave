@@ -1,0 +1,215 @@
+//! The calls of the API. In words: `docs/api.md`.
+
+use super::add::{self, Wishes};
+use super::body::whole;
+use super::guard::{guard, language};
+use super::problem::Problem;
+use super::{names, Shared};
+use crate::book::{self, timestamp, Lang, Options};
+use crate::sites::ao3::download;
+use crate::store::{self, status_name, BookState, Library, Listed};
+use axum::body::Body;
+use axum::extract::rejection::PathRejection;
+use axum::extract::{Path, RawQuery, State};
+use axum::http::{header, HeaderMap, HeaderValue, StatusCode};
+use axum::response::{IntoResponse, Response};
+use axum::routing::{get, post};
+use axum::{middleware, Router};
+use serde_json::{json, Value};
+use std::sync::{Arc, PoisonError};
+use std::time::SystemTime;
+
+type Answer = Result<Response, Problem>;
+type Of = Result<Path<(String, String)>, PathRejection>;
+
+pub fn routes(shared: Arc<Shared>) -> Router {
+    Router::new()
+        .route("/", get(home))
+        .route("/api/status", get(status))
+        .route("/api/works", get(works))
+        .route(
+            "/api/works/{site}/{id}/book",
+            get(download_book).post(build),
+        )
+        .route("/api/files", post(add_file))
+        .fallback(async || Problem::not_found())
+        .method_not_allowed_fallback(async || {
+            Problem::new(
+                StatusCode::METHOD_NOT_ALLOWED,
+                "wrong_method",
+                "Этот адрес вызывают другим методом.",
+                "This address is called with another method.",
+            )
+        })
+        // After the routes: it stands before all of them and the fallbacks.
+        .layer(middleware::from_fn_with_state(shared.clone(), guard))
+        .with_state(shared)
+}
+
+/// Until there are pages (issue 20).
+async fn home() -> String {
+    format!(
+        "BookWeave {} is running. Its pages are not built yet.\n",
+        env!("CARGO_PKG_VERSION")
+    )
+}
+
+async fn status() -> Response {
+    json_answer(json!({ "name": "BookWeave", "version": env!("CARGO_PKG_VERSION") }))
+}
+
+async fn works(State(shared): State<Arc<Shared>>, query: RawQuery, headers: HeaderMap) -> Answer {
+    let lang = language(query.0.as_deref(), &headers);
+    let list = with_library(shared, move |library| {
+        let mut list = vec![];
+        for work in library.works()? {
+            list.push(work_json(library, &work, lang)?);
+        }
+        Ok(list)
+    });
+    Ok(json_answer(json!({ "works": list.await? })))
+}
+
+async fn download_book(State(shared): State<Arc<Shared>>, of: Of) -> Answer {
+    let Path((site, id)) = of.map_err(|_| Problem::not_found())?;
+    with_library(shared, move |library| {
+        let work = known(library, &site, &id)?;
+        let Some(epub) = library.read_book(&work)? else {
+            return Err(Problem::new(
+                StatusCode::NOT_FOUND,
+                "no_book",
+                "Книги ещё нет. Соберите её.",
+                "There is no book yet. Build it.",
+            ));
+        };
+        let kind = HeaderValue::from_static("application/epub+zip");
+        let headers = [
+            (header::CONTENT_TYPE, kind),
+            (header::CONTENT_DISPOSITION, names::attachment(&work)),
+        ];
+        Ok((headers, epub).into_response())
+    })
+    .await
+}
+
+async fn build(
+    State(shared): State<Arc<Shared>>,
+    of: Of,
+    query: RawQuery,
+    headers: HeaderMap,
+) -> Answer {
+    let Path((site, id)) = of.map_err(|_| Problem::not_found())?;
+    let lang = language(query.0.as_deref(), &headers);
+    with_library(shared, move |library| {
+        known(library, &site, &id)?;
+        make_book(library, &site, &id, lang)?;
+        let work = known(library, &site, &id)?;
+        Ok(json_answer(
+            json!({ "work": work_json(library, &work, lang)? }),
+        ))
+    })
+    .await
+}
+
+async fn add_file(
+    State(shared): State<Arc<Shared>>,
+    query: RawQuery,
+    headers: HeaderMap,
+    body: Body,
+) -> Answer {
+    let lang = language(query.0.as_deref(), &headers);
+    // First the body: an answer before its end can break the connection.
+    let data = whole(body, download::SIZE_LIMIT).await?;
+    let wishes = Wishes::read(query.0.as_deref())?;
+    let read = blocking(move || download::read(&data).map_err(Problem::from)).await?;
+    let answer = with_library(shared, move |library| {
+        add::add(library, read, &wishes, lang, SystemTime::now())
+    });
+    Ok(json_answer(answer.await?))
+}
+
+/// Work that takes a while, away from the thread that answers.
+async fn blocking<T: Send + 'static>(
+    work: impl FnOnce() -> Result<T, Problem> + Send + 'static,
+) -> Result<T, Problem> {
+    let done = tokio::task::spawn_blocking(work).await;
+    done.unwrap_or_else(|_| Err(Problem::internal()))
+}
+
+async fn with_library<T: Send + 'static>(
+    shared: Arc<Shared>,
+    work: impl FnOnce(&mut Library) -> Result<T, Problem> + Send + 'static,
+) -> Result<T, Problem> {
+    blocking(move || {
+        // After a panic the library is sound: its changes are transactions.
+        let library = shared.library.lock();
+        work(&mut library.unwrap_or_else(PoisonError::into_inner))
+    })
+    .await
+}
+
+fn known(library: &Library, site: &str, id: &str) -> Result<Listed, Problem> {
+    library.listed_work(site, id)?.ok_or_else(|| {
+        Problem::new(
+            StatusCode::NOT_FOUND,
+            "no_work",
+            "Такой работы в BookWeave нет.",
+            "BookWeave has no such work.",
+        )
+    })
+}
+
+/// Builds the book of a saved work and puts it in place.
+pub fn make_book(library: &Library, site: &str, id: &str, lang: Lang) -> Result<(), store::Error> {
+    let Some(saved) = library.load(site, id)? else {
+        return Ok(());
+    };
+    let work = saved.work();
+    let options = Options {
+        lang,
+        modified: SystemTime::now(),
+        cover: None,
+    };
+    let epub = book::build(&work, &options)?;
+    library.put_book(&work, &epub).map(|_| ())
+}
+
+/// A work as the list shows it.
+pub fn work_json(library: &Library, work: &Listed, lang: Lang) -> Result<Value, Problem> {
+    let (state, message) = match library.book_state(work) {
+        Ok(BookState::Ready) => ("ready", None),
+        Ok(BookState::Outdated) => ("outdated", None),
+        Ok(BookState::Missing) => ("missing", None),
+        Ok(BookState::Waiting(reason)) => {
+            let reason = reason.message(lang);
+            let text = match lang {
+                Lang::Ru => format!("Новая книга готова, но прежняя, видимо, открыта в другой программе. Закройте её. {reason}"),
+                Lang::En => format!("The new book is ready, but the old one seems to be open in another program. Close it there. {reason}"),
+            };
+            ("waiting", Some(text))
+        }
+        // One bad book must not hide the other works.
+        Err(e) => ("unreadable", Some(e.message(lang))),
+    };
+    let mut book = json!({ "state": state });
+    if let Some(message) = message {
+        book["message"] = message.into();
+    }
+    Ok(json!({
+        "site": work.site,
+        "id": work.id,
+        "title": work.title,
+        "authors": work.authors,
+        "status": status_name(work.status),
+        "updated": work.updated,
+        "chapters": work.chapters,
+        "removed_chapters": work.removed,
+        "saved": timestamp(work.saved),
+        "book": book,
+    }))
+}
+
+fn json_answer(value: Value) -> Response {
+    let headers = [(header::CONTENT_TYPE, "application/json")];
+    (headers, value.to_string()).into_response()
+}
