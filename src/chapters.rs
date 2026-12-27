@@ -48,25 +48,25 @@ pub struct Comparison {
 /// `saved` is in reading order and also holds the chapters that have
 /// disappeared earlier. Known chapters take over the `own_id`, and the
 /// `site_id` if they came without one. New ones without a `site_id` get an
-/// `own_id` from `new_id`, which must never give the same one twice for a
+/// `own_id` from `new_id`, such as `Library::new_own_id`, which must never give the same one twice for a
 /// work. Unclear ones get nothing: after the decision call [`keep_ids`], or
 /// treat the chapter as new.
-pub fn identify(
+pub fn identify<E>(
     saved: &[Chapter],
     read: &mut [Chapter],
-    mut new_id: impl FnMut() -> String,
-) -> Comparison {
+    mut new_id: impl FnMut() -> Result<String, E>,
+) -> Result<Comparison, E> {
     let result = compare(saved, read);
     for (chapter, found) in read.iter_mut().zip(&result.read) {
         match found {
             Found::Known { saved: s, .. } => keep_ids(&saved[*s], chapter),
             Found::New if chapter.site_id.is_none() && chapter.own_id.is_none() => {
-                chapter.own_id = Some(new_id());
+                chapter.own_id = Some(new_id()?);
             }
             Found::New | Found::Unclear(_) => {}
         }
     }
-    result
+    Ok(result)
 }
 
 /// The newly read chapter is this saved one: it goes on with its IDs.
@@ -101,12 +101,23 @@ pub fn compare(saved: &[Chapter], read: &[Chapter]) -> Comparison {
     m.follow();
     let alike = m.likeness();
     let like = |s, r| alike.get(&(s, r)).copied();
-    m.settle(|_, _, s, r| like(s, r) == Some(Alike::Mostly));
+    m.settle(|a, b, s, r| {
+        let enough = if a.other_name(b) {
+            Alike::Nearly
+        } else {
+            Alike::Mostly
+        };
+        like(s, r) >= Some(enough)
+    });
     // Less is enough only where the chapter was before.
     let places = m.places();
-    m.settle(|a, b, s, r| a.same_name(b) && places.same(s, r) && like(s, r) >= Some(Alike::Partly));
+    m.settle(|a, b, s, r| {
+        a.same_name(b) && places.alone(s, r) && like(s, r) >= Some(Alike::Partly)
+    });
     let places = m.places();
-    m.settle(|_, _, s, r| places.same(s, r) && like(s, r) >= Some(Alike::Inside));
+    m.settle(|a, b, s, r| {
+        !a.other_name(b) && places.same(s, r) && like(s, r) >= Some(Alike::Inside)
+    });
     m.follow();
 
     let places = m.places();
@@ -124,12 +135,11 @@ pub fn compare(saved: &[Chapter], read: &[Chapter]) -> Comparison {
         }
         let maybe = |s: &usize| {
             let a = &m.saved[*s];
-            let other_name = !a.name.is_empty() && !b.name.is_empty() && a.name != b.name;
             m.free(*s, r)
                 && (like(*s, r).is_some()
                     || a.same_text(b)
                     || a.same_name(b)
-                    || places.same(*s, r) && !other_name)
+                    || places.same(*s, r) && !a.other_name(b))
         };
         let candidates: Vec<usize> = (0..m.saved.len()).filter(maybe).collect();
         open.extend(candidates.iter().copied());
@@ -152,19 +162,25 @@ const SHORT: usize = 40;
 /// Words in a row that are compared.
 const RUN: usize = 4;
 
-/// How much two texts share, from little to much. Only [`Alike::Repeated`]
-/// counts words that also stand in other chapters of the same work.
+/// How much two texts share, from little to much. All but the first count
+/// only words that stand in no other chapter of the work, and need at least
+/// [`SHORT`] of them in both texts.
 #[derive(Clone, Copy, Debug, PartialEq, PartialOrd)]
 enum Alike {
-    /// At least half of the shorter text, with such words: no proof.
-    Repeated,
+    /// At least a tenth of a short text, or half of a text with words that
+    /// other chapters have too: no proof.
+    Doubtful,
     /// At least a tenth of the shorter text.
     Partly,
-    /// At least half of the shorter text, and neither is short.
+    /// At least half of the shorter text.
     Inside,
-    /// At least half of both, and neither is short.
+    /// At least half of both.
     Mostly,
+    /// At least four fifths of both.
+    Nearly,
 }
+/// Words in more saved chapters than this are not followed to each of them.
+const COMMON: usize = 20;
 
 /// What counts of a chapter.
 struct Side<'a> {
@@ -190,6 +206,10 @@ impl<'a> Side<'a> {
     }
     fn same_name(&self, other: &Side) -> bool {
         !self.name.is_empty() && self.name == other.name
+    }
+    /// Both have a title, and not the same one.
+    fn other_name(&self, other: &Side) -> bool {
+        !self.name.is_empty() && !other.name.is_empty() && self.name != other.name
     }
 }
 
@@ -289,7 +309,8 @@ impl Matcher<'_> {
             // All shared runs, and those that stand nowhere else.
             let mut shared: HashMap<usize, (usize, usize)> = HashMap::new();
             for run in runs {
-                for s in at.get(run).into_iter().flatten() {
+                let places = at.get(run).filter(|l| l.len() <= COMMON);
+                for s in places.into_iter().flatten() {
                     if self.to_read[*s].is_none() {
                         let n = shared.entry(*s).or_default();
                         n.0 += 1;
@@ -299,16 +320,18 @@ impl Matcher<'_> {
             }
             let read_own = own(runs);
             for (s, (all, alone)) in shared {
-                let short = self.saved[s].words.min(self.read[r].words) < SHORT;
                 let (less, more) = (saved_own[s].min(read_own), saved_own[s].max(read_own));
-                let alike = if alone * 2 >= more && alone > 0 && !short {
-                    Alike::Mostly
-                } else if alone * 2 >= less && alone > 0 && !short {
-                    Alike::Inside
-                } else if alone * 10 >= less && alone > 0 {
-                    Alike::Partly
-                } else if all * 2 >= saved[s].len().min(runs.len()) {
-                    Alike::Repeated
+                let alike = if less >= SHORT && alone * 10 >= less {
+                    match alone {
+                        n if n * 5 >= more * 4 => Alike::Nearly,
+                        n if n * 2 >= more => Alike::Mostly,
+                        n if n * 2 >= less => Alike::Inside,
+                        _ => Alike::Partly,
+                    }
+                } else if alone > 0 && alone * 10 >= less
+                    || all * 2 >= saved[s].len().min(runs.len())
+                {
+                    Alike::Doubtful
                 } else {
                     continue;
                 };
@@ -336,9 +359,16 @@ impl Matcher<'_> {
         }
         let read = self.to_saved.iter().enumerate();
         let read: Vec<_> = read.map(|(r, s)| s.map(|_| r)).collect();
+        let open = |places: &[Place], known: &[Option<usize>]| -> Vec<Place> {
+            let both = places.iter().zip(known);
+            both.filter(|(_, k)| k.is_none()).map(|(p, _)| *p).collect()
+        };
+        let (saved, read) = (around(&self.to_read), around(&read));
         Places {
-            saved: around(&self.to_read),
-            read: around(&read),
+            open_saved: open(&saved, &self.to_read),
+            open_read: open(&read, &self.to_saved),
+            saved,
+            read,
         }
     }
 }
@@ -347,11 +377,19 @@ type Place = (Option<usize>, Option<usize>);
 struct Places {
     saved: Vec<Place>,
     read: Vec<Place>,
+    /// The same, only of the chapters without a partner.
+    open_saved: Vec<Place>,
+    open_read: Vec<Place>,
 }
 impl Places {
     /// Do both stand between the same two known chapters?
     fn same(&self, s: usize, r: usize) -> bool {
         self.saved[s] == self.read[r]
+    }
+    /// And is no other chapter without a partner there?
+    fn alone(&self, s: usize, r: usize) -> bool {
+        let count = |l: &[Place]| l.iter().filter(|p| **p == self.saved[s]).count();
+        self.same(s, r) && count(&self.open_saved) == 1 && count(&self.open_read) == 1
     }
 }
 

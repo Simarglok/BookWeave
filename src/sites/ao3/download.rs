@@ -177,6 +177,16 @@ pub fn read(data: &[u8]) -> Result<Download, Error> {
     let mut damaged_chapters = vec![];
     work.chapters = read_chapters(kids(&body[chapters]), &mut damaged_chapters)?;
     let found = work.chapters.len();
+    let stated = match (stated, work.chapters.as_slice()) {
+        (Some(n), _) => n,
+        // Until April 2023 a file did not give the number for a work planned
+        // with one chapter. Such a work is complete.
+        (None, [only]) if only.title.is_empty() => {
+            work.status = Status::Complete;
+            1
+        }
+        (None, _) => return Err(part("no number of chapters")),
+    };
     if found < stated {
         return Err(Error::FewChapters { stated, found });
     }
@@ -270,7 +280,7 @@ fn section(sections: &[(String, String)], label: &str) -> String {
 }
 
 /// The work without its chapters, and how many the file says it has.
-fn details(preface: &[Node]) -> Result<(Work, usize), Error> {
+fn details(preface: &[Node]) -> Result<(Work, Option<usize>), Error> {
     sections(preface)?;
     let message = tree::find(preface, &|e| tree::has_class(e, "message"));
     let id = message
@@ -348,7 +358,6 @@ fn details(preface: &[Node]) -> Result<(Work, usize), Error> {
             _ => {}
         }
     }
-    let stated = stated.ok_or_else(|| part("no number of chapters"))?;
     Ok((work, stated))
 }
 

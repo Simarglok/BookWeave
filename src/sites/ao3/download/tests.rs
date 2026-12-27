@@ -198,8 +198,9 @@ fn becomes_a_book() {
     let mut n = 0;
     chapters::identify(&[], &mut w.chapters, || {
         n += 1;
-        n.to_string()
-    });
+        Ok::<_, ()>(n.to_string())
+    })
+    .unwrap();
     let options = book::Options {
         lang: Lang::En,
         modified: std::time::UNIX_EPOCH + std::time::Duration::from_secs(1_798_329_600),
@@ -222,6 +223,8 @@ fn work_planned_with_one_chapter() {
         ("", "<p>All of it.</p>")
     );
     assert_eq!((w.status, w.updated.as_str()), (Status::Complete, ""));
+    // As files were before April 2023.
+    assert_eq!(work(&one("1/1").replace("Chapters: 1/1", "")), w);
 }
 
 #[test]

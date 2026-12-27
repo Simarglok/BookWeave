@@ -174,6 +174,42 @@ fn words_in_every_chapter_prove_nothing() {
 }
 
 #[test]
+fn stock_phrases_prove_nothing() {
+    let (a, b, c) = (text("a"), text("b"), text("c"));
+    let hello = text("hello");
+    let ill = format!("{hello}<p>No chapter this week because I am ill</p>");
+    let exams = format!("{hello}<p>No chapter this week because of exams</p>");
+    let (a2, b2, c2) = (
+        format!("{hello}{a}"),
+        format!("{hello}{b}"),
+        format!("{hello}{c}"),
+    );
+    let saved = file(&[("", &a2), ("", &ill), ("", &b2)]);
+    let read = file(&[("", &a2), ("", &b2), ("", &c2), ("", &exams)]);
+    let found = compare(&saved, &read).read;
+    assert_eq!(found[3], Unclear(vec![1]));
+
+    let laptop = "Sorry for the long wait everyone, my laptop broke and had to go away";
+    let exams = "Sorry for the long wait everyone, the exams are over now";
+    let saved = file(&[("", &a), ("Note", laptop)]);
+    let read = file(&[("", &a), ("", &b), ("Note", exams)]);
+    let found = compare(&saved, &read).read;
+    assert_eq!(found[2], Unclear(vec![1]));
+    // Longer ones with the same beginning, and a new chapter between.
+    let start = &hello[..hello.find("hello35").unwrap()];
+    let (b2, c2) = (format!("{start}{b}"), format!("{start}{c}"));
+    let saved = file(&[("", &a), ("Interlude", &b2)]);
+    let read = file(&[("", &a), ("", &text("x")), ("Interlude", &c2)]);
+    let found = compare(&saved, &read).read;
+    assert_eq!(found[2], Unclear(vec![1]));
+    // Two titles, and half of the words.
+    let (b2, c2) = (format!("{hello}{b}"), format!("{hello}{c}"));
+    let saved = file(&[("", &a), ("X", &b2)]);
+    let read = file(&[("", &a), ("Y", &c2)]);
+    check(&saved, &read, &[same(0), Unclear(vec![1])], &[]);
+}
+
+#[test]
 fn a_quote_is_not_the_chapter() {
     let (a, b) = (text("a"), text("b"));
     let saved = file(&[("", &a), ("", &b)]);
@@ -255,11 +291,11 @@ fn ids_stay() {
     let mut n = 0;
     let mut new_id = || {
         n += 1;
-        format!("n{n}")
+        Ok::<_, ()>(format!("n{n}"))
     };
     let (a, b, c) = (text("a"), text("b"), text("c"));
     let mut saved = file(&[("", &a), ("", &b)]);
-    let first = identify(&[], &mut saved, &mut new_id);
+    let first = identify(&[], &mut saved, &mut new_id).unwrap();
     assert_eq!(first.read, [New, New]);
     let own = |list: &[Chapter]| -> Vec<Option<String>> {
         list.iter().map(|c| c.own_id.clone()).collect()
@@ -274,20 +310,20 @@ fn ids_stay() {
     for (chapter, id) in page.iter_mut().zip(["7", "9", "8"]) {
         chapter.site_id = Some(id.into());
     }
-    identify(&saved, &mut page, &mut new_id);
+    identify(&saved, &mut page, &mut new_id).unwrap();
     assert_eq!(own(&page), [Some("n1".into()), None, Some("n2".into())]);
     assert_eq!(page[2].site_id.as_deref(), Some("8"));
 
     // A newer file after that, with one chapter more.
     let mut newer = file(&[("", &a), ("", &c), ("", &b), ("", &text("d"))]);
-    identify(&page, &mut newer, &mut new_id);
+    identify(&page, &mut newer, &mut new_id).unwrap();
     assert_eq!(own(&newer)[3].as_deref(), Some("n3"));
     let site: Vec<_> = newer.iter().map(|c| c.site_id.as_deref()).collect();
     assert_eq!(site, [Some("7"), Some("9"), Some("8"), None]);
 
     // An unclear one gets none before it is decided.
     let mut unclear = file(&[("", &a), ("", &text("e"))]);
-    let result = identify(&saved, &mut unclear, &mut new_id);
+    let result = identify(&saved, &mut unclear, &mut new_id).unwrap();
     assert_eq!(result.read[1], Unclear(vec![1]));
     assert_eq!(unclear[1].own_id, None);
     keep_ids(&saved[1], &mut unclear[1]);

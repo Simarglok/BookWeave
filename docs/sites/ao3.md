@@ -318,13 +318,14 @@ A file that the user has downloaded in the browser is read by `src/sites/ao3/dow
 | Work ID | The link to the work in `#preface p.message` |
 | Chapters | `div.meta.group` with `h2.heading`, then `div.userstuff`, then perhaps `div.meta#endnotesN`. **No chapter IDs**: see [Which chapter is which](../chapters.md) |
 | Work planned with one chapter | Only the text, no heading, and no notes of the chapter. The title stays empty |
-| Number of chapters | "Chapters: 2/5" in the details. Fewer in the file is an error |
+| Number of chapters | "Chapters: 2/5" in the details. Fewer in the file is an error. Until April 2023 (otwarchive `b41a859dc8`) files of works planned with one chapter did not have it |
 | Status | As AO3 decides it: complete when both numbers are equal. "On hold" does not exist |
 | "Updated" | Missing when it is the day of "Published" |
 | Language | Only the name. A name that is not in our table counts as unknown |
 | E-mail addresses | Restored from `data-cfemail` and `/cdn-cgi/l/email-protection#`. Where nothing is left of them, the result names the chapter as damaged |
 
-- The author's end notes on the work stand after the first notes, below a line, because `Work` has one place for both.
+- Files from before February 2019 have no `#preface` and are not read: download them again.
+- The author's end notes on the work stand after the first notes, below a line, because `Work` has one place for both ([issue 27](https://github.com/Simarglok/BookWeave/issues/27)).
 - Left out: category, collections, number of words, the authors of a single chapter, and the lists of works that inspired this one, translate it or are inspired by it.
 - Anything AO3's templates do not write is an error, so that no text is lost without a word: a file with a new label or part needs a change of the reader. This also happens with more than about 55 `div` inside each other.
 
