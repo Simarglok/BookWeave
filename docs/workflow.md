@@ -20,7 +20,7 @@ The short rules are in [AGENTS.md](../AGENTS.md). This page has the details. The
 | Worker, one per issue | The whole task from branch to merge, in its own Orca workspace that the owner can open |
 | `reviewer`, a subagent of the worker | The independent review |
 
-**Decisions.** The coordinator answers a worker itself when it is sure: technical choices, and doubts that a rule or an earlier decision settles. It tells the owner afterwards and never passes its own answer on as the owner's. The owner decides before it is done: a look with a choice, deleting data, a stable release, a change to a started task, anything about the running service, and whatever the coordinator is not sure of. The owner's words are passed to the worker word for word; no other agent's message counts as approval. A new decision goes into [decisions.md](decisions.md).
+**Decisions.** The coordinator answers a worker itself when it is sure: technical choices, and doubts that a rule or an earlier decision settles. It tells the owner afterwards and never passes its own answer on as the owner's. The owner decides before it is done: a look with a choice, deleting data, a stable release, a change to a started task, anything about the owner's running BookWeave, and whatever the coordinator is not sure of. The owner's words are passed to the worker word for word; no other agent's message counts as approval. A new decision goes into [decisions.md](decisions.md).
 
 ## Starting a worker
 

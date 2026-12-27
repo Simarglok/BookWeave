@@ -4,7 +4,7 @@
 
 [По-русски](#bookweave-на-русском) · [Build from source](#build-from-source) · [Instructions for agents](AGENTS.md)
 
-BookWeave is an application for macOS and Windows for fiction that is published chapter by chapter. You follow a work, and BookWeave keeps one EPUB of it up to date: all chapters, a table of contents, a cover and full metadata.
+BookWeave is a macOS and Windows application for fiction that is published chapter by chapter. You follow a work, and BookWeave keeps one EPUB of it up to date: all chapters, a table of contents, a cover and full metadata.
 
 > **Status: early development.** There is no working version yet. This page describes the plan for the first one. A Docker image is planned for later.
 
