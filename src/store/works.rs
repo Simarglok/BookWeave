@@ -55,7 +55,8 @@ pub struct Changes {
     /// The work was not there before. Its chapters are then all in `added`.
     pub new_work: bool,
     pub added: Vec<i64>,
-    /// Same ID, another text. The earlier one is kept.
+    /// Same ID, and a reader sees another text. The earlier one is kept, as it
+    /// is when only the markup has changed.
     pub corrected: Vec<i64>,
     /// Gone from the site since the last time. They are kept.
     pub removed: Vec<i64>,
@@ -157,30 +158,32 @@ impl Library {
     }
 }
 
-/// A page that was read wrongly must not push out what is saved.
+/// A page that was read wrongly must not push out what is saved, and every
+/// saved work can become a book.
 fn checked(work: &Work) -> Result<(), Error> {
-    let wrong = |s: String| Err(Error::Work(s));
-    let site_char = |b: u8| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'-';
-    if work.site.is_empty() || !work.site.bytes().all(site_char) {
-        return wrong("the name of the site".into());
-    }
-    let odd = |id: &str| id.chars().any(|c| c.is_whitespace() || c.is_control());
-    if odd(&work.id) || book::safe_name(&work.id).is_none() {
-        return wrong("no usable work ID".into());
-    }
-    if work.title.trim().is_empty() {
-        return wrong("no title".into());
-    }
-    if work.chapters.is_empty() {
-        return wrong("no chapters".into());
+    book::checked(work).map_err(|e| match e {
+        book::Error::Work(s) => Error::Work(s),
+        other => Error::Book(other),
+    })?;
+    // The book tidies IDs; as keys they have to be exact.
+    let odd = |id: &str| {
+        let odd = |c: char| c.is_whitespace() || c.is_control();
+        id.chars().any(odd) || book::safe_name(id).is_none()
+    };
+    if odd(&work.id) {
+        return Err(Error::Work("no usable work ID".into()));
     }
     for (i, c) in work.chapters.iter().enumerate() {
-        let mut ids = [&c.site_id, &c.own_id].into_iter().flatten().peekable();
-        if ids.peek().is_none() || ids.any(|id| odd(id) || book::safe_name(id).is_none()) {
-            return wrong(format!("chapter {} has no usable ID", i + 1));
+        let n = i + 1;
+        if [&c.site_id, &c.own_id]
+            .into_iter()
+            .flatten()
+            .any(|id| odd(id))
+        {
+            return Err(Error::Work(format!("chapter {n} has no usable ID")));
         }
         if book::page(work, c).is_none() {
-            return wrong(format!("chapter {} has no text", i + 1));
+            return Err(Error::Work(format!("chapter {n} has no text")));
         }
     }
     Ok(())
@@ -296,26 +299,25 @@ fn update_chapter(
     if texts(old) == texts(new) {
         return Ok(false);
     }
-    // Other markup around the same text is no correction, and no text is
-    // lost with it.
-    let corrected = book::page(work, old) != book::page(work, new);
-    if corrected {
-        let sql = "INSERT INTO earlier_texts
-                (chapter, title, summary, notes, body, end_notes, saved_at, replaced_at)
-            SELECT key, title, summary, notes, body, end_notes, saved_at, ?2
-            FROM chapters WHERE key = ?1";
-        db.execute(sql, [saved.key, now])?;
-        let sql = "UPDATE chapters SET saved_at = ?2 WHERE key = ?1";
-        db.execute(sql, [saved.key, now])?;
-    }
+    // Kept also when the page looks the same: the page may leave out
+    // something that a later version of BookWeave can show.
+    let sql = "INSERT INTO earlier_texts
+            (chapter, title, summary, notes, body, end_notes, saved_at, replaced_at)
+        SELECT key, title, summary, notes, body, end_notes, saved_at, ?2
+        FROM chapters WHERE key = ?1";
+    db.execute(sql, [saved.key, now])?;
     let sql = "UPDATE chapters
-        SET title = ?2, summary = ?3, notes = ?4, body = ?5, end_notes = ?6 WHERE key = ?1";
+        SET title = ?2, summary = ?3, notes = ?4, body = ?5, end_notes = ?6, saved_at = ?7
+        WHERE key = ?1";
     let [title, summary, notes, body, end_notes] = texts(new);
     db.execute(
         sql,
-        params![saved.key, title, summary, notes, body, end_notes],
+        params![saved.key, title, summary, notes, body, end_notes, now],
     )?;
-    Ok(corrected)
+    // Other markup or line breaks around the same text are no correction.
+    let page = |c| book::page(work, c).unwrap_or_default();
+    let (old, new) = (page(old), page(new));
+    Ok(!old.split_whitespace().eq(new.split_whitespace()))
 }
 
 fn add_chapter(db: &Connection, work: i64, c: &Chapter, now: i64) -> Result<i64, Error> {

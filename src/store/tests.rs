@@ -159,16 +159,19 @@ fn a_correction_keeps_the_earlier_text() {
     assert_eq!(bodies, ["<p>Two, corrected</p>", "<p>Two</p>"]);
     assert_eq!((earlier[0].saved, earlier[0].replaced), (day(1), day(2)));
 
-    // The same text in other markup: the new markup, but no correction.
+    // The same text in other markup: no correction, but the old markup stays.
     let mut same = work(&[("1", "One"), ("2", "Two")]);
-    same.chapters[1].body = "<!-- 5 --><p data-n='5'>Two</p>".into();
+    same.chapters[1].body = "<p data-n='5'>Two</p>\n<script>more".into();
     assert_eq!(library.save(&same, day(3)).unwrap(), Changes::default());
     let saved = load(&library);
     assert_eq!(saved.chapters[1].chapter.body, same.chapters[1].body);
-    assert_eq!(
-        library.earlier_texts(saved.chapters[1].key).unwrap().len(),
-        2
-    );
+    // Nor is what the book leaves out lost.
+    library
+        .save(&work(&[("1", "One"), ("2", "Two")]), day(4))
+        .unwrap();
+    let earlier = library.earlier_texts(saved.chapters[1].key).unwrap();
+    assert_eq!(earlier.len(), 4);
+    assert_eq!(earlier[0].chapter.body, same.chapters[1].body);
 }
 
 #[test]
@@ -277,6 +280,8 @@ fn an_unreadable_work_pushes_nothing_out() {
         changed(|w| w.chapters[1].site_id = Some("1".into())),
         changed(|w| w.title = " ".into()),
         changed(|w| w.id = "".into()),
+        changed(|w| w.link = "".into()),
+        changed(|w| w.updated = "today".into()),
         changed(|w| w.site = "AO3".into()),
     ] {
         refused(library.save(&w, day(1)));
@@ -383,7 +388,20 @@ fn an_older_database_is_copied_and_brought_up_to_date() {
     assert!(backups(&folder).is_empty());
     assert_eq!(load(&folder.open()), before);
 
-    let good = "ALTER TABLE works ADD COLUMN followed INTEGER NOT NULL DEFAULT 1;";
+    // Rows that lose their work are noticed before anything is saved.
+    let orphans = "DELETE FROM works;";
+    assert!(matches!(
+        open_with(&folder, &[first, orphans]),
+        Err(Error::Damaged(_))
+    ));
+    assert_eq!(load(&folder.open()), before);
+
+    // A table that others point to is built anew.
+    let good = "ALTER TABLE works ADD COLUMN followed INTEGER NOT NULL DEFAULT 1;
+        CREATE TABLE anew AS SELECT * FROM works; DROP TABLE works;
+        CREATE TABLE works (key INTEGER PRIMARY KEY, site, id, link, title, language, summary,
+            notes, rating, status, published, updated, saved_at, followed);
+        INSERT INTO works SELECT * FROM anew; DROP TABLE anew;";
     let library = open_with(&folder, &[first, good]).unwrap();
     assert_eq!(load(&library), before);
     let sql = "SELECT followed FROM works";
@@ -420,6 +438,20 @@ fn a_foreign_or_damaged_file_is_left_alone() {
     other.execute_batch("CREATE TABLE notes (x)").unwrap();
     drop(other);
     assert!(matches!(Library::open(&folder.0), Err(Error::Damaged(_))));
+}
+
+#[test]
+fn a_lost_database_is_no_first_start() {
+    let folder = Folder::new();
+    let library = folder.open();
+    let one = work(&[("1", "One")]);
+    library.put_book(&one, &epub(&one)).unwrap();
+    drop(library);
+    fs::remove_file(folder.0.join("bookweave.db")).unwrap();
+    for _ in 0..2 {
+        assert!(matches!(Library::open(&folder.0), Err(Error::Damaged(_))));
+    }
+    assert_eq!(files(&folder), ["ao3.7.epub"]);
 }
 
 #[test]
@@ -533,7 +565,8 @@ fn a_stop_between_the_steps_loses_no_book() {
     assert_eq!(fs::read(&path).unwrap(), epub(&two));
     // Damaged while it waited: it never takes the place.
     fs::write(path.with_extension("epub.new"), &epub(&one)[..100]).unwrap();
-    assert_eq!(library.place_waiting_books().unwrap().len(), 1);
+    let waiting = library.place_waiting_books().unwrap();
+    assert!(matches!(&waiting[..], [(_, Error::Book(_))]));
     assert_eq!(fs::read(&path).unwrap(), epub(&two));
 }
 
@@ -550,10 +583,8 @@ fn a_book_that_cannot_be_replaced_waits() {
         panic!("replaced");
     };
     assert_eq!(fs::read(&new).unwrap(), epub(&one));
-    assert_eq!(
-        library.place_waiting_books().unwrap(),
-        std::slice::from_ref(&new)
-    );
+    let waiting = library.place_waiting_books().unwrap();
+    assert!(matches!(&waiting[..], [(file, Error::File(..))] if *file == new));
     // A book that fails now does not cost the one that waits.
     assert!(library.put_book(&one, b"no book").is_err());
     assert_eq!(fs::read(&new).unwrap(), epub(&one));

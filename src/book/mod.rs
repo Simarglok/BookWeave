@@ -126,7 +126,7 @@ pub(crate) fn safe_name(id: &str) -> Option<String> {
 }
 
 // The work with tidy lines, or what is wrong with it.
-fn checked(work: &Work) -> Result<Work, Error> {
+pub(crate) fn checked(work: &Work) -> Result<Work, Error> {
     let wrong = |s: &str| Err(Error::Work(s.to_string()));
     let mut w = work.clone();
     let line = |s: &mut String| {

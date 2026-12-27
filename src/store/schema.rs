@@ -92,11 +92,12 @@ fn number(db: &Connection, pragma: &str) -> Result<i64, Error> {
 
 /// Opens the database in the folder. The caller holds the folder's lock.
 pub(super) fn open(folder: &Path, steps: &[&str]) -> Result<Connection, Error> {
-    let mut db = Connection::open(folder.join("bookweave.db"))?;
+    let path = folder.join("bookweave.db");
+    let mut db = Connection::open(&path)?;
     // For other programs that look into the file, such as a virus scanner.
     db.busy_timeout(Duration::from_secs(5))?;
     // On macOS an ordinary sync does not reach the disk itself.
-    db.execute_batch("PRAGMA synchronous = FULL; PRAGMA fullfsync = ON;")?;
+    db.execute_batch("PRAGMA synchronous = EXTRA; PRAGMA fullfsync = ON;")?;
 
     let known = steps.len() as i64;
     let found = number(&db, "user_version")?;
@@ -113,6 +114,13 @@ pub(super) fn open(folder: &Path, steps: &[&str]) -> Result<Connection, Error> {
     if found < 0 || found == 0 && !empty {
         return Err(Error::Damaged(format!("version {found}")));
     }
+    let filled = |name| fs::read_dir(folder.join(name)).is_ok_and(|mut f| f.next().is_some());
+    if empty && (filled("books") || filled("backups")) {
+        // Not a first start. A new database would replace the books by ones
+        // without the chapters that only they still have.
+        let text = "bookweave.db is missing or empty, but there are books or backups";
+        return Err(Error::Damaged(text.into()));
+    }
     if found < known {
         let copy = if empty {
             None
@@ -120,18 +128,35 @@ pub(super) fn open(folder: &Path, steps: &[&str]) -> Result<Connection, Error> {
             Some(back_up(&db, folder, found)?)
         };
         let done = bring_up_to_date(&mut db, &steps[found as usize..], known);
-        if let (Err(_), Some(copy)) = (&done, copy) {
-            // Nothing has changed, and every new attempt would add a copy.
-            let _ = fs::remove_file(copy);
+        if let Err(error) = done {
+            drop(db);
+            // Every new attempt would add a copy. But it goes only when the
+            // database itself is sure to be whole and unchanged.
+            if let Some(copy) = copy.filter(|_| is_whole(&path, found)) {
+                let _ = fs::remove_file(copy);
+            }
+            return Err(error);
         }
-        done?;
     }
     db.execute_batch("PRAGMA foreign_keys = ON;")?;
     Ok(db)
 }
 
+fn is_whole(path: &Path, version: i64) -> bool {
+    let state = || -> Result<bool, Error> {
+        let db = Connection::open(path)?;
+        let state: String = db.query_row("PRAGMA integrity_check(1)", [], |row| row.get(0))?;
+        Ok(state == "ok" && number(&db, "user_version")? == version)
+    };
+    state().unwrap_or(false)
+}
+
 /// All steps or none.
 fn bring_up_to_date(db: &mut Connection, steps: &[&str], version: i64) -> Result<(), Error> {
+    // A step may build a table anew, which drops the old one. The bundled
+    // SQLite has the keys on from the start, and in a transaction they cannot
+    // be switched.
+    db.execute_batch("PRAGMA foreign_keys = OFF;")?;
     let change = db.transaction_with_behavior(TransactionBehavior::Immediate)?;
     for step in steps {
         change.execute_batch(step)?;
@@ -139,6 +164,9 @@ fn bring_up_to_date(db: &mut Connection, steps: &[&str], version: i64) -> Result
     change.execute_batch(&format!(
         "PRAGMA application_id = {APPLICATION}; PRAGMA user_version = {version};"
     ))?;
+    if change.prepare("PRAGMA foreign_key_check")?.exists([])? {
+        return Err(Error::Damaged("a step left rows without their work".into()));
+    }
     Ok(change.commit()?)
 }
 
@@ -165,12 +193,9 @@ fn back_up(db: &Connection, folder: &Path, version: i64) -> Result<std::path::Pa
         Error::File(part.clone(), std::io::Error::other(text))
     })?;
     db.execute("VACUUM INTO ?1", [name])?;
-    let made = Connection::open(&part)?;
-    let state: String = made.query_row("PRAGMA integrity_check(1)", [], |row| row.get(0))?;
-    if state != "ok" || number(&made, "user_version")? != version {
-        return Err(Error::Damaged(format!("the copy is not whole: {state}")));
+    if !is_whole(&part, version) {
+        return Err(Error::Damaged("no whole copy could be made".into()));
     }
-    made.close().map_err(|(_, e)| e)?;
     let file = fs::File::options().write(true).open(&part);
     file.and_then(|f| f.sync_all()).map_err(at(&part))?;
     fs::rename(&part, &copy).map_err(at(&copy))?;

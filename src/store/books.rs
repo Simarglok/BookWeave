@@ -57,8 +57,9 @@ impl Library {
     }
 
     /// Tries again to put the books in place that are still waiting, and
-    /// returns those that have to wait on.
-    pub fn place_waiting_books(&self) -> Result<Vec<PathBuf>, Error> {
+    /// returns those that have to wait on, with the reason. One that was
+    /// damaged meanwhile is [`Error::Book`]: build it again.
+    pub fn place_waiting_books(&self) -> Result<Vec<(PathBuf, Error)>, Error> {
         let folder = self.folder.join("books");
         let entries = match fs::read_dir(&folder) {
             Err(e) if e.kind() == io::ErrorKind::NotFound => return Ok(vec![]),
@@ -72,9 +73,8 @@ impl Library {
                 // Left by a stop while writing; never a whole book.
                 let _ = fs::remove_file(&file);
             } else if name.ends_with(".epub.new") {
-                let whole = fs::read(&file).is_ok_and(|b| book::check(&b).is_ok());
-                if !whole || fs::rename(&file, file.with_extension("")).is_err() {
-                    waiting.push(file);
+                if let Err(reason) = place(&file) {
+                    waiting.push((file, reason));
                 }
             }
         }
@@ -85,6 +85,12 @@ impl Library {
 
 fn with(path: &Path, ending: &str) -> PathBuf {
     path.with_extension(format!("epub.{ending}"))
+}
+
+fn place(new: &Path) -> Result<(), Error> {
+    book::check(&fs::read(new).map_err(at(new))?)?;
+    let path = new.with_extension("");
+    fs::rename(new, &path).map_err(at(&path))
 }
 
 fn write_checked(part: &Path, work: &Work, epub: &[u8]) -> Result<(), Error> {
