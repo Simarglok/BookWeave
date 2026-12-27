@@ -6,7 +6,7 @@
 
 BookWeave is a macOS and Windows application for fiction that is published chapter by chapter. You follow a work, and BookWeave keeps one EPUB of it up to date: all chapters, a table of contents, a cover and full metadata.
 
-> **Status: early development.** There is no working version yet. This page describes the plan for the first one. It has a web interface, served by the application on your own computer. A Docker image is planned for later.
+> **Status: early development.** There is no working version yet. This page describes the plan for the first one. That version will have a web interface, served by the application on your own computer. A Docker image is planned for later.
 
 ## How it will work
 
@@ -50,7 +50,7 @@ cargo run --locked
 
 BookWeave – приложение для macOS и Windows, которое собирает книги, выходящие по главам. Вы подписываетесь на работу, а BookWeave поддерживает один актуальный EPUB: все главы, оглавление, обложка и метаданные.
 
-> **Проект в начале разработки.** Рабочей версии пока нет, ниже описан план первой. У неё веб-интерфейс, который приложение предоставляет на вашем компьютере. Образ Docker планируется позже.
+> **Проект в начале разработки.** Рабочей версии пока нет, ниже описан план первой. У неё будет веб-интерфейс, который приложение предоставляет на вашем компьютере. Образ Docker планируется позже.
 
 ### Как это будет работать
 
