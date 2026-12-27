@@ -112,13 +112,151 @@ From the code (`application_controller.rb`, `works_controller.rb`):
 | Case | Answer for a visitor | What BookWeave does |
 | --- | --- | --- |
 | Adult (which ratings count is set in AO3's data) | 200 with a warning instead of the work: `p.caution`, a link with `view_adult=true`, and the work's entry | Never take it for an empty work. When the user has [chosen to load such works](#what-the-owner-decided), add `view_adult=true`; AO3 then sets a cookie of the same name. Send it back, or add the parameter to every address: a redirect drops it |
-| Only for registered users | Redirect to `/users/login?restricted=true&return_to=...` | "Needs an AO3 login". Keep the saved book. Signing in is [wanted, but not built before its study](#what-the-owner-decided). In the lists for visitors such works are missing |
+| Only for registered users | Redirect to `/users/login?restricted=true&return_to=...` | "Needs an AO3 login". Keep the saved book. [Signing in](#signing-in) is studied, not built. In the lists for visitors such works are missing |
 | Hidden by AO3 | Redirect to the login page without `restricted` | "Not available at the moment". Keep the book |
 | Not yet revealed (part of a collection) | 200 with a notice, no text | "Not revealed yet" |
 | Deleted, or the ID never existed | 404 (assumed: the code raises "record not found") | "Not found". Keep the book |
 | Refused by the protection | 429 with plain text, or another page without the expected parts | "AO3 is busy". Says nothing about the work |
 
 Entries in series and tag pages show adult works without the confirmation.
+
+## Signing in
+
+Studied on 27 December 2026 for [issue 9](https://github.com/Simarglok/BookWeave/issues/9), without an account, without an attempt to sign in and without a request to AO3. All about AO3 is from the code at the commit above. Nothing here is built, and [the owner has to decide first](#open-for-the-owner).
+
+**In short:** AO3's rules do not forbid it, but AO3 advises its users against giving their login information to apps. If BookWeave offers it, then through a window that shows AO3's own login page: BookWeave never reads the password and keeps only the session, in the system's secret store. Whether AO3 lets such a session through to a program can only be found out by a trial.
+
+### What AO3 says
+
+| Sentence | Where |
+| --- | --- |
+| "If you allow someone else to access your account, you are still responsible for that account's activity. We recommend using a unique, secure password for each and every one of your accounts on all platforms, and never sharing your login information with anyone for any reason. This includes third-party browser extensions, proxy sites, or apps other than legitimate password managers." | [TOS FAQ](https://archiveofourown.org/tos_faq#account_owner_not_violator), Abuse Policy and Procedures (`app/views/home/tos_faq.html.erb`) |
+| "you should change your password immediately. This will automatically log you – and anyone else accessing your account – out of all sessions on all devices." | [TOS FAQ](https://archiveofourown.org/tos_faq#unauthorized_access), the next answer |
+| "Violations of the TOS may result in warnings or suspensions ("penalties") for all accounts owned by the offending user." | [Terms](https://archiveofourown.org/tos), I.I (`config/locales/views/en.yml`) |
+
+- These quotes were read in otwarchive on 27 December 2026, not on the site.
+- We found no sentence in the Terms or the Content Policy about a program that signs in, or about sharing an account. The advice above is a recommendation, not a ban. The [rules for programs](#terms-of-service) apply with an account too.
+- `robots.txt` does not name `/users/login`, so it is allowed. `/downloads/` stays closed, also with an account.
+- **Risk for the account:** without signing in, AO3 can only refuse an address on the network. With it, every request carries the user's name, and a program that causes trouble can cost the user a warning or a suspension (assumed; we know of no case). A suspension stops posting and editing. Whoever gets hold of the session can act as the user: read private pages, post, delete.
+
+### How it works on AO3
+
+From `app/controllers/users/sessions_controller.rb`, `application_controller.rb`, `config/initializers/` (`devise.rb`, `session_store.rb`, `rack_attack.rb`) and `config/config.yml`; the general behaviour from Devise 5.0.4, Rack 2.2.26 and Rails 8.1.4.1, the versions in `Gemfile.lock`.
+
+| Part | What the code does |
+| --- | --- |
+| Form | `POST /users/login` with `user[login]` (name or e-mail address), `user[password]`, `user[remember_me]` and the hidden `authenticity_token`. There is no second factor for users, no captcha in the code, and no other way for programs, such as an app password or OAuth |
+| Token | Belongs to the session cookie of the visitor who loaded the form. Because pages for visitors are cached, AO3's script fetches a fresh one from `/token_dispenser.json`. A wrong token leads to `/auth_error` |
+| `_otwarchive_session` | The session itself, in the cookie: signed, not encrypted. Lasts 2 weeks and is sent anew, with a new date, with answers to a signed-in user. So a session used at least every 2 weeks does not end by itself (assumed from Rack) |
+| `remember_user_token` | Only with "Remember me". Lasts 3 months from signing in and opens a new session when the first cookie is gone |
+| `user_credentials` | Always `1`, tells AO3's front server not to use cached pages. Without it AO3 signs the user out and redirects to `/lost_cookie`, so it has to be sent too |
+| Signing out | Needs a token (`DELETE /users/logout`). Deletes the cookies in that browser and makes the "Remember me" of **all** the user's devices invalid. AO3 keeps no list of sessions, so a copied `_otwarchive_session` still works until it runs out, and using it extends it (assumed) |
+| Changing the password | Ends every session everywhere: the cookie holds a part of the stored password's hash that changes with it |
+| Limits | 5 attempts in 20 seconds, for one network address and for one name, then 429 with `Retry-After`. After 50 wrong passwords the account is locked for 5 minutes |
+| Traces | AO3 saves the number of sign-ins and the time and network address of the last two |
+
+**How to see that a session has ended:** a page for a signed-in user has `<body class="logged-in">` and `#greeting`, otherwise `logged-out` and `#small_login`. Check this on every page before anything else is read. A redirect to `/users/login` or `/lost_cookie` means the same. A page with neither class is a refusal or an error and says nothing about the session.
+
+The servers in front of AO3 are not part of the published code. [FanFicFare issue 1387](https://github.com/JimmXinu/FanFicFare/issues/1387) (July 2026) reports 403 for the login request of that program while the same account worked in a browser; its author answers that this has happened "off and on for years".
+
+### Ways compared
+
+| | A. Name and password in BookWeave | B. Session from the user's browser | C. Sign-in window of the application | D. No sign-in: hand over a file |
+| --- | --- | --- | --- | --- |
+| How | BookWeave sends AO3's form itself | The user copies the cookies, or BookWeave reads the browser's files | A window of the application shows AO3's page. After signing in, BookWeave takes the session | The user saves the page or the download in the browser |
+| Safety | Worst. BookWeave holds the password, which AO3 advises against, and the user may use it elsewhere | No password, but the program reads the browser's secrets, or people learn to copy cookies by hand, which is what thieves ask for | The password goes only into AO3's page. BookWeave could read it technically, but does not. It holds the session | Best. BookWeave has nothing |
+| Effort | Small | Large by hand, and again whenever it ends | Small: type name and password once. The browser's saved passwords are probably not offered | For every update |
+| Computer (macOS, Windows) | Yes, if AO3 accepts the request; others get 403 | By hand yes. Automatically: see below | Yes | Yes |
+| Home server | Yes | By hand | No: there is no screen. It would need the desktop application or another study | Yes |
+| Within our rules | Only while AO3 accepts it as it is | By hand yes, with limits. Reading the browser's files: **no** | Yes, with the limits below | Yes |
+
+**B, checked closely.** The user's own session is the user's to give, so copying it by hand is not getting around a login. Two things are ruled out:
+
+- Reading the browser's cookie files. Browsers encrypt them so that other programs cannot read them (Chrome on Windows ties them to Chrome itself, Safari's files need a special permission; general knowledge, not tested). Getting past that is getting around a protection, and it opens the sessions of all other sites as well.
+- Taking over Cloudflare's cookies (`cf_clearance`, `__cf_bm`) or the browser's User-Agent. They say "this browser has passed the check", and the program has not. This holds for C too, and for helpers such as FlareSolverr.
+
+**Recommended: C, with D always beside it.** C is the only way to sign in where the password is typed on AO3's own page and no other program's data is touched. A stays out even if C fails. If AO3 refuses the program's requests with a session from C, D is what remains. Without the trial below, do not build C.
+
+### The recommended way
+
+For an ordinary application on macOS and Windows with a local server:
+
+1. The user presses "Sign in to AO3" in BookWeave. The program, not the browser tab, opens a window with `https://archiveofourown.org/users/login`. Before it, a short text says what BookWeave keeps, that its requests will run under the user's name, and that AO3 advises against giving login information to apps.
+2. The window shows the address, opens only `https://archiveofourown.org`, starts with an empty private profile, and runs no script of ours and no channel to the program. Its User-Agent names BookWeave. If the site shows a check for people, the user can answer it there or give up; BookWeave does not touch it.
+3. After signing in, BookWeave takes only `_otwarchive_session`, and sets `user_credentials=1` itself. It leaves `remember_user_token`: with a check every day the session stays alive, and after 2 weeks without one the user signs in again. The window closes and its profile is gone.
+4. The program's requests keep their own User-Agent and [pace](#pace). A refusal is a refusal, with or without an account. If the check for people was only for the window and the program is refused, that is the answer.
+5. Send the cookies only to `https://archiveofourown.org`, over HTTPS, never after a redirect to another host, never to mirror addresses.
+6. When the session has ended, stop using it, delete it, and show "Sign in again". No automatic attempt.
+
+**Use the session only where it is needed:** for a work or series that AO3 has answered with `restricted=true`, or a list for which the user has asked for such works. Everything else is loaded as a visitor. This keeps the user's name, history and settings out of most requests.
+
+#### The secret
+
+| Question | Answer |
+| --- | --- |
+| Where | One entry in the Keychain (macOS) or the Credential Manager (Windows): the value of `_otwarchive_session`. In the database only "signed in since" and the state. If the store is not available: in memory until the program ends, never in a file |
+| Who can read it | macOS: BookWeave; another program makes the system ask the user (assumed for the ordinary keychain). An application without a stable signature may be asked again after each update. Windows: in effect every program the user runs, because the store belongs to the [user's logon session](https://learn.microsoft.com/en-us/windows/win32/api/wincred/nf-wincred-credreadw), not to a program (assumed). Nobody without the user's login |
+| Not on other devices | Windows: save it with persistence `Local`; the default of the crate below, `Enterprise`, also makes it visible to the user's logon sessions on [other computers](https://learn.microsoft.com/en-us/windows/win32/api/wincred/ns-wincred-credentialw). macOS: not in iCloud Keychain |
+| Size | Windows allows [2560 bytes](https://learn.microsoft.com/en-us/windows/win32/api/wincred/ns-wincred-credentialw), a cookie can have 4096. Save it as bytes, not as text. The real size has to be measured; too large is an error with a message, not a cut value |
+| Out of logs | A type of its own whose debug output is "[hidden]". Never log request or answer headers, or addresses with `authenticity_token` |
+| Out of exports, books and backups | It is not in the database or the settings, so it cannot get into a copy of them |
+| Out of the web interface and MCP | The local server gives only "signed in", "not signed in" or "sign in again". No call returns the secret or the AO3 name, and MCP can neither sign in nor out. Requests that start the window or remove the session are accepted only from BookWeave's own pages |
+| How to remove it | The button "Forget the AO3 sign-in" deletes the entry at once, without a request to AO3. BookWeave does not sign out on AO3: that would end "Remember me" on all the user's devices and would not make a copy of the session worthless. For that the button's text says: change the password on AO3. Removing the application has to offer the same button first, because the entry stays in the system's store |
+
+#### What a Rust program needs
+
+Versions, dates and licences from crates.io, state of the repositories from GitHub, 27 December 2026. No crate has been tried.
+
+| Crate | For | State | Licence |
+| --- | --- | --- | --- |
+| `keyring-core` 1.1.1 | Common interface to the stores | Released 25 December 2026, active | MIT or Apache-2.0 |
+| `apple-native-keyring-store` 1.0.3 | Keychain | Released 22 November 2026, active | MIT or Apache-2.0 |
+| `windows-native-keyring-store` 1.1.0 | Credential Manager | Released 24 May 2026, active | MIT or Apache-2.0 |
+| `wry` 0.58.2 | The window's web view: WebKit on macOS, WebView2 on Windows. Has private mode, a filter for addresses, its own User-Agent and reading of cookies | Released 26 November 2026, active (Tauri project) | Apache-2.0 or MIT |
+| `tao` 0.38.0 | The window itself | Released 24 November 2026, active (Tauri project) | Apache-2.0 |
+
+- `keyring` 4.2.0, which bundles the stores, works too, but 5.0 is in preparation (alpha). The three separate crates avoid that change.
+- `wry` and `tao` each ask for Rust 1.92 or newer; ours is 1.94.0. Tauri as a whole (2.13.1) asks for 1.95 and is not needed for one window.
+- Windows 11 [includes WebView2](https://learn.microsoft.com/en-us/microsoft-edge/webview2/concepts/distribution), most Windows 10 computers have it. If it is missing, say so and offer D.
+- On macOS a window has to run on the program's main thread, so the local server runs beside it (general knowledge). This has to be planned when the application is laid out, not added later.
+
+### What changes for loading
+
+| Subject | With a session |
+| --- | --- |
+| Works for registered users | Load like others. Lists and series also show them, so the same list has more entries than for a visitor. An entry missing for a visitor is not a deleted work |
+| Works for adults | The warning still comes, unless the user has allowed such works in the AO3 settings. BookWeave goes by [its own setting](#what-the-owner-decided) and sends `view_adult=true` as for a visitor |
+| Refusals | The code has no exception for signed-in users: the limits per address stay, and for some servers there is one per user as well. Whether the servers for programs also take requests with a session is unknown. Such pages are not cached, so each one is work for AO3. The [pace](#pace) stays the same |
+| History | On by default. Each loaded page of a work or chapter puts the work at the top of the user's history, adds a view and marks the newest version as seen, which the user did not do. `/works/ID/navigate`, series and lists leave no trace there. The number of hits is counted by a script and does not change |
+| AO3 settings of the user | "Show whole work" makes `/works/ID` load all chapters. Hidden warnings or additional tags are missing on the page. Dates can follow the user's time zone, and the page title the user's own pattern. Muted authors are only hidden by a style, their text is there |
+| The user's own works | Also show drafts. Do not take a draft chapter for a published one |
+| Private data on every page | The name in the greeting and many links, pseudonyms and their IDs in the comment form, subscriptions, bookmarks, a list of muted users, tokens in the forms |
+
+What follows:
+
+- **Check of a restricted work:** use `/navigate` for the list of chapter IDs, and load the work only for a new chapter or at the user's wish. This spares the history but does not notice corrections; a followed series shows the time stamp without a trace. If the user prefers, history can be switched off in the AO3 settings. BookWeave does not change settings on AO3.
+- **Tags:** where the page says "Show warnings" or "Show additional tags", keep the saved tags and do not take them for deleted.
+- **Pages:** take the parts of the work and throw the rest away in memory. Never write a page loaded with a session to disk, a log or an error report. Pages for tests are invented, as always.
+- **Books:** the author has limited these works to AO3's users. The book is for the user alone; BookWeave marks it and says so.
+
+### Open for the owner
+
+Whether to build it at all:
+
+1. **Trial first, then C (recommended).** A small test program, used by the owner with their own account, answers the list below. Only then is C planned.
+2. **Not now.** Restricted works come only as files. No risk for accounts, more work for the user.
+3. **C without a trial.** Not advised: it may be built for nothing.
+
+Only a trial can show, with the owner's account and at most about ten requests:
+
+- whether AO3's page opens and accepts the sign-in in a window that names BookWeave;
+- whether a check for people appears, and whether requests of the program with that session are answered, and by which servers;
+- whether the session cookie can be read from the window on both systems, how large it is, and whether its date really moves on;
+- whether `user_credentials` and `body.logged-in` are as in the code, and what a restricted work looks like;
+- what appears in the history after `/navigate` and after a chapter;
+- how the Keychain behaves after an update of the application.
+
+The trial saves no pages with private data and reports only yes, no and numbers.
 
 ## Pace
 
@@ -190,7 +328,7 @@ On 27 December 2026; the wording that counts is in the [decisions](../decisions.
 | How to get the books | BookWeave loads them itself, and the user can hand over a downloaded file | The [pace](#pace) above applies; an update can take hours or fail for a day. A file needs no request by the program, but there are no automatic checks for it |
 | Who may open a BookWeave | It is a free application on the user's own computer, and the user is responsible. No public service or hosting by the project at this stage | The ban on "an app that hosts" AO3 content still applies to anyone who opens their BookWeave to the public |
 | Works for adults | The user chooses, within what AO3 offers them. BookWeave adds no rules of its own | See the proposal below |
-| Works only for registered users | Signing in from the application is to be worked out | Studied in [issue 9](https://github.com/Simarglok/BookWeave/issues/9), nothing is built before. Until then BookWeave says why such a work is not loaded, and accepts a file |
+| Works only for registered users | Signing in from the application is to be worked out | [Studied](#signing-in), and [open for the owner](#open-for-the-owner). Until it is built BookWeave says why such a work is not loaded, and accepts a file |
 
 Technical proposals, not decided by the owner:
 
@@ -199,6 +337,7 @@ Technical proposals, not decided by the owner:
 
 ## Not verified
 
+- Everything about signing in on the live site: see [what only a trial can show](#open-for-the-owner). The answers of the TOS FAQ on accounts were read in otwarchive only.
 - The Terms page on the site. Compare the quotes of I.C.7, I.F.5 and I.F.7 in a browser.
 - Every work, chapter, series, tag and feed page: addresses, HTML, redirects and status codes are from the code only. Before the reader is planned in detail, one page of each kind has to be loaded or saved by hand.
 - That a correction moves the time stamp on the live site. The code does it: saving a chapter raises the work's `minor_version`.
