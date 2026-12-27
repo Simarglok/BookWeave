@@ -1,5 +1,6 @@
 //! BookWeave follows serialized fiction and keeps one EPUB of each work up to date.
 
 pub mod book;
+pub mod chapters;
 pub mod sites;
 pub mod work;

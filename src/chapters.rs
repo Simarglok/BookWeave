@@ -1,0 +1,400 @@
+//! Which saved chapter is which newly read one.
+//!
+//! A site's own chapter IDs settle it. A downloaded file has none, so there
+//! the text, the title and the place among the neighbours have to show it.
+//! Where they do not, the answer is [`Found::Unclear`], never a guess.
+//!
+//! No site, no storage: the caller passes the chapters and keeps the result.
+//! The rules in words: `docs/chapters.md`.
+
+#[cfg(test)]
+mod tests;
+
+use crate::book::entities::squash;
+use crate::book::soup::{self, Node};
+use crate::work::Chapter;
+use std::collections::{HashMap, HashSet};
+use std::hash::{DefaultHasher, Hash, Hasher};
+
+/// What a newly read chapter is. The numbers are places in the saved list.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Found {
+    /// A saved chapter. With both marks false it is the same. A changed look,
+    /// such as new italics, and a changed number ("Chapter 3" is now
+    /// "Chapter 4") are no marks: take title and HTML from the new one.
+    Known {
+        saved: usize,
+        /// The title is another one, apart from the number in front.
+        renamed: bool,
+        /// Other words or pictures in the text, the summary or the notes.
+        corrected: bool,
+    },
+    New,
+    /// It may be one of these saved chapters, or new. Somebody has to decide.
+    Unclear(Vec<usize>),
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Comparison {
+    /// One entry for each newly read chapter, in their order.
+    pub read: Vec<Found>,
+    /// Saved chapters that are certainly not among the new ones. Those that
+    /// an [`Found::Unclear`] names are not here.
+    pub missing: Vec<usize>,
+}
+
+/// Compares and gives the newly read chapters their IDs.
+///
+/// `saved` is in reading order and also holds the chapters that have
+/// disappeared earlier. Known chapters take over the `own_id`, and the
+/// `site_id` if they came without one. New ones without a `site_id` get an
+/// `own_id` from `new_id`, which must never give the same one twice for a
+/// work. Unclear ones get nothing: after the decision call [`keep_ids`], or
+/// treat the chapter as new.
+pub fn identify(
+    saved: &[Chapter],
+    read: &mut [Chapter],
+    mut new_id: impl FnMut() -> String,
+) -> Comparison {
+    let result = compare(saved, read);
+    for (chapter, found) in read.iter_mut().zip(&result.read) {
+        match found {
+            Found::Known { saved: s, .. } => keep_ids(&saved[*s], chapter),
+            Found::New if chapter.site_id.is_none() && chapter.own_id.is_none() => {
+                chapter.own_id = Some(new_id());
+            }
+            Found::New | Found::Unclear(_) => {}
+        }
+    }
+    result
+}
+
+/// The newly read chapter is this saved one: it goes on with its IDs.
+pub fn keep_ids(saved: &Chapter, read: &mut Chapter) {
+    read.own_id.clone_from(&saved.own_id);
+    if read.site_id.is_none() {
+        read.site_id.clone_from(&saved.site_id);
+    }
+}
+
+/// The comparison alone, without giving IDs.
+pub fn compare(saved: &[Chapter], read: &[Chapter]) -> Comparison {
+    let mut m = Matcher {
+        saved: saved.iter().map(Side::new).collect(),
+        read: read.iter().map(Side::new).collect(),
+        to_read: vec![None; saved.len()],
+        to_saved: vec![None; read.len()],
+    };
+    for (s, chapter) in saved.iter().enumerate() {
+        let same = |c: &Chapter| c.site_id.is_some() && c.site_id == chapter.site_id;
+        if let Some(r) = read.iter().position(same) {
+            if m.to_saved[r].is_none() {
+                m.pair(s, r);
+            }
+        }
+    }
+
+    // From the surest sign to the weakest. Each round sees only what the
+    // earlier ones have left.
+    m.settle(|a, b, _, _| a.same_text(b) && a.same_name(b));
+    m.settle(|a, b, _, _| a.same_text(b) && a.words >= SHORT);
+    m.follow();
+    let alike = m.likeness();
+    let like = |s, r| alike.get(&(s, r)).copied();
+    m.settle(|a, b, s, r| a.same_name(b) && like(s, r).is_some());
+    m.settle(|_, _, s, r| like(s, r) == Some(Alike::Mostly));
+    m.follow();
+    let places = m.places();
+    m.settle(|a, b, s, r| a.same_name(b) && places.same(s, r));
+
+    let places = m.places();
+    let mut open = HashSet::new();
+    let mut found = vec![];
+    for (r, b) in m.read.iter().enumerate() {
+        if let Some(s) = m.to_saved[r] {
+            let a = &m.saved[s];
+            found.push(Found::Known {
+                saved: s,
+                renamed: a.name != b.name,
+                corrected: a.text != b.text || a.notes != b.notes,
+            });
+            continue;
+        }
+        let maybe = |s: &usize| {
+            let a = &m.saved[*s];
+            let other_name = !a.name.is_empty() && !b.name.is_empty() && a.name != b.name;
+            m.free(*s, r)
+                && (like(*s, r).is_some()
+                    || a.same_text(b)
+                    || a.same_name(b)
+                    || places.same(*s, r) && !other_name)
+        };
+        let candidates: Vec<usize> = (0..m.saved.len()).filter(maybe).collect();
+        open.extend(candidates.iter().copied());
+        found.push(if candidates.is_empty() {
+            Found::New
+        } else {
+            Found::Unclear(candidates)
+        });
+    }
+    let gone = |s: &usize| m.to_read[*s].is_none() && !open.contains(s);
+    Comparison {
+        read: found,
+        missing: (0..m.saved.len()).filter(gone).collect(),
+    }
+}
+
+/// A text with fewer words, such as "Coming soon", can stand in several
+/// chapters: alone it proves nothing.
+const SHORT: usize = 40;
+/// Words in a row that are compared.
+const RUN: usize = 4;
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+enum Alike {
+    /// At least a tenth of the shorter text is in the other one.
+    Partly,
+    /// At least half of it, and neither text is short.
+    Mostly,
+}
+
+/// What counts of a chapter.
+struct Side<'a> {
+    site_id: Option<&'a str>,
+    name: String,
+    text: String,
+    notes: [String; 3],
+    words: usize,
+}
+impl<'a> Side<'a> {
+    fn new(c: &'a Chapter) -> Self {
+        let text = visible(&c.body);
+        Side {
+            site_id: c.site_id.as_deref(),
+            name: name(&c.title),
+            notes: [&c.summary, &c.notes, &c.end_notes].map(|h| visible(h)),
+            words: words(&text).len(),
+            text,
+        }
+    }
+    fn same_text(&self, other: &Side) -> bool {
+        !self.text.is_empty() && self.text == other.text
+    }
+    fn same_name(&self, other: &Side) -> bool {
+        !self.name.is_empty() && self.name == other.name
+    }
+}
+
+struct Matcher<'a> {
+    saved: Vec<Side<'a>>,
+    read: Vec<Side<'a>>,
+    to_read: Vec<Option<usize>>,
+    to_saved: Vec<Option<usize>>,
+}
+impl Matcher<'_> {
+    fn pair(&mut self, s: usize, r: usize) {
+        self.to_read[s] = Some(r);
+        self.to_saved[r] = Some(s);
+    }
+    /// Can the two still be the same chapter? Two IDs of the site are two
+    /// chapters.
+    fn free(&self, s: usize, r: usize) -> bool {
+        self.to_read[s].is_none()
+            && self.to_saved[r].is_none()
+            && (self.saved[s].site_id.is_none() || self.read[r].site_id.is_none())
+    }
+    /// Pairs chapters that fit each other and no third one.
+    fn settle(&mut self, fits: impl Fn(&Side, &Side, usize, usize) -> bool) {
+        let mut saved_fits = vec![0; self.saved.len()];
+        let mut found = vec![];
+        for r in 0..self.read.len() {
+            let mut last = None;
+            let mut count = 0;
+            for (s, fits_saved) in saved_fits.iter_mut().enumerate() {
+                if self.free(s, r) && fits(&self.saved[s], &self.read[r], s, r) {
+                    *fits_saved += 1;
+                    count += 1;
+                    last = Some(s);
+                }
+            }
+            if let (Some(s), 1) = (last, count) {
+                found.push((s, r));
+            }
+        }
+        for (s, r) in found {
+            if saved_fits[s] == 1 {
+                self.pair(s, r);
+            }
+        }
+    }
+    /// The same text and title right after a chapter that is known, or at
+    /// the beginning: also enough for a short text.
+    fn follow(&mut self) {
+        for s in 0..self.saved.len() {
+            let r = match s.checked_sub(1) {
+                None => 0,
+                Some(before) => match self.to_read[before] {
+                    Some(r) => r + 1,
+                    None => continue,
+                },
+            };
+            if r < self.read.len() && self.free(s, r) {
+                let (a, b) = (&self.saved[s], &self.read[r]);
+                if a.same_text(b) && a.name == b.name {
+                    self.pair(s, r);
+                }
+            }
+        }
+    }
+    /// How much of their text the chapters without a partner share. Pairs
+    /// with less than a tenth are left out.
+    fn likeness(&self) -> HashMap<(usize, usize), Alike> {
+        let mut saved_runs = HashMap::new();
+        let mut at: HashMap<u64, Vec<usize>> = HashMap::new();
+        for s in (0..self.saved.len()).filter(|&s| self.to_read[s].is_none()) {
+            let runs = runs(&self.saved[s].text);
+            saved_runs.insert(s, runs.len());
+            for run in runs {
+                at.entry(run).or_default().push(s);
+            }
+        }
+        let mut out = HashMap::new();
+        for r in (0..self.read.len()).filter(|&r| self.to_saved[r].is_none()) {
+            let runs = runs(&self.read[r].text);
+            let mut shared: HashMap<usize, usize> = HashMap::new();
+            for s in runs.iter().filter_map(|run| at.get(run)).flatten() {
+                *shared.entry(*s).or_default() += 1;
+            }
+            for (s, n) in shared {
+                let short = self.saved[s].words.min(self.read[r].words) < SHORT;
+                let whole = saved_runs[&s].min(runs.len());
+                if n * 10 >= whole {
+                    let mostly = !short && n * 2 >= whole;
+                    let alike = if mostly { Alike::Mostly } else { Alike::Partly };
+                    out.insert((s, r), alike);
+                }
+            }
+        }
+        out
+    }
+    fn places(&self) -> Places {
+        // For each chapter the nearest known ones around it, both as places
+        // in the new list.
+        fn around(known: &[Option<usize>]) -> Vec<Place> {
+            let mut out = vec![(None, None); known.len()];
+            let mut last = None;
+            for (i, k) in known.iter().enumerate() {
+                out[i].0 = last;
+                last = k.or(last);
+            }
+            last = None;
+            for (i, k) in known.iter().enumerate().rev() {
+                out[i].1 = last;
+                last = k.or(last);
+            }
+            out
+        }
+        let read = self.to_saved.iter().enumerate();
+        let read: Vec<_> = read.map(|(r, s)| s.map(|_| r)).collect();
+        Places {
+            saved: around(&self.to_read),
+            read: around(&read),
+        }
+    }
+}
+
+type Place = (Option<usize>, Option<usize>);
+struct Places {
+    saved: Vec<Place>,
+    read: Vec<Place>,
+}
+impl Places {
+    /// Do both stand between the same two known chapters?
+    fn same(&self, s: usize, r: usize) -> bool {
+        self.saved[s] == self.read[r]
+    }
+}
+
+/// The title without the number in front, which changes when a chapter is
+/// inserted: "Chapter 3: Storm" is "Storm", and "Chapter 3" has no name.
+fn name(title: &str) -> String {
+    let title = squash(title);
+    let numbered = || {
+        let (word, rest) = title.split_once(' ')?;
+        let after = rest.trim_start_matches(|c: char| c.is_ascii_digit());
+        if !word.eq_ignore_ascii_case("chapter") || after.len() == rest.len() {
+            return None;
+        }
+        if after.is_empty() {
+            return Some(String::new());
+        }
+        after.strip_prefix(':').map(|s| s.trim().to_string())
+    };
+    numbered().unwrap_or(title)
+}
+
+/// The words of a fragment and the addresses of its pictures, as one line.
+fn visible(html: &str) -> String {
+    fn add(nodes: &[Node], out: &mut String) {
+        for n in nodes {
+            match n {
+                Node::Text(t) => out.push_str(t),
+                Node::El(e) => {
+                    let apart = !soup::INLINE.contains(&e.name.as_str());
+                    out.push_str(if apart { " " } else { "" });
+                    if let (true, Some(src)) = (apart, e.attr("src")) {
+                        out.push_str(src);
+                    }
+                    add(&e.kids, out);
+                    out.push_str(if apart { " " } else { "" });
+                }
+            }
+        }
+    }
+    let mut out = String::new();
+    add(&soup::parse(html), &mut out);
+    squash(&out)
+}
+
+/// Small letters, without punctuation. In scripts without spaces between the
+/// words each character is one.
+fn words(text: &str) -> Vec<String> {
+    let alone = |c: char| {
+        matches!(c, '\u{e00}'..='\u{eff}' | '\u{1000}'..='\u{109f}' | '\u{1780}'..='\u{17ff}'
+            | '\u{2e80}'..='\u{9fff}' | '\u{f900}'..='\u{faff}' | '\u{20000}'..='\u{3ffff}')
+    };
+    let mut out = vec![];
+    let mut word = String::new();
+    for c in text.chars() {
+        if !c.is_alphanumeric() || alone(c) {
+            if !word.is_empty() {
+                out.push(std::mem::take(&mut word));
+            }
+            if c.is_alphanumeric() {
+                out.push(c.into());
+            }
+        } else {
+            word.extend(c.to_lowercase());
+        }
+    }
+    if !word.is_empty() {
+        out.push(word);
+    }
+    out
+}
+
+fn runs(text: &str) -> HashSet<u64> {
+    let words = words(text);
+    let hash = |w: &[String]| {
+        let mut h = DefaultHasher::new();
+        w.hash(&mut h);
+        h.finish()
+    };
+    if words.is_empty() {
+        HashSet::new()
+    } else if words.len() < RUN {
+        HashSet::from([hash(&words)])
+    } else {
+        words.windows(RUN).map(hash).collect()
+    }
+}
