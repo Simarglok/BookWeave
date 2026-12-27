@@ -44,7 +44,7 @@ The TOS FAQ was read on the site on 27 December 2026, and its two quotes match w
 | You agree not "to conduct any commercial activity, [...] or scraping Content in order to commercialize it" | [Terms](https://archiveofourown.org/tos#I.F.5), I.F.5 (`config/locales/views/en.yml`) |
 | You agree not "to interfere with or disrupt AO3, any OTW-hosted Content, or any services, sites, servers, or networks connected to OTW sites" | [Terms](https://archiveofourown.org/tos#I.F.7), I.F.7 (the same file) |
 
-On downloads by readers the terms set no rule of their own. They only exclude liability for "allowing you to post, access, or download Content" (I.C.7). They name no number of requests.
+On downloads by readers the terms set no rule of their own. They only exclude liability for "allowing you to post, access, or download Content" (I.C.7). They name no number of requests. The [Content Policy](https://archiveofourown.org/content), read in otwarchive only, says nothing about programs that read; it forbids conduct that threatens the "technical integrity" of AO3, such as hacking and viruses.
 
 ## What is allowed
 
@@ -74,12 +74,12 @@ All from the code (`config/routes.rb` and the views); no work page was loaded.
 | Work | `/works/ID` | A work planned with one chapter. Any other is redirected to its first chapter, which costs a second request |
 | Chapter list | `/works/ID/navigate` | Each chapter with ID, title and date, without text |
 | Series | `/series/ID` | Its works in order, in pages (`?page=2`) |
-| Works of a tag | `/tags/NAME/works` | Newest changes first, in pages of 25 |
+| Works of a tag | `/tags/NAME/works` | Sorted by the "Updated" date, in pages of 25. A corrected or backdated work does not move to the top, so do not stop at the first known work |
 | Feed of a tag | `/tags/ID/feed.atom` | The 25 works created last |
 
 - **Work:** the number after `/works/`. Key: `ao3` and this number. The title and author can change.
 - **Chapter:** the number after `/chapters/`. It is a database ID and stays when the author changes the text, title or order. The number in "Chapter 5" and in the HTML ID `chapter-5` is only the position: never use it as a key.
-- In the whole work, the chapter's ID is in the link of its heading (`h3.title a`). The page of a work with a single chapter does not show the ID there; `/navigate` does. Fetch it once, because the chapter keeps its ID when a second one follows.
+- In the whole work, the chapter's ID is in the link of its heading (`h3.title a`). The page of a work planned with one chapter ("1/1") does not show the ID; `/navigate` does. Fetch it once, because the chapter keeps its ID when a second one follows.
 - **Series:** the number after `/series/`. **Tag:** the name in the address, with `/`, `&`, `.`, `?` and `#` written as `*s*`, `*a*`, `*d*`, `*q*` and `*h*`. A synonym leads to the main tag. The number for the feed is in the feed link on the tag's page.
 - The feed exists only for fandoms, characters, relationships and one category tag; others are redirected to the list. It is sorted by creation, so a new chapter does not bring an old work back, and a work that was a draft for long can be missed. It therefore serves for new works, not for new chapters.
 
@@ -96,9 +96,9 @@ AO3 gives what the [decision](../decisions.md) on corrections needs: chapter IDs
 
 Proposed check of a work:
 
-1. Load one page: the last known chapter, `/works/ID/chapters/CHAPTER`, or `/works/ID` when there is only one. If the work is in a followed series, the series page does this for up to 25 works at once.
+1. Load one page: the last known chapter, `/works/ID/chapters/CHAPTER`, or `/works/ID` only for a work planned with one chapter ("1/1"), since AO3 redirects any other. With one posted chapter there is no menu; for "1/?" the ID is in the chapter's heading. If the work is in a followed series, the series page does this for up to 25 works at once.
 2. Compare the time stamp and the list of chapter IDs with what is saved. Equal: finished, one request.
-3. A new ID is a new chapter. A missing ID is a deleted chapter: keep it and tell the user. A new time stamp with the same IDs is a possible correction: offer "check for corrections".
+3. A new ID is a new chapter. A missing ID is a deleted chapter: keep it and tell the user. A new time stamp with the same IDs is a possible correction: offer "check for corrections". A new chapter and a correction can come together, so save a new time stamp only after step 4.
 4. When the user presses the button, load the whole work once. Compare each chapter by ID, on the cleaned text of title, notes and body. Different text under the same ID is a correction.
 
 - If the last known chapter was deleted, AO3 redirects to the work. That is not an error.
@@ -111,11 +111,11 @@ From the code (`application_controller.rb`, `works_controller.rb`):
 
 | Case | Answer for a visitor | What BookWeave does |
 | --- | --- | --- |
-| Adult (which ratings count is set in AO3's data) | 200 with a warning instead of the work: `p.caution`, a link with `view_adult=true`, and the work's entry | Never take it for an empty work. With the user's confirmation add `view_adult=true`; AO3 then sets a cookie of the same name |
+| Adult (which ratings count is set in AO3's data) | 200 with a warning instead of the work: `p.caution`, a link with `view_adult=true`, and the work's entry | Never take it for an empty work. With the user's confirmation add `view_adult=true`; AO3 then sets a cookie of the same name. Send it back, or add the parameter to every address: a redirect drops it |
 | Only for registered users | Redirect to `/users/login?restricted=true&return_to=...` | "Needs an AO3 login". Keep the saved book, do not log in. In the lists for visitors such works are missing |
 | Hidden by AO3 | Redirect to the login page without `restricted` | "Not available at the moment". Keep the book |
 | Not yet revealed (part of a collection) | 200 with a notice, no text | "Not revealed yet" |
-| Deleted, or the ID never existed | 404 | "Not found". Keep the book |
+| Deleted, or the ID never existed | 404 (assumed: the code raises "record not found") | "Not found". Keep the book |
 | Refused by the protection | 429 with plain text, or another page without the expected parts | "AO3 is busy". Says nothing about the work |
 
 Entries in series and tag pages show adult works without the confirmation.
@@ -135,7 +135,7 @@ All requests of 27 December 2026, with the User-Agent `BookWeave/0.0 (self-hoste
 | 18:20:57 | a tag's list of works | 429 |
 | 18:35:58 | the same list | 429 |
 
-After two refusals in a row we stopped, as planned.
+After three refusals in a row, two of them for the same page, we stopped. The plan before the first request was to stop at the first refusal. Because the message asks to try again later, we did that, with 15 to 21 minutes between a refusal and the next request.
 
 - The text of the 429: "The bot servers are currently overloaded, please try again later. You are seeing this page because our systems think you may be a robot. If you are not a robot, this could be due to using a VPN or privacy-focused browser." There was no `Retry-After`.
 - The page that did load came from servers with `bot` in their name (`potential_upstream: unicorn_cache_bot`, `x-ao3-caching-backend: unicorn_story_bot`).
@@ -172,7 +172,7 @@ Read at commit `adf8573` of [BookSplice](https://github.com/Simarglok/BookSplice
 
 | Part | Use |
 | --- | --- |
-| `src/html.rs`: `xhtml` with its hook, `decode`, `escape`, `plain`, `find_ci` | Take the file. It turns messy HTML into XHTML and drops scripts and forms. It also drops comments, so read `updated_at` from the raw page first |
+| `src/html.rs`: `xhtml` with its hook, `decode`, `escape`, `plain`, `find_ci` | Take the file. It turns messy HTML into XHTML and drops scripts and forms. But it drops comments, menus (`select`) and `data-*` attributes. So before it runs, take `updated_at` and the chapter IDs of the `selected_id` menu from the raw page, and decode the addresses in `data-cfemail` |
 | `src/webpage.rs`: `Doc` with `within`, `class`, `id`, `text`, `inner` | Take the search in the page. It needs `epub::parse` from `src/epub.rs` |
 | `src/webpage.rs`: `declarations`, `sheet`, `iso_date`, `squash`, `language_code` | Take. On the site the language code is also in `dd.language[lang]`, which is better than the table of names |
 | `src/webpage.rs`: `archive` | Only as a pattern, and for files the user downloaded. It reads AO3's **download** (`#preface`, `#chapters`, `.toc-heading`), not the page of the site (`dl.work.meta`, `#workskin`, `div.chapter`). It does not read chapter IDs |
