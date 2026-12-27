@@ -1,0 +1,42 @@
+name: Task
+description: One result, one pull request.
+body:
+  - type: textarea
+    id: goal
+    attributes:
+      label: Goal
+      description: The one result. What changes for the user or the code, and why now.
+    validations:
+      required: true
+  - type: input
+    id: components
+    attributes:
+      label: Components
+      description: At most three modules or groups of files.
+    validations:
+      required: true
+  - type: textarea
+    id: acceptance
+    attributes:
+      label: Acceptance criteria
+      description: AC1 to AC8, each one an agent can check itself. What only the owner can check goes on the last line and does not hold up the merge.
+      placeholder: |
+        AC1. ...
+        AC2. ...
+
+        Owner checks: none
+    validations:
+      required: true
+  - type: input
+    id: blocked-by
+    attributes:
+      label: Blocked by
+      description: Issue numbers, or "none".
+      placeholder: none
+    validations:
+      required: true
+  - type: textarea
+    id: sources
+    attributes:
+      label: Sources
+      description: Pages, decisions and BookSplice files the work starts from.
