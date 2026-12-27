@@ -170,8 +170,20 @@ fn settle(
                 };
                 keep_ids(&texts[saved], &mut work.chapters[i]);
             }
-            (Found::Unclear(_), Some(None)) => {
-                work.chapters[i].own_id = Some(library.new_own_id()?);
+            (Found::Unclear(may_be), Some(None)) => {
+                // Saved as new by the same call before: no second copy.
+                let read = &work.chapters[i];
+                let same = |s: &&usize| {
+                    old[**s].removed.is_none()
+                        && !used.contains(*s)
+                        && same_texts(&texts[**s], read)
+                };
+                if let Some(&saved) = may_be.iter().find(same) {
+                    used.insert(saved);
+                    keep_ids(&texts[saved], &mut work.chapters[i]);
+                } else {
+                    work.chapters[i].own_id = Some(library.new_own_id()?);
+                }
             }
             (Found::Unclear(may_be), None) => open.push((i, may_be)),
             // The file was handed over again after it had been saved.
@@ -215,6 +227,16 @@ fn settle(
         "It is not clear whether these chapters are saved ones or new. Nothing was saved. Choose, and hand over the file again.",
     )
     .with(json!({ "title": work.title, "chapters": chapters.collect::<Vec<_>>() })))
+}
+
+/// The same but for the IDs.
+fn same_texts(a: &Chapter, b: &Chapter) -> bool {
+    let texts = |c: &Chapter| Chapter {
+        site_id: None,
+        own_id: None,
+        ..c.clone()
+    };
+    texts(a) == texts(b)
 }
 
 /// Enough of a chapter to recognise it.

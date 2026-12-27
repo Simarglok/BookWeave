@@ -154,7 +154,8 @@ fn place(new: &Path) -> Result<(), Error> {
 fn write_checked(part: &Path, work: &Work, saved: SystemTime, epub: &[u8]) -> Result<(), Error> {
     let mut file = File::create(part).map_err(at(part))?;
     file.write_all(epub).map_err(at(part))?;
-    // Where a disk cannot do this the book is whole, but counts as outdated.
+    // Where a disk cannot do this, or keeps only seconds (FAT), the book is
+    // whole but counts as outdated.
     let _ = file.set_modified(saved);
     file.sync_all().map_err(at(part))?;
     drop(file);

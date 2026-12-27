@@ -257,6 +257,24 @@ fn unclear_chapters_are_decided() {
 }
 
 #[test]
+fn a_repeated_decision_makes_no_copy_of_a_short_chapter() {
+    let folder = Folder::new();
+    let client = Client::new(&folder.0);
+    let long = text("pier");
+    let with = |short: &str, day: &str| file(day, &[("Chapter 1", &long), ("Chapter 2", short)]);
+    client.send("POST /api/files", &with("<p>Coming soon</p>", "2026-12-01"));
+    let new = with("<p>Next week</p>", "2026-12-02");
+    let asked = client.send("POST /api/files", &new);
+    assert_eq!(asked.error(), (409, "unclear_chapters".into()));
+    for _ in 0..3 {
+        let answer = client.send("POST /api/files?chapter=2:new", &new);
+        assert_eq!(answer.status, 200);
+        assert_eq!(answer.json()["work"]["chapters"], 3);
+        assert_eq!(answer.json()["work"]["removed_chapters"], 1);
+    }
+}
+
+#[test]
 fn troubles_reach_the_caller() {
     let folder = Folder::new();
     let client = Client::new(&folder.0);
