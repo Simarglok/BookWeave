@@ -2,7 +2,7 @@
 name = "bookweave"
 version = "0.1.0-beta.1"
 edition = "2021"
-description = "Weave chapters into books: a self-hosted service that turns serialized fiction into EPUB"
+description = "Weave chapters into books: an application that turns serialized fiction into EPUB"
 license = "MIT"
 repository = "https://github.com/Simarglok/BookWeave"
 publish = false

@@ -1,6 +1,6 @@
 # Instructions for agents
 
-BookWeave is a self-hosted service that follows serialized fiction and builds one up-to-date EPUB per work. The first sites are the Archive of Our Own (AO3) and Ficbook. See [README.md](README.md) for the plan.
+BookWeave is an application for macOS and Windows that follows serialized fiction and builds one up-to-date EPUB per work. The first sites are the Archive of Our Own (AO3) and Ficbook. See [README.md](README.md) for the plan.
 
 - Talk to the owner in Russian. Everything in the repository is in English, except texts for users, which are also in Russian.
 - How a task runs from issue to merge: [docs/workflow.md](docs/workflow.md). Steps: the skills `/task-start` and `/task-finish`.
@@ -36,7 +36,7 @@ Parts marked *planned* do not exist yet. Whoever builds one updates the page in 
 ## Stack
 
 - One Rust program, edition 2021, the same compiler as BookSplice (1.94.0, set in `.github/workflows/checks.yml`). Reason: BookSplice already has an EPUB writer and checker and a reader of AO3 downloads in Rust.
-- *Planned:* the program serves the web interface and the API, checks subscriptions in the background and has a CLI and an MCP server. It ships as a Docker image.
+- *Planned:* an application for macOS and Windows. Its local server provides the web interface and the API, and it checks subscriptions while it runs. It also has a CLI and an MCP server. How it opens its window and how it is installed is not decided. A Docker image is a later plan.
 - Look in BookSplice before writing something new: `src/pack.rs` (new EPUB), `src/epub.rs` (read, edit, verify), `src/check.rs` (EPUB check), `src/html.rs` (messy HTML to XHTML), `src/webpage.rs` (AO3 details), `src/covers.rs`.
 - There is no shared library yet. Copy what is needed and name the source file and commit at the top of the copy. When the same code has to be fixed in both projects, propose moving it to BookCore. The owner decides that.
 - Reading AO3 and Ficbook pages stays in BookWeave. Each site is its own module; the rest of the program does not know about its pages.
