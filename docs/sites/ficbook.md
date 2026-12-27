@@ -31,7 +31,7 @@ Other clauses that matter:
 
 - 2.4: «Настоящие Правила могут быть изменены и/или дополнены Компанией в одностороннем порядке без какого-либо специального уведомления.» (The Company may change or extend these Rules on its own, without special notice.)
 - 4.4, on the works of the authors: «без их письменного разрешения данные объекты не могут быть использованы каким-либо образом, в том числе в коммерческих целях, кроме непосредственного прочтения самим Пользователем на Веб-Сайте в информационных целях и сохранения для личного пользования» (without their written permission these objects may not be used in any way, including for commercial purposes, except for reading by the User directly on the Website for information, and saving for personal use).
-- 4.7: «Любые несанкционированные загрузки, распространение и прочее копирование [...] могут стать нарушением действующих нормативных актов» (any unauthorized downloads, distribution and other copying may violate the law).
+- 4.7: «Любые несанкционированные загрузки, распространение и прочее копирование и\или изменение вышеуказанных объектов авторского права могут стать нарушением действующих нормативных актов» (any unauthorized downloads, distribution and other copying and/or changing of the above objects of copyright may violate the law). Whether "the above" includes the works of the authors is unclear: 4.5 and 4.6, just before, are about the Company's own material.
 - 6.3.b: the user must not give the login and password to third parties.
 
 The agreement names no limits on requests or downloads.
@@ -154,8 +154,8 @@ Looked at in BookSplice at commit `adf8573`.
 **1. How does BookWeave go on with Ficbook?** Clause 3.2.6 and the security check rule out the planned reader.
 
 - A. Ask Ficbook for permission (`support@ficbook.net`, the address on its pages): what the program is, one request at a time, for personal use, and whether there is an official way for programs. No automatic reading until it is given.
-- B. The user saves the work in their own browser and gives the file to BookWeave, which updates the book from it and keeps deleted chapters. BookWeave sends nothing to Ficbook, so 3.2.6 does not apply to it, and 4.4 allows saving for personal use (assumed; no lawyer was asked). The price: the user has to notice new chapters and save each time. Unknown: which formats and how many files a day an account gets, and whether a file holds the IDs of the work and its chapters (question 2).
-- C. BookWeave loads works through a third-party download service. This is automated collection through someone else, without the permission 3.2.6 asks for. It would also get around the security check, and tell the service what the user reads.
+- B. The user saves the work in their own browser and gives the file to BookWeave, which updates the book from it and keeps deleted chapters. BookWeave sends nothing to Ficbook, so 3.2.6 does not apply to it, and 4.4 allows saving for personal use. 3.2.12 forbids copying any content without permission; this study takes 4.4 as the more specific clause for works (assumed; no lawyer was asked). The file is the site's own EPUB or FB2 download; a saved web page would hold only one chapter and is not meant. The price: the user has to notice new chapters and save each time. Unknown: which formats and how many files a day an account gets, and whether a file holds the IDs of the work and its chapters (question 2).
+- C. BookWeave loads works through a third-party download service. This is automated collection through someone else, without the permission 3.2.6 asks for. It would also get around the security check (assumed), and tell the service what the user reads.
 - D. Leave Ficbook out and do only AO3 for now.
 
 Recommendation: **A, and B until there is an answer**; B stays if the answer is no. Not C. The letter costs little and only the owner can send it. B is best built after AO3.
