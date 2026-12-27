@@ -2,7 +2,7 @@
 """Checks of the repository that need no compiler.
 
 - a relative link in a Markdown file leads to a file that exists, and its #anchor to a heading;
-- a Rust source file has at most 1000 lines.
+- a source file has at most 1000 lines.
 
     python3 -B tools/repo_check.py
     python3 -B tools/repo_check.py --self-test
@@ -15,16 +15,20 @@ from pathlib import Path
 from urllib.parse import unquote
 
 MAX_LINES = 1000
+SOURCES = {".rs", ".py", ".js", ".mjs", ".ts", ".css", ".html"}
 LINK = re.compile(r"\]\(\s*<?([^)\s>]+)>?(?:\s+\"[^\"]*\")?\s*\)")
-FENCE = re.compile(r"^\s*(```|~~~)")
+FENCE = re.compile(r"^\s*(`{3,}|~{3,})\s*(\S?)")
 
 
 def text_lines(path):
     """The lines of a page without code blocks and inline code."""
-    fenced = False
+    fenced = ""
     for number, line in enumerate(path.read_text(encoding="utf-8").splitlines(), 1):
-        if FENCE.match(line):
-            fenced = not fenced
+        fence = FENCE.match(line)
+        if fence and not fenced:
+            fenced = fence.group(1)
+        elif fence and fence.group(1).startswith(fenced) and not fence.group(2):
+            fenced = ""
         elif not fenced:
             yield number, line
 
@@ -50,7 +54,7 @@ def check(root, files):
         path = root / name
         if not path.is_file():
             continue
-        if path.suffix == ".rs":
+        if path.suffix in SOURCES:
             count = len(path.read_text(encoding="utf-8").splitlines())
             if count > MAX_LINES:
                 problems.append(f"{name}: {count} lines, at most {MAX_LINES}")
@@ -74,14 +78,14 @@ def self_test():
         root = Path(folder)
         (root / "a.md").write_text(
             "# Один & two\n[ok](b.md#same-1) [ok](#один--two) [web](https://x.y/z)\n"
-            "`[code](no.md)`\n```\n[code](no.md)\n```\n[bad](no.md)\n[bad](b.md#no)\n",
+            "`[code](no.md)`\n````\n```\n[code](no.md)\n````\n[bad](no.md)\n[bad](b.md#no)\n",
             encoding="utf-8",
         )
         (root / "b.md").write_text("## Same\n## Same\n", encoding="utf-8")
         (root / "ok.rs").write_text("//\n" * MAX_LINES, encoding="utf-8")
-        (root / "long.rs").write_text("//\n" * (MAX_LINES + 1), encoding="utf-8")
-        got = check(root, ["a.md", "b.md", "ok.rs", "long.rs"])
-        want = ["a.md:7: no file no.md", "a.md:8: no heading b.md#no", "long.rs: 1001 lines, at most 1000"]
+        (root / "long.js").write_text("//\n" * (MAX_LINES + 1), encoding="utf-8")
+        got = check(root, ["a.md", "b.md", "ok.rs", "long.js"])
+        want = ["a.md:8: no file no.md", "a.md:9: no heading b.md#no", "long.js: 1001 lines, at most 1000"]
         if got != want:
             sys.exit(f"self-test failed: {got}")
     print("self-test passed")

@@ -26,7 +26,7 @@ Parts marked *planned* do not exist yet. Whoever builds one updates the page in 
 
 - Work starts when the owner asks for it. An open issue is not permission.
 - The session the owner starts is the coordinator, unless the owner gives it a task to do itself. The coordinator starts workers and writes no product code. A worker does one issue and stops.
-- Work only in your own worktree, on a branch `feature/N-slug` from a fresh `origin/main`. The main checkout `~/Git/BookWeave` stays clean.
+- Work only in your own worktree, on a branch `feature/N-slug` from a fresh `origin/main` ([releases](docs/releases.md#stable) have one exception). The main checkout `~/Git/BookWeave` stays clean.
 - Every change goes through a pull request with `Closes #N`. Before it is opened, an agent that did not write the change reviews it.
 - Merge with a merge commit (`gh pr merge --merge`), only when the checks of exactly that commit are green. Never force-push, never push to `main`.
 - A real defect found on the way becomes an issue at once. Do not repair it in passing.
@@ -46,7 +46,7 @@ Parts marked *planned* do not exist yet. Whoever builds one updates the page in 
 
 Before every push:
 
-1. `python3 -B tools/repo_check.py` (links in the documentation, source files of at most 1000 lines)
+1. `python3 -B tools/repo_check.py` (links in the documentation, source files, tests and scripts of at most 1000 lines)
 2. `cargo fmt --check`
 3. `cargo clippy --all-targets --locked -- -D warnings`
 4. `cargo test --locked`

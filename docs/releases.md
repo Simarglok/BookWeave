@@ -1,6 +1,6 @@
 # Releases
 
-Users get tagged versions, not `main`. One agent at a time prepares a release.
+Users get tagged versions, not `main`. A release is an issue of its own. Its worker does everything on this page: version, notes, pull request, and after the merge the tag, the publishing and the last checks. Only one release runs at a time.
 
 *Planned:* the image `ghcr.io/simarglok/bookweave` for `linux/amd64` and `linux/arm64`. The first beta sets it up. Until then the steps about the image do not apply.
 
@@ -20,17 +20,19 @@ Agents publish a beta when it is ready, without asking.
 1. Merge the version and the notes into `main` through a pull request.
 2. Put an annotated tag on that commit of `main` and push it.
 3. Publish the image as `X.Y.Z-beta.N` and `beta`. Never move `latest` for a beta.
-4. `gh release create vX.Y.Z-beta.N --prerelease --latest=false --notes-file BETA.md`
+4. `gh release create vX.Y.Z-beta.N --verify-tag --prerelease --latest=false --notes-file BETA.md`
 5. Do the checks after publishing. Tell the owner what is new and what to check by hand.
 
 ## Stable
 
 Only after the owner has approved this release. A finished beta or an earlier approval is not enough.
 
-1. Start from the last published beta. Only the version, notes and documentation may differ from it; anything else needs another beta first. If `main` has moved on, make the branch `release/X.Y.Z` from the beta's tag.
-2. Merge the pull request with the version and the notes into `main`. From a `release/` branch: tag its last commit after the green checks, then merge it into `main`.
-3. Annotated tag `vX.Y.Z`, image as `X.Y.Z` and `latest`.
-4. `gh release create vX.Y.Z --latest --notes-file RELEASE.md`
+1. Start from the last published beta. Only the version, notes and documentation may differ from it; anything else needs another beta first.
+2. Make the tag, in one of two ways:
+   - **`main` has nothing else since the beta.** Merge the pull request with the version and the notes, wait for the checks of that commit of `main`, put the annotated tag `vX.Y.Z` on it and push the tag.
+   - **`main` has moved on.** Make the branch `release/X.Y.Z` from the beta's tag, the one exception to the branch names, and change the version and the notes there. Do not merge `main` into it. After the review push it and run the checks on the branch itself: `gh workflow run checks.yml --ref release/X.Y.Z`. A pull request would test the mix with `main` instead. When that run is green for exactly the last commit (`gh run list --commit SHA`), put the annotated tag on this commit and push the tag. Only then bring the branch into `main` through a pull request.
+3. Publish the image as `X.Y.Z` and `latest`.
+4. `gh release create vX.Y.Z --verify-tag --latest --notes-file RELEASE.md`
 5. Do the checks after publishing. Only then delete the GitHub pre-releases of this version: `gh release delete TAG --yes`, without `--cleanup-tag`. Their tags stay.
 
 ## After publishing
