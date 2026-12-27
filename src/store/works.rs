@@ -3,7 +3,7 @@
 use super::{Error, Library};
 use crate::book;
 use crate::work::{Chapter, Series, Status, Work};
-use rusqlite::{params, Connection, OptionalExtension, Row, TransactionBehavior};
+use rusqlite::{params, Connection, OptionalExtension, Row, ToSql, TransactionBehavior};
 use std::collections::{HashMap, HashSet};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
@@ -70,6 +70,14 @@ pub struct Listed {
     pub site: String,
     pub id: String,
     pub title: String,
+    pub authors: Vec<String>,
+    pub status: Status,
+    /// As the site gives it: `YYYY-MM-DD` or empty.
+    pub updated: String,
+    /// All saved chapters, as in the book.
+    pub chapters: usize,
+    /// Those of them that are gone from the site.
+    pub removed: usize,
     pub saved: SystemTime,
 }
 
@@ -127,17 +135,44 @@ impl Library {
 
     /// All works, by title.
     pub fn works(&self) -> Result<Vec<Listed>, Error> {
-        let sql = "SELECT site, id, title, saved_at FROM works ORDER BY title, key";
-        let mut rows = self.db.prepare(sql)?;
-        let works = rows.query_map([], |row| {
-            Ok(Listed {
-                site: row.get(0)?,
-                id: row.get(1)?,
-                title: row.get(2)?,
-                saved: time(row, 3)?,
-            })
-        })?;
-        Ok(works.collect::<Result<_, _>>()?)
+        self.listed("", params![])
+    }
+
+    /// The line of one work. None when there is no such work.
+    pub fn listed_work(&self, site: &str, id: &str) -> Result<Option<Listed>, Error> {
+        let found = self.listed("WHERE site = ?1 AND id = ?2", params![site, id])?;
+        Ok(found.into_iter().next())
+    }
+
+    fn listed(&self, which: &str, values: &[&dyn ToSql]) -> Result<Vec<Listed>, Error> {
+        let read = self.db.unchecked_transaction()?;
+        let sql = format!(
+            "SELECT key, site, id, title, status, updated, saved_at,
+                (SELECT count(*) FROM chapters WHERE work = works.key),
+                (SELECT count(removed_at) FROM chapters WHERE work = works.key)
+            FROM works {which} ORDER BY title, key"
+        );
+        let sql_authors =
+            "SELECT value FROM work_lists WHERE work = ?1 AND kind = 'author' ORDER BY position";
+        let mut authors = read.prepare(sql_authors)?;
+        let mut rows = read.prepare(&sql)?;
+        let mut rows = rows.query(values)?;
+        let mut works = vec![];
+        while let Some(row) = rows.next()? {
+            let names = authors.query_map([row.get::<_, i64>(0)?], |row| row.get(0))?;
+            works.push(Listed {
+                site: row.get(1)?,
+                id: row.get(2)?,
+                title: row.get(3)?,
+                authors: names.collect::<Result<_, _>>()?,
+                status: status_named(&row.get::<_, String>(4)?)?,
+                updated: row.get(5)?,
+                saved: time(row, 6)?,
+                chapters: row.get::<_, u32>(7)? as usize,
+                removed: row.get::<_, u32>(8)? as usize,
+            });
+        }
+        Ok(works)
     }
 
     /// The earlier texts of a chapter, the latest first.
@@ -430,11 +465,7 @@ fn details(
     let Some((key, mut work, saved, status)) = found.optional()? else {
         return Ok(None);
     };
-    work.status = STATUS
-        .iter()
-        .find(|(_, name)| *name == status)
-        .ok_or_else(|| Error::Damaged(format!("the status {status}")))?
-        .0;
+    work.status = status_named(&status)?;
     Ok(Some((key, work, saved)))
 }
 
@@ -487,7 +518,14 @@ const STATUS: [(Status, &str); 4] = [
     (Status::OnHold, "on-hold"),
 ];
 
-fn status_name(status: Status) -> &'static str {
+fn status_named(name: &str) -> Result<Status, Error> {
+    let found = STATUS.iter().find(|(_, n)| *n == name);
+    let wrong = || Error::Damaged(format!("the status {name}"));
+    Ok(found.ok_or_else(wrong)?.0)
+}
+
+/// Also what the API calls it.
+pub(crate) fn status_name(status: Status) -> &'static str {
     match status {
         Status::Unknown => STATUS[0].1,
         Status::InProgress => STATUS[1].1,

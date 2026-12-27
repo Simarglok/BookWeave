@@ -18,7 +18,7 @@ use crate::book::Lang;
 use crate::work::{Chapter, Series, Status, Work};
 
 /// More than any honest file has.
-const SIZE_LIMIT: usize = 50 * 1024 * 1024;
+pub const SIZE_LIMIT: usize = 50 * 1024 * 1024;
 
 /// What a file holds.
 #[derive(Clone, Debug, PartialEq)]

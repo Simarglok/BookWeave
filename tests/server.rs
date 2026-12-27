@@ -1,0 +1,502 @@
+//! The local server as its callers see it: real requests to a free port of
+//! this computer. All texts are invented; all folders are temporary.
+
+use bookweave::server::{start, Start};
+use serde_json::{json, Value};
+use std::fs;
+use std::io::{BufRead, BufReader, Read, Write};
+use std::net::TcpStream;
+use std::path::{Path, PathBuf};
+use std::process::{Child, Command, Stdio};
+use std::sync::atomic::{AtomicU32, Ordering};
+
+/// A new folder, removed at the end.
+struct Folder(PathBuf);
+impl Folder {
+    fn new() -> Self {
+        static NUMBER: AtomicU32 = AtomicU32::new(0);
+        let n = NUMBER.fetch_add(1, Ordering::Relaxed);
+        let name = format!("bookweave-сервер {}-{n}", std::process::id());
+        let path = std::env::temp_dir().join(name);
+        let _ = fs::remove_dir_all(&path);
+        Self(path)
+    }
+}
+impl Drop for Folder {
+    fn drop(&mut self) {
+        let _ = fs::remove_dir_all(&self.0);
+    }
+}
+
+struct Answer {
+    status: u16,
+    head: String,
+    body: Vec<u8>,
+}
+impl Answer {
+    fn json(&self) -> Value {
+        serde_json::from_slice(&self.body).unwrap()
+    }
+    fn error(&self) -> (u16, String) {
+        let code = self.json()["error"]["code"].as_str().unwrap().to_string();
+        (self.status, code)
+    }
+    fn header(&self, name: &str) -> Option<&str> {
+        self.head.lines().find_map(|l| {
+            let (n, value) = l.split_once(": ")?;
+            n.eq_ignore_ascii_case(name).then_some(value)
+        })
+    }
+}
+
+/// Exactly these headers, so that a test can be a foreign page.
+fn send(host: &str, call: &str, headers: &[(&str, &str)], body: &[u8]) -> Answer {
+    let mut stream = TcpStream::connect(host).unwrap();
+    let mut head = format!("{call} HTTP/1.1\r\nConnection: close\r\n");
+    for (name, value) in headers {
+        head.push_str(&format!("{name}: {value}\r\n"));
+    }
+    if !body.is_empty() || call.starts_with("POST") {
+        head.push_str(&format!("Content-Length: {}\r\n", body.len()));
+    }
+    stream.write_all(format!("{head}\r\n").as_bytes()).unwrap();
+    stream.write_all(body).unwrap();
+    let mut answer = vec![];
+    stream.read_to_end(&mut answer).unwrap();
+    let end = answer.windows(4).position(|w| w == b"\r\n\r\n").unwrap();
+    let head = String::from_utf8(answer[..end].to_vec()).unwrap();
+    Answer {
+        status: head[9..12].parse().unwrap(),
+        body: answer[end + 4..].to_vec(),
+        head,
+    }
+}
+
+/// "127.0.0.1:PORT" and the token of the printed address.
+fn parts(address: &str) -> (String, String) {
+    let rest = address.strip_prefix("http://").unwrap();
+    let (host, token) = rest.split_once("/?token=").unwrap();
+    (host.to_string(), token.to_string())
+}
+
+/// A program with the token, as the CLI will be.
+struct Client {
+    host: String,
+    token: String,
+}
+impl Client {
+    /// Starts a server in this process. It runs until the tests end.
+    fn new(folder: &Path) -> Self {
+        let Start::Ready(server) = start(folder, 0).unwrap() else {
+            panic!("already running");
+        };
+        let (host, token) = parts(&server.address());
+        std::thread::spawn(move || server.run());
+        Self { host, token }
+    }
+    fn send(&self, call: &str, body: &str) -> Answer {
+        let token = format!("Bearer {}", self.token);
+        let headers = [("Host", self.host.as_str()), ("Authorization", &token)];
+        send(&self.host, call, &headers, body.as_bytes())
+    }
+    fn works(&self) -> Value {
+        self.send("GET /api/works", "").json()["works"].clone()
+    }
+}
+
+/// Words that no other chapter has.
+fn text(word: &str) -> String {
+    let words: Vec<String> = (0..60).map(|n| format!("{word}{n}")).collect();
+    format!("<p>{}</p>", words.join(" "))
+}
+
+/// A download as AO3 builds it.
+fn file(updated: &str, chapters: &[(&str, &str)]) -> String {
+    let count = chapters.len();
+    let chapters: String = chapters
+        .iter()
+        .map(|(title, text)| {
+            format!(
+                r#"<div class="meta group"><h2 class="heading">{title}</h2></div>
+<div class="userstuff">{text}</div>
+"#
+            )
+        })
+        .collect();
+    format!(
+        r#"<!DOCTYPE html><html><head><title>x</title></head><body>
+<div id="preface"><h2 class="toc-heading">Preface</h2>
+<p class="message"><b>Лампа: прилив</b><br />Posted originally on the <a href="https://archiveofourown.org/">Archive of Our Own</a> at <a href="https://archiveofourown.org/works/123">https://archiveofourown.org/works/123</a>.</p>
+<div class="meta"><dl class="tags"><dt>Language:</dt><dd>Русский</dd><dt>Stats:</dt>
+<dd>Published: 2026-01-31 Updated: {updated} Words: 1 Chapters: {count}/?</dd></dl>
+<h1>Лампа: прилив</h1><div class="byline">by <a rel="author" href="https://archiveofourown.org/users/a/pseuds/a">ink_otter</a></div></div></div>
+<div id="chapters" class="userstuff">{chapters}</div>
+<div id="afterword"><h2 class="toc-heading">Afterword</h2></div>
+</body></html>"#
+    )
+}
+
+fn numbers(list: &Value) -> Vec<u64> {
+    let list = list.as_array().unwrap();
+    list.iter().map(|c| c["number"].as_u64().unwrap()).collect()
+}
+
+#[test]
+fn the_whole_course() {
+    let folder = Folder::new();
+    let client = Client::new(&folder.0);
+    assert_eq!(client.works(), json!([]));
+    let (one, two) = (text("пирс"), text("туман"));
+    let first = file("2026-12-01", &[("Chapter 1", &one), ("Chapter 2", &two)]);
+    let answer = client.send("POST /api/files", &first);
+    assert_eq!(answer.status, 200, "{}", answer.json());
+    let answer = answer.json();
+    assert_eq!(answer["new_work"], true);
+    assert_eq!(numbers(&answer["added"]), [1, 2]);
+    assert!(answer.get("damaged").is_none());
+
+    let list = client.works();
+    assert_eq!(list[0], answer["work"]);
+    assert_eq!(list[0]["title"], "Лампа: прилив");
+    assert_eq!(list[0]["authors"], json!(["ink_otter"]));
+    assert_eq!(list[0]["chapters"], 2);
+    assert_eq!(list[0]["status"], "in-progress");
+    assert_eq!(list[0]["book"], json!({ "state": "ready" }));
+
+    let book = client.send("GET /api/works/ao3/123/book", "");
+    assert_eq!(book.header("content-type"), Some("application/epub+zip"));
+    let name = book.header("content-disposition").unwrap();
+    assert!(name.contains("filename=\"ao3-123.epub\""), "{name}");
+    assert!(name.ends_with("%20-%20ink_otter.epub"), "{name}");
+    assert_eq!(bookweave::book::check(&book.body).unwrap().toc.len(), 3);
+
+    // A newer file: a correction and a new chapter in the same book.
+    let corrected = one.replace("пирс7 ", "причал ");
+    let chapters = [
+        ("Chapter 1", corrected.as_str()),
+        ("Chapter 2", &two),
+        ("Chapter 3", &text("якорь")),
+    ];
+    let second = file("2026-12-05", &chapters);
+    let answer = client.send("POST /api/files", &second).json();
+    assert_eq!(answer["new_work"], false);
+    assert_eq!(numbers(&answer["added"]), [3]);
+    assert_eq!(numbers(&answer["corrected"]), [1]);
+    assert_eq!(client.works().as_array().unwrap().len(), 1);
+    let book = client.send("GET /api/works/ao3/123/book", "");
+    assert_eq!(bookweave::book::check(&book.body).unwrap().toc.len(), 4);
+
+    // The first file again would bring back old texts.
+    let refused = client.send("POST /api/files", &first);
+    assert_eq!(refused.error(), (409, "older_file".into()));
+    assert_eq!(client.works()[0]["chapters"], 3);
+    let answer = client.send("POST /api/files?older=yes", &first).json();
+    assert_eq!(numbers(&answer["removed"]), [3]);
+    assert_eq!(answer["work"]["chapters"], 3);
+    assert_eq!(answer["work"]["removed_chapters"], 1);
+}
+
+#[test]
+fn unclear_chapters_are_decided() {
+    let folder = Folder::new();
+    let client = Client::new(&folder.0);
+    let one = ("Chapter 1: Pier", text("pier"));
+    let saved = file(
+        "2026-12-01",
+        &[(one.0, &one.1), ("Chapter 2: Fog", &text("fog"))],
+    );
+    client.send("POST /api/files", &saved);
+    let before = client.works();
+
+    let new = file(
+        "2026-12-02",
+        &[(one.0, &one.1), ("Chapter 2: Fog", &text("storm"))],
+    );
+    let answer = client.send("POST /api/files", &new);
+    assert_eq!(answer.error(), (409, "unclear_chapters".into()));
+    assert_eq!(client.works(), before);
+    let answer = answer.json();
+    let chapter = &answer["chapters"][0];
+    assert_eq!(chapter["number"], 2);
+    assert!(chapter["begins"].as_str().unwrap().starts_with("storm0 "));
+    let candidate = &chapter["candidates"][0];
+    assert_eq!(candidate["title"], "Chapter 2: Fog");
+    assert!(candidate["begins"].as_str().unwrap().starts_with("fog0 "));
+    let key = candidate["key"].as_i64().unwrap();
+
+    for wrong in [
+        "chapter=2:999999".to_string(),
+        "chapter=1:999999".into(),
+        "chapter=9:new".into(),
+        "chapter=2".into(),
+        format!("chapter=2:new&chapter=2:{key}"),
+    ] {
+        let answer = client.send(&format!("POST /api/files?{wrong}"), &new);
+        assert_eq!(answer.error(), (400, "wrong_decision".into()), "{wrong}");
+    }
+    assert_eq!(client.works(), before);
+
+    let decided = format!("POST /api/files?chapter=2:{key}");
+    let answer = client.send(&decided, &new).json();
+    assert_eq!(numbers(&answer["corrected"]), [2]);
+    assert_eq!(answer["work"]["chapters"], 2);
+    // The same again, as after a lost answer.
+    assert_eq!(client.send(&decided, &new).status, 200);
+
+    let third = file(
+        "2026-12-03",
+        &[(one.0, &one.1), ("Chapter 2: Fog", &text("calm"))],
+    );
+    let answer = client.send("POST /api/files?chapter=2:new", &third).json();
+    assert_eq!(answer["added"].as_array().unwrap().len(), 1);
+    assert_eq!(answer["removed"].as_array().unwrap().len(), 1);
+    assert_eq!(answer["work"]["chapters"], 3);
+    let again = client.send("POST /api/files?chapter=2:new", &third);
+    assert_eq!(again.status, 200);
+    assert_eq!(again.json()["work"]["chapters"], 3);
+}
+
+#[test]
+fn a_repeated_decision_makes_no_copy_of_a_short_chapter() {
+    let folder = Folder::new();
+    let client = Client::new(&folder.0);
+    let long = text("pier");
+    let with = |short: &str, day: &str| file(day, &[("Chapter 1", &long), ("Chapter 2", short)]);
+    client.send("POST /api/files", &with("<p>Coming soon</p>", "2026-12-01"));
+    let new = with("<p>Next week</p>", "2026-12-02");
+    let asked = client.send("POST /api/files", &new);
+    assert_eq!(asked.error(), (409, "unclear_chapters".into()));
+    for _ in 0..3 {
+        let answer = client.send("POST /api/files?chapter=2:new", &new);
+        assert_eq!(answer.status, 200);
+        assert_eq!(answer.json()["work"]["chapters"], 3);
+        assert_eq!(answer.json()["work"]["removed_chapters"], 1);
+    }
+}
+
+#[test]
+fn troubles_reach_the_caller() {
+    let folder = Folder::new();
+    let client = Client::new(&folder.0);
+    let say = |call: &str, body: &str| {
+        let answer = client.send(call, body);
+        let message = answer.json()["error"]["message"]
+            .as_str()
+            .unwrap()
+            .to_string();
+        (answer.error(), message)
+    };
+    let (error, message) = say("POST /api/files?lang=ru", "no work");
+    assert_eq!(error, (422, "unusable_file".into()));
+    assert!(message.starts_with("Это не файл работы"), "{message}");
+    let (_, message) = say("POST /api/files", "no work");
+    assert!(message.starts_with("This is not a work"), "{message}");
+    let large = " ".repeat(50 * 1024 * 1024 + 1);
+    assert_eq!(say("POST /api/files", &large).0, (413, "too_large".into()));
+    assert_eq!(
+        say("GET /api/works/ao3/9/book", "").0,
+        (404, "no_work".into())
+    );
+    assert_eq!(
+        say("POST /api/works/ao3/9/book", "").0,
+        (404, "no_work".into())
+    );
+    assert_eq!(
+        say("GET /api/works/%ff/9/book", "").0,
+        (404, "not_found".into())
+    );
+    assert_eq!(say("GET /api/nothing", "").0, (404, "not_found".into()));
+    assert_eq!(say("DELETE /api/works", "").0, (405, "wrong_method".into()));
+
+    // The address is lost for good.
+    let lost = r#"<p>Write to <span class="__cf_email__">[email&#160;protected]</span> now</p>"#;
+    let damaged = file(
+        "2026-12-01",
+        &[("Chapter 1", &text("pier")), ("Chapter 2", lost)],
+    );
+    let answer = client.send("POST /api/files?lang=ru", &damaged).json();
+    assert_eq!(numbers(&answer["damaged"]["chapters"]), [2]);
+    assert_eq!(answer["damaged"]["details"], false);
+    let message = answer["damaged"]["message"].as_str().unwrap();
+    assert!(message.starts_with("В файле AO3"), "{message}");
+
+    // A folder refuses to be replaced everywhere, as an open book on Windows.
+    let book = folder.0.join("books").join("ao3.123.epub");
+    fs::remove_file(&book).unwrap();
+    assert_eq!(client.works()[0]["book"]["state"], "missing");
+    assert_eq!(
+        say("GET /api/works/ao3/123/book", "").0,
+        (404, "no_book".into())
+    );
+    fs::create_dir_all(book.join("in the way")).unwrap();
+    let answer = client
+        .send("POST /api/works/ao3/123/book?lang=ru", "")
+        .json();
+    assert_eq!(answer["work"]["book"]["state"], "waiting");
+    let message = answer["work"]["book"]["message"].as_str().unwrap();
+    assert!(message.starts_with("Новая книга готова"), "{message}");
+    // The new one can be downloaded all the same.
+    let waiting = client.send("GET /api/works/ao3/123/book", "");
+    assert!(bookweave::book::check(&waiting.body).is_ok());
+    fs::remove_dir_all(&book).unwrap();
+    assert_eq!(client.works()[0]["book"]["state"], "ready");
+    assert!(book.is_file());
+
+    // A book from before the last saving.
+    let long_ago = std::time::SystemTime::now() - std::time::Duration::from_secs(60);
+    let old = fs::File::options().write(true).open(&book).unwrap();
+    old.set_modified(long_ago).unwrap();
+    assert_eq!(client.works()[0]["book"]["state"], "outdated");
+    client.send("POST /api/works/ao3/123/book", "");
+    assert_eq!(client.works()[0]["book"]["state"], "ready");
+}
+
+#[test]
+fn only_the_own_pages_and_programs_with_the_token_may_call() {
+    let folder = Folder::new();
+    let client = Client::new(&folder.0);
+    let host = client.host.as_str();
+    assert!(host.starts_with("127.0.0.1:"));
+    let port = host.split_once(':').unwrap().1;
+
+    // The printed address leaves a cookie and takes the token out of sight.
+    let opened = send(
+        host,
+        &format!("GET /?token={}", client.token),
+        &[("Host", host), ("Sec-Fetch-Site", "none")],
+        b"",
+    );
+    assert_eq!((opened.status, opened.header("location")), (303, Some("/")));
+    let set = opened.header("set-cookie").unwrap();
+    assert!(
+        set.ends_with("; Path=/; HttpOnly; SameSite=Strict"),
+        "{set}"
+    );
+    let cookie = set.split(';').next().unwrap();
+    let with_cookie = [("Host", host), ("Cookie", cookie)];
+    assert_eq!(send(host, "GET /", &with_cookie, b"").status, 200);
+
+    let own = format!("http://{host}");
+    let bearer = format!("Bearer {}", client.token);
+    let other_port = "http://127.0.0.1:1";
+    let work = file("2026-12-01", &[("Chapter 1", &text("pier"))]);
+    for (call, body) in [("GET /api/works", ""), ("POST /api/files", work.as_str())] {
+        let status = |headers: &[(&str, &str)]| send(host, call, headers, body.as_bytes()).status;
+        // Without the token, or with a wrong one.
+        assert_eq!(status(&[("Host", host)]), 401);
+        assert_eq!(
+            status(&[("Host", host), ("Authorization", "Bearer 0")]),
+            401
+        );
+        assert_eq!(status(&[("Host", host), ("Cookie", "bookweave=0")]), 401);
+        // With the token, but not from here.
+        for foreign in [
+            ("Origin", "https://site.example"),
+            ("Origin", "null"),
+            ("Origin", other_port),
+            ("Origin", &format!("https://{host}")),
+            ("Sec-Fetch-Site", "cross-site"),
+            ("Sec-Fetch-Site", "same-site"),
+        ] {
+            assert_eq!(status(&[with_cookie[0], with_cookie[1], foreign]), 403);
+            let program = ("Authorization", bearer.as_str());
+            assert_eq!(status(&[with_cookie[0], program, foreign]), 403);
+        }
+        for name in [
+            "site.example",
+            &format!("site.example:{port}"),
+            &format!("localhost:{port}"),
+        ] {
+            assert_eq!(status(&[("Host", name), ("Cookie", cookie)]), 403);
+        }
+        assert_eq!(status(&[("Cookie", cookie)]), 403);
+        assert_eq!(
+            status(&[("Host", host), ("Host", host), ("Cookie", cookie)]),
+            400
+        );
+    }
+    // A program that was sent the cookie cannot use it as the token.
+    let stolen = format!("Bearer {}", cookie.split_once('=').unwrap().1);
+    let stolen = [("Host", host), ("Authorization", stolen.as_str())];
+    assert_eq!(send(host, "GET /api/works", &stolen, b"").status, 401);
+    // The token in the address opens nothing but "/".
+    let in_address = format!("GET /api/works?token={}", client.token);
+    assert_eq!(send(host, &in_address, &[("Host", host)], b"").status, 401);
+    // Nothing got through.
+    assert_eq!(client.works(), json!([]));
+
+    // A change with the cookie needs our origin.
+    let call = "POST /api/files";
+    assert_eq!(send(host, call, &with_cookie, work.as_bytes()).status, 403);
+    let page = [
+        with_cookie[0],
+        with_cookie[1],
+        ("Origin", &own),
+        ("Sec-Fetch-Site", "same-origin"),
+    ];
+    let answer = send(host, call, &page, work.as_bytes());
+    assert_eq!(answer.status, 200);
+    assert_eq!(answer.header("access-control-allow-origin"), None);
+    assert_eq!(answer.header("x-content-type-options"), Some("nosniff"));
+    assert_eq!(answer.header("cache-control"), Some("no-store"));
+}
+
+/// The program itself, stopped at the end.
+struct Program(Child);
+impl Drop for Program {
+    fn drop(&mut self) {
+        let _ = self.0.kill();
+        let _ = self.0.wait();
+    }
+}
+
+fn program(folder: &Path) -> Command {
+    let mut command = Command::new(env!("CARGO_BIN_EXE_bookweave"));
+    command
+        .env("BOOKWEAVE_DATA", folder)
+        .env("LC_ALL", "ru_RU.UTF-8");
+    command
+}
+
+#[test]
+fn a_second_start_finds_the_first() {
+    let folder = Folder::new();
+    // Left by an earlier start: nobody answers there.
+    fs::create_dir_all(&folder.0).unwrap();
+    let file = folder.0.join("server.json");
+    fs::write(&file, r#"{"address":"http://127.0.0.1:1","token":"00"}"#).unwrap();
+
+    let mut first = program(&folder.0).stdout(Stdio::piped()).spawn().unwrap();
+    let out = first.stdout.take().unwrap();
+    let _first = Program(first);
+    let lines: Vec<String> = BufReader::new(out)
+        .lines()
+        .take(2)
+        .map(Result::unwrap)
+        .collect();
+    assert_eq!(lines[0], "BookWeave запущен. Откройте в браузере:");
+
+    let second = program(&folder.0).output().unwrap();
+    assert!(second.status.success());
+    let said = String::from_utf8(second.stdout).unwrap();
+    assert_eq!(
+        said,
+        format!(
+            "BookWeave уже запущен. Откройте в браузере:\n{}\n",
+            lines[1]
+        )
+    );
+
+    let (host, token) = parts(&lines[1]);
+    let client = Client { host, token };
+    assert_eq!(
+        client.send("GET /api/status", "").json()["name"],
+        "BookWeave"
+    );
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        let mode = fs::metadata(&file).unwrap().permissions().mode();
+        assert_eq!(mode & 0o777, 0o600);
+    }
+}

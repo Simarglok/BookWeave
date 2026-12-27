@@ -17,6 +17,7 @@ mod zip;
 mod tests;
 
 pub use check::{check, Contents};
+pub(crate) use package::timestamp;
 
 use crate::work::{Chapter, Work};
 use std::collections::HashSet;
