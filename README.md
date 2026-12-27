@@ -1,0 +1,73 @@
+# BookWeave
+
+*Weave chapters into books.*
+
+[По-русски](#bookweave-на-русском) · [Build from source](#build-from-source) · [Instructions for agents](AGENTS.md)
+
+BookWeave is a self-hosted service for fiction that is published chapter by chapter. You follow a work, and BookWeave keeps one EPUB of it up to date: all chapters, a table of contents, a cover and full metadata.
+
+> **Status: early development.** There is no working version yet. This page describes the plan for the first one.
+
+## How it will work
+
+1. Add a link to a work on the Archive of Our Own or Ficbook. Following tags and series helps to find new works.
+2. BookWeave checks what you follow in the background and shows what has changed.
+3. Choose an update. BookWeave downloads the new and changed chapters and rebuilds the whole work as a single EPUB.
+4. Download the EPUB. If Calibre is connected, BookWeave adds the book or updates the file of the existing one.
+
+When chapter 13 comes out, your library still has one book, now with chapters 1–13. A new title does not create a duplicate, because the book is tied to the work's ID on the site.
+
+## What goes into the EPUB
+
+- Title, authors, translator, language, summary, and the cover when there is one.
+- Fandoms, characters, relationships, tags, rating and warnings.
+- Series and number, completion status, number of chapters, date of the last update.
+- A link to the original and the work's ID on the site.
+
+## Principles
+
+- **Your server, your files.** Books and data stay on your machine. A finished EPUB does not need BookWeave to be read.
+- **Calibre is optional.** So are AI agents: checking for updates and building books work without them.
+- **Careful with the sites.** Few requests, spaced out, only for what you follow. BookWeave does not get around paywalls, captchas or access limits.
+- **For personal reading.** The rights to the texts belong to their authors. Please do not republish the books you build.
+
+## Build from source
+
+Install Git and [Rust](https://rustup.rs/) 1.94 or newer. For now the program only prints its version.
+
+```sh
+git clone https://github.com/Simarglok/BookWeave.git
+cd BookWeave
+cargo test --locked
+cargo run --locked
+```
+
+## Related
+
+[BookSplice](https://github.com/Simarglok/BookSplice) joins audiobook parts into one M4B and edits and converts ebooks. Each project works on its own.
+
+## BookWeave на русском
+
+BookWeave – сервис для домашнего сервера, который собирает книги, выходящие по главам. Вы подписываетесь на работу, а BookWeave поддерживает один актуальный EPUB: все главы, оглавление, обложка и метаданные.
+
+> **Проект в начале разработки.** Рабочей версии пока нет, ниже описан план первой.
+
+### Как это будет работать
+
+1. Добавьте ссылку на работу с Archive of Our Own или Ficbook. Подписки на теги и серии помогают находить новые работы.
+2. BookWeave проверяет подписки в фоне и показывает, что изменилось.
+3. Выберите обновление. BookWeave загрузит новые и изменённые главы и пересоберёт всю работу в один EPUB.
+4. Скачайте EPUB. Если подключён Calibre, сервис добавит книгу или обновит файл в существующей записи.
+
+После выхода 13-й главы в библиотеке остаётся одна книга с главами 1–13. Смена названия не создаёт дубликат: книга связана с идентификатором работы на площадке.
+
+### Принципы
+
+- **Всё остаётся у вас.** Книги и данные хранятся на вашем сервере. Готовый EPUB читается и без BookWeave.
+- **Calibre не обязателен.** ИИ-агенты тоже: проверка подписок и сборка работают без них.
+- **Бережно к площадкам.** Мало запросов, с паузами, только по вашим подпискам. BookWeave не обходит платный доступ, капчи и ограничения.
+- **Для личного чтения.** Права на тексты принадлежат авторам. Не публикуйте собранные книги.
+
+## License
+
+[MIT](LICENSE)
