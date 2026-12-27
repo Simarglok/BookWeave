@@ -2,45 +2,36 @@
 
 BookWeave is a self-hosted service that follows serialized fiction and builds one up-to-date EPUB per work. The first sites are the Archive of Our Own (AO3) and Ficbook. See [README.md](README.md) for the plan.
 
-The way of working is the same as in [BookSplice](https://github.com/Simarglok/BookSplice/blob/main/AGENTS.md). This file is complete for BookWeave: BookSplice's packages, paths and web numbers do not apply here.
+- Talk to the owner in Russian. Everything in the repository is in English, except texts for users, which are also in Russian.
+- How a task runs from issue to merge: [docs/workflow.md](docs/workflow.md). Steps: the skills `/task-start` and `/task-finish`.
+- What the owner has decided: [docs/decisions.md](docs/decisions.md). Mistakes not to repeat: [docs/pitfalls.md](docs/pitfalls.md).
+- Betas and stable releases: [docs/releases.md](docs/releases.md).
 
-Parts marked *planned* do not exist yet. Whoever builds one updates this file in the same pull request.
+The rules come from [BookSplice](https://github.com/Simarglok/BookSplice/blob/main/AGENTS.md) and arcanum-steamwoven, but this repository has its own: packages, paths and branches of the other projects do not apply here.
+
+Parts marked *planned* do not exist yet. Whoever builds one updates the page in the same pull request.
 
 ## Who decides
 
-- **Beta:** agents decide. Commit, push, merge, tag and publish without asking once every check below passes. Then report what changed and what was not verified.
-- **Stable:** only with the owner's explicit approval of that release. A finished beta is not permission, and neither is approval of an earlier release. Until then, stop at the published beta and say what the owner should check by hand.
-- **A running service:** publishing an image is not permission to install it. Install, update or restart the owner's BookWeave, or connect it to the real Calibre library, only when the owner asks for that.
-- **[Open decisions](#open-decisions):** the owner. Use the default given there until then.
+| What | Who |
+| --- | --- |
+| Merging into `main` | Agent, after an independent review and green checks |
+| Publishing a beta | Agent, when it is ready |
+| Publishing a stable release | Owner, each time anew. A finished beta or an earlier approval is not permission |
+| Installing, updating or restarting the owner's own BookWeave, or connecting it to the real Calibre library | Owner |
+| Replacing a [decision](docs/decisions.md), a look with a choice, deleting data | Owner |
+| Technical choices inside a task | Agent; the coordinator when a worker is in doubt |
 
-## Coordinator and workers
+## Working rules
 
-- The coordinator splits the work into tasks, gives each worker its scope and its files, checks the results and reports to the owner.
-- A worker stays within its task. It reports what changed, what was checked and what was not. Problems outside the task go into the report, not into the diff.
-- Two workers do not change the same module at once.
-- One agent at a time prepares and publishes a release.
-
-## Branches and versions
-
-- Work on a branch `feature/<name>`: the checks run only there, on `main` and on pull requests. `main` holds the stable code. Run `git fetch` first: another session may have published a newer beta.
-- Betas are `X.Y.Z-beta.N` with tag `vX.Y.Z-beta.N`. A stable release is `X.Y.Z` with tag `vX.Y.Z`. After a stable release the next beta starts a new version.
-- The first line of releases is `0.1.0`.
-
-## Pull requests and merging
-
-Agents open and merge their own pull requests. What may be merged depends on the target:
-
-| Target | What | Who decides |
-| --- | --- | --- |
-| Feature branch | Code, tests, notes for the next beta | Agent, after the checks pass |
-| `main` | Only instructions for agents, such as `AGENTS.md` | Agent, when the owner asked for the change |
-| `main` | Anything else: code, configs, `README.md`, `RELEASE.md` | Owner: this is a stable release, or the setup before the first one |
-
-- Before merging, check the file list of the pull request against this table, and wait for its Checks workflow.
-- Merge with a merge commit (`gh pr merge --merge`). Never force-push `main` or a shared feature branch.
-- Workers branch from the feature branch and open pull requests into it, not into `main`.
-- Before starting a new beta, merge `origin/main` into the feature branch.
-- After merging, delete your own short-lived branch. Keep the feature branch and other agents' branches.
+- Work starts when the owner asks for it. An open issue is not permission.
+- The session the owner starts is the coordinator, unless the owner gives it a task to do itself. The coordinator starts workers and writes no product code. A worker does one issue and stops.
+- Work only in your own worktree, on a branch `feature/N-slug` from a fresh `origin/main` ([releases](docs/releases.md#stable) have one exception). The main checkout `~/Git/BookWeave` stays clean.
+- Every change goes through a pull request with `Closes #N`. Before it is opened, an agent that did not write the change reviews it.
+- Merge with a merge commit (`gh pr merge --merge`), only when the checks of exactly that commit are green. Never force-push, never push to `main`.
+- A real defect found on the way becomes an issue at once. Do not repair it in passing.
+- A check that could not run is a failed check. Say so in the report, together with what was not verified.
+- After merging, delete your own branch. Leave other agents' branches, worktrees and processes alone.
 
 ## Stack
 
@@ -55,41 +46,14 @@ Agents open and merge their own pull requests. What may be merged depends on the
 
 Before every push:
 
-1. `cargo fmt --check`
-2. `cargo clippy --all-targets --locked -- -D warnings`
-3. `cargo test --locked`
+1. `python3 -B tools/repo_check.py` (links in the documentation, source files, tests and scripts of at most 1000 lines)
+2. `cargo fmt --check`
+3. `cargo clippy --all-targets --locked -- -D warnings`
+4. `cargo test --locked`
 
-Before any release, also:
-
-4. Push, and wait for the green Checks workflow of exactly that commit before tagging.
-5. *Planned:* start the image with an empty data folder and with data from the previous release. Both must work.
-6. *Planned:* build a book from the test pages, add a chapter, rebuild. The result is one valid EPUB with all chapters, and one Calibre record.
+GitHub runs the same for every pull request and for `main`. A change of documentation alone needs only the first one on the Mac.
 
 Tests never use the network. A live check of a site is separate, done by hand, with as few requests as possible.
-
-## Releases
-
-Files to change: `Cargo.toml`, then `cargo update --offline -p bookweave`, and the notes: `BETA.md` for a beta, `RELEASE.md` for a stable release, both in English and Russian. `README.md` if features changed.
-
-*Planned:* the image `ghcr.io/simarglok/bookweave` for `linux/amd64` and `linux/arm64`. The first beta sets this up.
-
-**Beta**
-
-1. Commit and push the feature branch, wait for the Checks workflow, build the image from that commit.
-2. Create an annotated tag on that commit and push it.
-3. Publish the image as `X.Y.Z-beta.N` and `beta`. Never move `latest` for a beta.
-4. `gh release create vX.Y.Z-beta.N --prerelease --latest=false --notes-file BETA.md`.
-
-**Stable**, after the owner's approval
-
-1. Start from the last published beta. Nothing but the version, notes and documentation should change after it; other changes need another beta first.
-2. Merge `origin/main` into the feature branch, commit "Release BookWeave X.Y.Z", push, wait for the Checks workflow.
-3. Open a pull request into `main` and merge it with a merge commit. The tree of `main` must equal the branch.
-4. Create the annotated tag `vX.Y.Z` on `main` and push it. Publish the image as `X.Y.Z` and `latest`.
-5. `gh release create vX.Y.Z --latest --notes-file RELEASE.md`.
-6. Do the checks after publishing. Only then delete the GitHub pre-releases of this version: `gh release delete <tag> --yes`, without `--cleanup-tag`. Their tags stay.
-
-**After publishing:** pull the image by its tag into an empty scratch folder, start it and compare its version. `gh release view` without a tag must show the last stable release as Latest.
 
 ## Sites
 
@@ -124,18 +88,6 @@ Files to change: `Cargo.toml`, then `cargo update --offline -p bookweave`, and t
 - On phones and tablets, buttons, fields, ticks and links are at least 44 px high. Controls have names for screen readers.
 - Use plain words and no technical settings where the program can decide itself.
 - MCP answers are short: counts and samples first, long lists only on request.
-
-## Open decisions
-
-The owner decides these. Until then use the default, and build it so that it can be changed.
-
-| Question | Default until decided |
-| --- | --- |
-| Download updates automatically or by a button, per subscription? | By a button |
-| How to tell a corrected chapter from a new one? | By the chapter's ID on the site; a new text under the same ID is a correction |
-| What if the author deletes part of the text? | Keep the saved text and tell the user |
-| How to keep the reading position and notes after a rebuild? | Keep file names and anchors of unchanged chapters the same; test with Readest and KOReader before promising anything |
-| Which Calibre fields are protected from overwriting? | All of them: an update replaces only the EPUB file |
 
 ## Where things live
 
