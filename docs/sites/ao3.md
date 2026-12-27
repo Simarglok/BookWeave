@@ -112,7 +112,7 @@ From the code (`application_controller.rb`, `works_controller.rb`):
 | Case | Answer for a visitor | What BookWeave does |
 | --- | --- | --- |
 | Adult (which ratings count is set in AO3's data) | 200 with a warning instead of the work: `p.caution`, a link with `view_adult=true`, and the work's entry | Never take it for an empty work. When the user has [chosen to load such works](#what-the-owner-decided), add `view_adult=true`; AO3 then sets a cookie of the same name. Send it back, or add the parameter to every address: a redirect drops it |
-| Only for registered users | Redirect to `/users/login?restricted=true&return_to=...` | "Needs an AO3 login". Keep the saved book. [Signing in](#signing-in) is studied, not built. In the lists for visitors such works are missing |
+| Only for registered users | Redirect to `/users/login?restricted=true&return_to=...` | "Needs an AO3 login". Keep the saved book. The user can hand over a file. [Signing in](#signing-in) is studied, not built. In the lists for visitors such works are missing |
 | Hidden by AO3 | Redirect to the login page without `restricted` | "Not available at the moment". Keep the book |
 | Not yet revealed (part of a collection) | 200 with a notice, no text | "Not revealed yet" |
 | Deleted, or the ID never existed | 404 (assumed: the code raises "record not found") | "Not found". Keep the book |
@@ -122,7 +122,7 @@ Entries in series and tag pages show adult works without the confirmation.
 
 ## Signing in
 
-Studied on 27 December 2026 for [issue 9](https://github.com/Simarglok/BookWeave/issues/9), without an account, without an attempt to sign in and without a request to AO3. All about AO3 is from the code at the commit above. Nothing here is built, and [the owner has to decide first](#open-for-the-owner).
+Studied on 27 December 2026 for [issue 9](https://github.com/Simarglok/BookWeave/issues/9), without an account, without an attempt to sign in and without a request to AO3. All about AO3 is from the code at the commit above. Nothing here is built. The owner has decided: not before the first version, and then [a trial first](#the-trial).
 
 **In short:** AO3's rules do not forbid it, but AO3 advises its users against giving their login information to apps. If BookWeave offers it, then through a window that shows AO3's own login page: BookWeave never reads the password and keeps only the session, in the system's secret store. Whether AO3 lets such a session through to a program can only be found out by a trial.
 
@@ -243,13 +243,9 @@ What follows:
 - **Pages:** take the parts of the work and throw the rest away in memory. Never write a page loaded with a session to disk, a log or an error report. Pages for tests are invented, as always.
 - **Books:** the author has limited these works to AO3's users. The book is for the user alone; BookWeave marks it and says so.
 
-### Open for the owner
+### The trial
 
-Whether to build it at all:
-
-1. **Trial first, then C (recommended).** A small test program, used by the owner with their own account, answers the list below. Only then is C planned.
-2. **Not now.** Restricted works come only as files. No risk for accounts, more work for the user.
-3. **C without a trial.** Not advised: it may be built for nothing.
+[Decided](../decisions.md) by the owner on 27 December 2026: the first version comes without signing in, and restricted works come as files. After it, a small trial program, run by the owner with their own account, answers the list below. C is built if the trial works.
 
 Only a trial can show, with the owner's account and at most about ten page loads (the scripts and pictures of the login page in the window come on top):
 
@@ -285,16 +281,16 @@ After three refusals in a row, two of them for the same page, we stopped. The pl
 - AO3's own counter allows 300 requests in 300 seconds for one address and does send `Retry-After` (code: `config/config.yml`, `config/initializers/rack_attack.rb`). This is a limit against abuse, not an invitation.
 - Others have the same trouble: [FanFicFare issue 1481](https://github.com/JimmXinu/FanFicFare/issues/1481) of 28 November 2026 reports 429 for a single work.
 
-### Proposal
+### Rules
 
-The numbers are our choice, on the careful side; only a trial over some days can confirm them.
+Built in `src/sites/`: the queue in `queue.rs`, the numbers in `ao3.rs`. The numbers are our choice, on the careful side; only a trial over some days can confirm them.
 
 | Rule | Value | Reason |
 | --- | --- | --- |
 | Requests at the same time | 1 for the whole site | [AGENTS.md](../../AGENTS.md#sites) |
 | Pause between requests | 60 seconds, plus up to 30 at random | Far below AO3's counter. A book costs one request, so the user waits little |
 | Check of a subscription | Once a day, spread over the day; finished works once a month | Works seldom change more often |
-| Requests a day | At most 100 | A mistake in the program cannot become a load |
+| Requests a day (UTC) | At most 100 | A mistake in the program cannot become a load |
 | Time limit for an answer | 3 minutes | The one page from the bot servers took 57 seconds |
 | Order | What the user asked for first, then checks | |
 
@@ -304,7 +300,9 @@ After 429, 503 or a page of the protection:
 2. With `Retry-After`: wait that long, at least 15 minutes. Without: 15 minutes, then 1, 4, 12 and 24 hours, then once a day. A success returns to the normal pace.
 3. Keep the waiting time over a restart. The user's button does not skip it, but puts the work first in the queue.
 4. Show "AO3 is busy, next attempt at ...". Nothing changes in the book.
-5. After a week without success stop trying, and tell the user.
+5. After a week without success stop trying, and tell the user. A week in which the computer was mostly off does not count: at least six refusals in a row are needed. Afterwards checks fail at once; a request of the user is tried once, not sooner than a day after the last refusal.
+
+A 403 counts as a page of the protection, and so does an HTML page with status 200 that has none of the marks of an AO3 page. Another error with `Retry-After` counts as a refusal. An error of the server without it, or a lost connection, goes to the caller at the normal pace.
 
 The first wait is 15 minutes because a page came after 21 minutes, and shorter waits only add load. Never answer a refusal with another User-Agent, a browser's cookies, a proxy or a mirror address.
 
@@ -332,7 +330,7 @@ On 27 December 2026; the wording that counts is in the [decisions](../decisions.
 | How to get the books | BookWeave loads them itself, and the user can hand over a downloaded file | The [pace](#pace) above applies; an update can take hours or fail for a day. A file needs no request by the program, but there are no automatic checks for it |
 | Who may open a BookWeave | It is a free application on the user's own computer, and the user is responsible. No public service or hosting by the project at this stage | The ban on "an app that hosts" AO3 content still applies to anyone who opens their BookWeave to the public |
 | Works for adults | The user chooses, within what AO3 offers them. BookWeave adds no rules of its own | See the proposal below |
-| Works only for registered users | Signing in from the application is to be worked out | [Studied](#signing-in), and [open for the owner](#open-for-the-owner). Until it is built BookWeave says why such a work is not loaded, and accepts a file |
+| Works only for registered users | Signing in from the application is to be worked out | [Studied](#signing-in), and put off until after the first version, then [a trial](#the-trial) first. Until it is built BookWeave says why such a work is not loaded, and accepts a file |
 
 Technical proposals, not decided by the owner:
 
@@ -341,7 +339,7 @@ Technical proposals, not decided by the owner:
 
 ## Not verified
 
-- Everything about signing in on the live site: see [what only a trial can show](#open-for-the-owner). The answers of the TOS FAQ on accounts were read in otwarchive only.
+- Everything about signing in on the live site: see [what only a trial can show](#the-trial). The answers of the TOS FAQ on accounts were read in otwarchive only.
 - The Terms page on the site. Compare the quotes of I.C.7, I.F.5 and I.F.7 in a browser.
 - Every work, chapter, series, tag and feed page: addresses, HTML, redirects and status codes are from the code only. Before the reader is planned in detail, one page of each kind has to be loaded or saved by hand.
 - That a correction moves the time stamp on the live site. The code does it: saving a chapter raises the work's `minor_version`.
