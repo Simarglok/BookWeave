@@ -105,10 +105,16 @@ pub fn chapter_name(chapter: &Chapter) -> Option<String> {
     Some(format!("{kind}-{}", safe_name(id)?))
 }
 
+/// What a reader sees of a chapter. Two texts with the same page differ only
+/// in what the book leaves out. None when nothing of the text is left to read.
+pub(crate) fn page(work: &Work, chapter: &Chapter) -> Option<String> {
+    pages::chapter(work, chapter, "", Lang::En)
+}
+
 /// An ID as a file name for every system: other characters than small
 /// letters, digits and "-" become "_" and their number, so that different
 /// IDs never meet, also where "A" and "a" are the same file.
-fn safe_name(id: &str) -> Option<String> {
+pub(crate) fn safe_name(id: &str) -> Option<String> {
     let mut out = String::new();
     for b in id.trim().bytes() {
         match b {
@@ -120,7 +126,7 @@ fn safe_name(id: &str) -> Option<String> {
 }
 
 // The work with tidy lines, or what is wrong with it.
-fn checked(work: &Work) -> Result<Work, Error> {
+pub(crate) fn checked(work: &Work) -> Result<Work, Error> {
     let wrong = |s: &str| Err(Error::Work(s.to_string()));
     let mut w = work.clone();
     let line = |s: &mut String| {

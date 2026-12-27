@@ -1,0 +1,616 @@
+//! Tests of the library. All texts are invented; all folders are temporary.
+
+use super::works::{reading_order, to_ms, write};
+use super::*;
+use crate::work::{Chapter, Series, Status, Work};
+use std::sync::atomic::{AtomicU32, Ordering};
+use std::time::{Duration, SystemTime, UNIX_EPOCH};
+
+/// A new folder, removed at the end. Its name is not ASCII on purpose.
+struct Folder(PathBuf);
+impl Folder {
+    fn new() -> Self {
+        static NUMBER: AtomicU32 = AtomicU32::new(0);
+        let n = NUMBER.fetch_add(1, Ordering::Relaxed);
+        let name = format!("bookweave-библиотека {}-{n}", std::process::id());
+        let path = std::env::temp_dir().join(name);
+        let _ = fs::remove_dir_all(&path);
+        Self(path)
+    }
+    fn open(&self) -> Library {
+        Library::open(&self.0).unwrap()
+    }
+}
+impl Drop for Folder {
+    fn drop(&mut self) {
+        let _ = fs::remove_dir_all(&self.0);
+    }
+}
+
+fn day(n: u64) -> SystemTime {
+    UNIX_EPOCH + Duration::from_secs(1_798_329_600 + n * 86_400)
+}
+
+fn chapter(id: &str, text: &str) -> Chapter {
+    Chapter {
+        site_id: Some(id.into()),
+        title: format!("Chapter {id}"),
+        body: format!("<p>{text}</p>"),
+        ..Chapter::default()
+    }
+}
+
+fn work(chapters: &[(&str, &str)]) -> Work {
+    Work {
+        site: "ao3".into(),
+        id: "7".into(),
+        link: "https://site.example/works/7".into(),
+        title: "The Lamp".into(),
+        authors: vec!["ink_otter".into(), "Второй".into()],
+        language: "en".into(),
+        summary: "<p>A keeper loses the light.</p>".into(),
+        notes: "<p>Thanks.</p>".into(),
+        fandoms: vec!["Invented Harbour".into()],
+        characters: vec!["Mira".into()],
+        relationships: vec!["Mira & Tam".into()],
+        tags: vec!["Slow Days".into(), "Mira".into()],
+        rating: "General".into(),
+        warnings: vec!["None".into()],
+        series: vec![Series {
+            title: "Lights".into(),
+            number: Some(2),
+            link: "/series/3".into(),
+        }],
+        status: Status::OnHold,
+        published: "2026-01-31".into(),
+        updated: "2026-12-26".into(),
+        chapters: chapters
+            .iter()
+            .map(|(id, text)| chapter(id, text))
+            .collect(),
+    }
+}
+
+fn load(library: &Library) -> SavedWork {
+    library.load("ao3", "7").unwrap().unwrap()
+}
+
+/// The site's IDs, "-" before those that are gone.
+fn ids(saved: &SavedWork) -> Vec<String> {
+    let id = |c: &SavedChapter| {
+        let gone = if c.removed.is_some() { "-" } else { "" };
+        format!("{gone}{}", c.chapter.site_id.as_deref().unwrap_or("?"))
+    };
+    saved.chapters.iter().map(id).collect()
+}
+
+fn refused(result: Result<Changes, Error>) -> String {
+    match result {
+        Err(Error::Work(s)) => s,
+        other => panic!("{other:?}"),
+    }
+}
+
+#[test]
+fn a_work_comes_back_as_it_was_saved() {
+    let folder = Folder::new();
+    let mut first = work(&[("1", "One"), ("2", "Two")]);
+    first.chapters[0].summary = "s".into();
+    first.chapters[0].notes = "n".into();
+    first.chapters[0].end_notes = "e".into();
+    let mut library = folder.open();
+    let changes = library.save(&first, day(0)).unwrap();
+    assert!(changes.new_work);
+    assert_eq!(changes.added.len(), 2);
+    drop(library);
+
+    let library = folder.open();
+    let saved = load(&library);
+    assert_eq!(saved.work(), first);
+    assert_eq!(saved.saved, day(0));
+    assert!(library.load("ao3", "8").unwrap().is_none());
+    assert!(library.load("other", "7").unwrap().is_none());
+}
+
+#[test]
+fn a_new_title_makes_no_second_work_and_the_earlier_details_stay() {
+    let folder = Folder::new();
+    let mut library = folder.open();
+    let mut w = work(&[("1", "One")]);
+    library.save(&w, day(0)).unwrap();
+    w.title = "The Lamp and the Tide".into();
+    w.tags.truncate(1);
+    w.series.clear();
+    let changes = library.save(&w, day(1)).unwrap();
+    assert_eq!(changes, Changes::default());
+    let list = library.works().unwrap();
+    assert_eq!(list.len(), 1);
+    assert_eq!(list[0].title, w.title);
+    assert_eq!(load(&library).work(), w);
+    let earlier: String = library
+        .db
+        .query_row("SELECT title FROM earlier_works", [], |r| r.get(0))
+        .unwrap();
+    assert_eq!(earlier, "The Lamp");
+}
+
+#[test]
+fn a_correction_keeps_the_earlier_text() {
+    let folder = Folder::new();
+    let mut library = folder.open();
+    library
+        .save(&work(&[("1", "One"), ("2", "Two")]), day(0))
+        .unwrap();
+    for (n, text) in [(1, "Two, corrected"), (2, "Two")] {
+        let changes = library
+            .save(&work(&[("1", "One"), ("2", text)]), day(n))
+            .unwrap();
+        let key = load(&library).chapters[1].key;
+        assert_eq!(changes.corrected, [key]);
+        assert!(changes.added.is_empty() && changes.removed.is_empty());
+    }
+    let saved = load(&library);
+    assert_eq!(
+        (saved.chapters[0].saved, saved.chapters[1].saved),
+        (day(0), day(2))
+    );
+    let earlier = library.earlier_texts(saved.chapters[1].key).unwrap();
+    let bodies: Vec<_> = earlier.iter().map(|e| e.chapter.body.as_str()).collect();
+    assert_eq!(bodies, ["<p>Two, corrected</p>", "<p>Two</p>"]);
+    assert_eq!((earlier[0].saved, earlier[0].replaced), (day(1), day(2)));
+
+    // The same text in other markup: no correction, but the old markup stays.
+    let mut same = work(&[("1", "One"), ("2", "Two")]);
+    same.chapters[1].body = "\n<p data-n='5'>\nTwo </p>\n<script>more".into();
+    assert_eq!(library.save(&same, day(3)).unwrap(), Changes::default());
+    let saved = load(&library);
+    assert_eq!(saved.chapters[1].chapter.body, same.chapters[1].body);
+    // Nor is what the book leaves out lost.
+    library
+        .save(&work(&[("1", "One"), ("2", "Two")]), day(4))
+        .unwrap();
+    let earlier = library.earlier_texts(saved.chapters[1].key).unwrap();
+    assert_eq!(earlier.len(), 4);
+    assert_eq!(earlier[0].chapter.body, same.chapters[1].body);
+}
+
+#[test]
+fn a_chapter_that_is_gone_stays_in_its_place() {
+    let folder = Folder::new();
+    let mut library = folder.open();
+    let all = [("1", "One"), ("2", "Two"), ("3", "Three")];
+    library.save(&work(&all), day(0)).unwrap();
+    let changes = library.save(&work(&[all[0], all[2]]), day(1)).unwrap();
+    let saved = load(&library);
+    assert_eq!(changes.removed, [saved.chapters[1].key]);
+    assert_eq!(ids(&saved), ["1", "-2", "3"]);
+    assert_eq!(saved.chapters[1].chapter, chapter("2", "Two"));
+
+    // Told once, and the day stays the first one.
+    let next = work(&[all[0], all[2], ("4", "Four")]);
+    let changes = library.save(&next, day(2)).unwrap();
+    assert!(changes.removed.is_empty());
+    let saved = load(&library);
+    assert_eq!(ids(&saved), ["1", "-2", "3", "4"]);
+    assert_eq!(saved.chapters[1].removed, Some(day(1)));
+    assert_eq!(saved.work().chapters.len(), 4);
+
+    let back = work(&[all[0], ("2", "Two again"), all[2], ("4", "Four")]);
+    let changes = library.save(&back, day(3)).unwrap();
+    let key = saved.chapters[1].key;
+    assert_eq!(
+        (&changes.returned, &changes.corrected),
+        (&vec![key], &vec![key])
+    );
+    assert_eq!(ids(&load(&library)), ["1", "2", "3", "4"]);
+}
+
+#[test]
+fn the_order_of_the_chapters() {
+    assert_eq!(reading_order(&[1, 2, 3, 4], &[3, 1, 5]), [3, 4, 1, 2, 5]);
+    assert_eq!(reading_order(&[1, 2, 3], &[3]), [1, 2, 3]);
+    assert_eq!(reading_order(&[1, 2, 3], &[1, 9]), [1, 2, 3, 9]);
+    assert_eq!(reading_order(&[], &[1, 2]), [1, 2]);
+}
+
+#[test]
+fn an_own_id_stays_when_the_id_of_the_site_becomes_known() {
+    let folder = Folder::new();
+    let mut library = folder.open();
+    let (own, other) = (library.new_own_id().unwrap(), library.new_own_id().unwrap());
+    assert_ne!(own, other);
+    let with = |own: Option<&str>, site: Option<&str>| {
+        let mut w = work(&[("x", "One")]);
+        w.chapters[0].own_id = own.map(Into::into);
+        w.chapters[0].site_id = site.map(Into::into);
+        w
+    };
+    library.save(&with(Some(&own), None), day(0)).unwrap();
+    let name = crate::book::chapter_name(&load(&library).chapters[0].chapter);
+
+    // The ID of the site comes, then a page that has only this ID, then a
+    // file without it.
+    for w in [
+        with(Some(&own), Some("11")),
+        with(None, Some("11")),
+        with(Some(&own), None),
+    ] {
+        assert_eq!(library.save(&w, day(1)).unwrap(), Changes::default());
+        let saved = load(&library);
+        assert_eq!(saved.chapters.len(), 1);
+        let c = &saved.chapters[0].chapter;
+        assert_eq!(
+            (c.own_id.as_ref(), c.site_id.as_deref()),
+            (Some(&own), Some("11"))
+        );
+        assert_eq!(crate::book::chapter_name(c), name);
+    }
+    let before = load(&library);
+    refused(library.save(&with(Some(&own), Some("12")), day(2)));
+    refused(library.save(&with(Some(&other), Some("11")), day(2)));
+    refused(library.save(&with(None, None), day(2)));
+    let mut second = with(Some(&own), None);
+    second.id = "8".into();
+    refused(library.save(&second, day(2)));
+    let mut twice = with(Some(&own), None);
+    twice
+        .chapters
+        .push(with(None, Some("11")).chapters.remove(0));
+    refused(library.save(&twice, day(2)));
+    assert_eq!(load(&library), before);
+    assert_eq!(library.works().unwrap().len(), 1);
+}
+
+#[test]
+fn an_unreadable_work_pushes_nothing_out() {
+    let folder = Folder::new();
+    let mut library = folder.open();
+    library.save(&work(&[("1", "One")]), day(0)).unwrap();
+    let before = load(&library);
+    let changed = |change: fn(&mut Work)| {
+        let mut w = work(&[("1", "One"), ("2", "Two")]);
+        change(&mut w);
+        w
+    };
+    for w in [
+        changed(|w| w.chapters.clear()),
+        changed(|w| w.chapters[1].body = "<p> </p><script>x</script>".into()),
+        changed(|w| w.chapters[1].site_id = Some("".into())),
+        changed(|w| w.chapters[1].site_id = Some("1 ".into())),
+        changed(|w| w.chapters[1].site_id = Some("1".into())),
+        changed(|w| w.title = " ".into()),
+        changed(|w| w.id = "".into()),
+        changed(|w| w.link = "".into()),
+        changed(|w| w.updated = "today".into()),
+        changed(|w| w.site = "AO3".into()),
+    ] {
+        refused(library.save(&w, day(1)));
+        assert_eq!(load(&library), before);
+    }
+}
+
+#[test]
+fn an_error_in_the_middle_saves_nothing() {
+    let folder = Folder::new();
+    let mut library = folder.open();
+    library
+        .save(&work(&[("1", "One"), ("2", "Two")]), day(0))
+        .unwrap();
+    let before = load(&library);
+    let mut next = work(&[("1", "One, corrected"), ("3", "Three"), ("4", "Four")]);
+    next.title = "Another".into();
+    for place in [
+        "INSERT ON earlier_works",
+        "INSERT ON work_lists",
+        "INSERT ON earlier_texts",
+        "INSERT ON chapters WHEN NEW.site_id = '4'",
+        "UPDATE OF removed_at ON chapters WHEN NEW.removed_at IS NOT NULL",
+        "UPDATE OF position ON chapters WHEN NEW.site_id = '4'",
+    ] {
+        let trigger = format!(
+            "CREATE TEMP TRIGGER stop BEFORE {place} BEGIN SELECT RAISE(ABORT, 'stopped'); END"
+        );
+        library.db.execute_batch(&trigger).unwrap();
+        let error = library.save(&next, day(1)).unwrap_err();
+        assert!(error.to_string().contains("stopped"), "{place}: {error}");
+        library.db.execute_batch("DROP TRIGGER stop").unwrap();
+        assert_eq!(load(&library), before, "{place}");
+    }
+    library.save(&next, day(1)).unwrap();
+    assert_eq!(ids(&load(&library)), ["1", "-2", "3", "4"]);
+}
+
+const KILLED: &str = "BOOKWEAVE_TEST_KILLED";
+
+/// Not a test of its own: the process that the next test starts.
+#[test]
+fn killed_while_saving() {
+    let Some(folder) = std::env::var_os(KILLED) else {
+        return;
+    };
+    let library = Library::open(Path::new(&folder)).unwrap();
+    // Without memory for pages the unfinished change is already in the file.
+    let sql = "PRAGMA cache_size = 1; PRAGMA cache_spill = 1; BEGIN IMMEDIATE";
+    library.db.execute_batch(sql).unwrap();
+    let long = "Changed. ".repeat(50_000);
+    let next = work(&[("1", &long), ("3", &long)]);
+    write(&library.db, &next, to_ms(day(1))).unwrap();
+    std::process::abort();
+}
+
+#[test]
+fn a_killed_program_leaves_the_saved_work() {
+    let folder = Folder::new();
+    let mut library = folder.open();
+    library
+        .save(&work(&[("1", "One"), ("2", "Two")]), day(0))
+        .unwrap();
+    let before = load(&library);
+    drop(library);
+    let size = || fs::metadata(folder.0.join("bookweave.db")).unwrap().len();
+    let small = size();
+    let status = std::process::Command::new(std::env::current_exe().unwrap())
+        .args(["--exact", "store::tests::killed_while_saving"])
+        .env(KILLED, &folder.0)
+        .stdout(std::process::Stdio::null())
+        .stderr(std::process::Stdio::null())
+        .status()
+        .unwrap();
+    assert!(!status.success());
+    assert!(folder.0.join("bookweave.db-journal").exists());
+    assert!(size() > small, "nothing was written before the stop");
+    let library = folder.open();
+    assert_eq!(load(&library), before);
+}
+
+fn open_with(folder: &Folder, steps: &[&str]) -> Result<Library, Error> {
+    Library::open_with(&folder.0, steps)
+}
+
+fn backups(folder: &Folder) -> Vec<PathBuf> {
+    let files = fs::read_dir(folder.0.join("backups"));
+    files.map_or(vec![], |f| f.map(|e| e.unwrap().path()).collect())
+}
+
+#[test]
+fn an_older_database_is_copied_and_brought_up_to_date() {
+    let folder = Folder::new();
+    let mut library = folder.open();
+    library.save(&work(&[("1", "One")]), day(0)).unwrap();
+    let before = load(&library);
+    drop(library);
+    assert!(backups(&folder).is_empty());
+
+    // A step that fails after a part of it leaves everything as it was.
+    let first = schema::STEPS[0];
+    let bad = "ALTER TABLE works ADD COLUMN followed INTEGER; DROP TABLE missing;";
+    assert!(open_with(&folder, &[first, bad]).is_err());
+    assert!(backups(&folder).is_empty());
+    assert_eq!(load(&folder.open()), before);
+
+    // Rows that lose their work are noticed before anything is saved.
+    let orphans = "DELETE FROM works;";
+    assert!(matches!(
+        open_with(&folder, &[first, orphans]),
+        Err(Error::Damaged(_))
+    ));
+    assert_eq!(load(&folder.open()), before);
+
+    // A table that others point to is built anew.
+    let good = "ALTER TABLE works ADD COLUMN followed INTEGER NOT NULL DEFAULT 1;
+        CREATE TABLE anew AS SELECT * FROM works; DROP TABLE works;
+        CREATE TABLE works (key INTEGER PRIMARY KEY, site, id, link, title, language, summary,
+            notes, rating, status, published, updated, saved_at, followed);
+        INSERT INTO works SELECT * FROM anew; DROP TABLE anew;";
+    let library = open_with(&folder, &[first, good]).unwrap();
+    assert_eq!(load(&library), before);
+    let sql = "SELECT followed FROM works";
+    let followed: i64 = library.db.query_row(sql, [], |r| r.get(0)).unwrap();
+    assert_eq!(followed, 1);
+    drop(library);
+    let copies = backups(&folder);
+    assert_eq!(copies.len(), 1);
+
+    // The version before does not touch it, and says why.
+    let bytes = fs::read(folder.0.join("bookweave.db")).unwrap();
+    let error = Library::open(&folder.0).err().unwrap();
+    assert!(matches!(error, Error::Newer { found: 2, known: 1 }));
+    assert!(error.message(Lang::Ru).contains("Обновите BookWeave"));
+    assert_eq!(fs::read(folder.0.join("bookweave.db")).unwrap(), bytes);
+
+    // The copy is a whole database of that version.
+    let restored = Folder::new();
+    fs::create_dir_all(&restored.0).unwrap();
+    fs::copy(&copies[0], restored.0.join("bookweave.db")).unwrap();
+    assert_eq!(load(&restored.open()), before);
+}
+
+#[test]
+fn a_foreign_or_damaged_file_is_left_alone() {
+    let folder = Folder::new();
+    fs::create_dir_all(&folder.0).unwrap();
+    let path = folder.0.join("bookweave.db");
+    fs::write(&path, "This is not a database. ".repeat(100)).unwrap();
+    assert!(matches!(Library::open(&folder.0), Err(Error::Database(_))));
+    assert!(fs::read(&path).unwrap().starts_with(b"This is not"));
+    fs::remove_file(&path).unwrap();
+    let other = Connection::open(&path).unwrap();
+    other.execute_batch("CREATE TABLE notes (x)").unwrap();
+    drop(other);
+    assert!(matches!(Library::open(&folder.0), Err(Error::Damaged(_))));
+}
+
+#[test]
+fn a_lost_database_is_no_first_start() {
+    let folder = Folder::new();
+    let library = folder.open();
+    let one = work(&[("1", "One")]);
+    library.put_book(&one, &epub(&one)).unwrap();
+    drop(library);
+    fs::remove_file(folder.0.join("bookweave.db")).unwrap();
+    for _ in 0..2 {
+        assert!(matches!(Library::open(&folder.0), Err(Error::Damaged(_))));
+    }
+    assert_eq!(files(&folder), ["ao3.7.epub"]);
+}
+
+#[test]
+fn a_folder_belongs_to_one_program_at_a_time() {
+    let folder = Folder::new();
+    let mut library = folder.open();
+    let second = Library::open(&folder.0).err().unwrap();
+    assert!(matches!(second, Error::InUse));
+    library.save(&work(&[("1", "One")]), day(0)).unwrap();
+    drop(library);
+    assert_eq!(ids(&load(&folder.open())), ["1"]);
+}
+
+#[test]
+fn the_folder_follows_the_system() {
+    let home = std::env::temp_dir();
+    let choose = |os: &str, set: &[&str]| {
+        folder::choose(os, |name| set.contains(&name).then(|| home.clone().into()))
+    };
+    let mac = home.join("Library/Application Support/BookWeave");
+    assert_eq!(choose("macos", &["HOME"]), Some(mac));
+    let windows = Some(home.join("BookWeave"));
+    assert_eq!(choose("windows", &["LOCALAPPDATA", "HOME"]), windows);
+    assert_eq!(
+        choose("linux", &["HOME"]),
+        Some(home.join(".local/share/bookweave"))
+    );
+    assert_eq!(
+        choose("linux", &["HOME", "XDG_DATA_HOME"]),
+        Some(home.join("bookweave"))
+    );
+    for os in ["macos", "windows", "linux"] {
+        assert_eq!(
+            choose(os, &["HOME", "LOCALAPPDATA", FOLDER_VARIABLE]),
+            Some(home.clone())
+        );
+        assert_eq!(choose(os, &[]), None);
+        assert_eq!(folder::choose(os, |_| Some("".into())), None);
+    }
+}
+
+fn epub(work: &Work) -> Vec<u8> {
+    let options = crate::book::Options {
+        lang: Lang::En,
+        modified: day(0),
+        cover: None,
+    };
+    crate::book::build(work, &options).unwrap()
+}
+
+fn files(folder: &Folder) -> Vec<String> {
+    let files = fs::read_dir(folder.0.join("books")).unwrap();
+    let mut names: Vec<_> = files
+        .map(|e| e.unwrap().file_name().into_string().unwrap())
+        .collect();
+    names.sort();
+    names
+}
+
+#[test]
+fn a_book_is_replaced_only_by_a_checked_one() {
+    let folder = Folder::new();
+    let library = folder.open();
+    let (one, two) = (work(&[("1", "One")]), work(&[("1", "One"), ("2", "Two")]));
+    let path = library.book_path("ao3", "7").unwrap();
+    let old = epub(&one);
+    assert!(matches!(library.put_book(&one, &old).unwrap(), Placed::Done(p) if p == path));
+    assert_eq!(fs::read(&path).unwrap(), old);
+
+    let new = epub(&two);
+    let mut damaged = new.clone();
+    let middle = damaged.len() / 2;
+    damaged[middle] ^= 0xff;
+    let mut other = two.clone();
+    other.id = "8".into();
+    for wrong in [&new[..new.len() - 10], &damaged, b"", &epub(&other)] {
+        let error = library.put_book(&two, wrong).unwrap_err();
+        assert!(matches!(error, Error::Book(_)), "{error}");
+        assert_eq!(fs::read(&path).unwrap(), old);
+        assert_eq!(files(&folder), ["ao3.7.epub"]);
+    }
+    // The new file cannot even be written.
+    let part = path.with_extension("epub.part");
+    fs::create_dir(&part).unwrap();
+    assert!(matches!(library.put_book(&two, &new), Err(Error::File(..))));
+    assert_eq!(fs::read(&path).unwrap(), old);
+    fs::remove_dir(&part).unwrap();
+
+    library.put_book(&two, &new).unwrap();
+    assert_eq!(fs::read(&path).unwrap(), new);
+    assert_eq!(files(&folder), ["ao3.7.epub"]);
+}
+
+#[test]
+fn a_stop_between_the_steps_loses_no_book() {
+    let folder = Folder::new();
+    let library = folder.open();
+    let (one, two) = (work(&[("1", "One")]), work(&[("1", "One"), ("2", "Two")]));
+    let path = library.book_path("ao3", "7").unwrap();
+    library.put_book(&one, &epub(&one)).unwrap();
+    drop(library);
+    // Stopped while writing: the old book stays.
+    fs::write(path.with_extension("epub.part"), &epub(&two)[..100]).unwrap();
+    let library = folder.open();
+    assert_eq!(fs::read(&path).unwrap(), epub(&one));
+    assert_eq!(files(&folder), ["ao3.7.epub"]);
+    drop(library);
+    // Stopped after the check: the new book is put in place.
+    fs::write(path.with_extension("epub.new"), epub(&two)).unwrap();
+    let library = folder.open();
+    assert_eq!(fs::read(&path).unwrap(), epub(&two));
+    // Damaged while it waited: it never takes the place.
+    fs::write(path.with_extension("epub.new"), &epub(&one)[..100]).unwrap();
+    let waiting = library.place_waiting_books().unwrap();
+    assert!(matches!(&waiting[..], [(_, Error::Book(_))]));
+    assert_eq!(fs::read(&path).unwrap(), epub(&two));
+}
+
+#[test]
+fn a_book_that_cannot_be_replaced_waits() {
+    let folder = Folder::new();
+    let library = folder.open();
+    let one = work(&[("1", "One")]);
+    let path = library.book_path("ao3", "7").unwrap();
+    // A folder with something in it refuses to be replaced on every system,
+    // as an open book does on Windows.
+    fs::create_dir_all(path.join("in the way")).unwrap();
+    let Placed::Waiting { new, .. } = library.put_book(&one, &epub(&one)).unwrap() else {
+        panic!("replaced");
+    };
+    assert_eq!(fs::read(&new).unwrap(), epub(&one));
+    let waiting = library.place_waiting_books().unwrap();
+    assert!(matches!(&waiting[..], [(file, Error::File(..))] if *file == new));
+    // A book that fails now does not cost the one that waits.
+    assert!(library.put_book(&one, b"no book").is_err());
+    assert_eq!(fs::read(&new).unwrap(), epub(&one));
+    fs::remove_dir_all(&path).unwrap();
+    assert!(library.place_waiting_books().unwrap().is_empty());
+    assert_eq!(fs::read(&path).unwrap(), epub(&one));
+}
+
+#[cfg(windows)]
+#[test]
+fn an_open_book_waits_on_windows() {
+    use std::os::windows::fs::OpenOptionsExt;
+    let folder = Folder::new();
+    let library = folder.open();
+    let (one, two) = (work(&[("1", "One")]), work(&[("1", "One"), ("2", "Two")]));
+    let path = library.book_path("ao3", "7").unwrap();
+    library.put_book(&one, &epub(&one)).unwrap();
+    let reader = File::options()
+        .read(true)
+        .share_mode(1)
+        .open(&path)
+        .unwrap();
+    let placed = library.put_book(&two, &epub(&two)).unwrap();
+    assert!(matches!(placed, Placed::Waiting { .. }));
+    assert_eq!(fs::read(&path).unwrap(), epub(&one));
+    drop(reader);
+    assert!(library.place_waiting_books().unwrap().is_empty());
+    assert_eq!(fs::read(&path).unwrap(), epub(&two));
+}
