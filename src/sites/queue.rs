@@ -93,8 +93,8 @@ impl Queue {
         Ok(Self { core })
     }
 
-    /// Puts a request in the queue. The reply can take hours: after a refusal the request keeps its
-    /// place and is sent again when the wait is over; [`Queue::state`] tells until when. The receiver
+    /// Puts a request in the queue. The reply can take hours: after a refusal the request stays
+    /// in the queue and is sent again when the wait is over; [`Queue::state`] tells until when. The receiver
     /// is disconnected without a reply if the queue ends. Dropping the receiver does not withdraw the
     /// request.
     ///

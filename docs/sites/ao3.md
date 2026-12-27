@@ -300,9 +300,9 @@ After 429, 503 or a page of the protection:
 2. With `Retry-After`: wait that long, at least 15 minutes. Without: 15 minutes, then 1, 4, 12 and 24 hours, then once a day. A success returns to the normal pace.
 3. Keep the waiting time over a restart. The user's button does not skip it, but puts the work first in the queue.
 4. Show "AO3 is busy, next attempt at ...". Nothing changes in the book.
-5. After a week without success stop trying, and tell the user. A week in which the computer was mostly off does not count: at least six refusals in a row are needed. Afterwards checks fail at once; a request of the user is tried once, not sooner than a day after the last refusal. An attempt that ends without a connection is not a refusal.
+5. After a week without success stop trying, and tell the user. A week in which the computer was mostly off does not count: at least six refusals in a row are needed. Afterwards checks fail at once; a request of the user is tried once, not sooner than a day after the last refusal. An attempt that ends without a connection, or with an error of the server without `Retry-After`, is not a refusal.
 
-A 403 counts as a page of the protection, and so does an HTML page with status 200 that has none of the marks of an AO3 page. After these two another waiting page has its turn first, in case only this one is refused. Another error with `Retry-After` counts as a refusal. An error of the server without it, or a lost connection, goes to the caller at the normal pace.
+A 403 counts as a page of the protection, and so does an HTML page with status 200 that has none of the marks of an AO3 page. After these two another waiting page of the same order (user or check) has its turn first, in case only this one is refused. Another error with `Retry-After` counts as a refusal. An error of the server without it, or a lost connection, goes to the caller at the normal pace.
 
 The first wait is 15 minutes because a page came after 21 minutes, and shorter waits only add load. Never answer a refusal with another User-Agent, a browser's cookies, a proxy or a mirror address.
 
