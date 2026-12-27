@@ -2,11 +2,12 @@
 
 What BookWeave may and can read on [ficbook.net](https://ficbook.net). As of 27 December 2026, from issue #4.
 
-**Result: BookWeave must not read Ficbook automatically at the moment.** According to a search excerpt that was not checked on the live page, the user agreement forbids automated programs without special permission. And the site answers a program that names itself honestly with a security check. A module for Ficbook pages can be planned only after Ficbook has given permission. What remains without it are files the user has downloaded.
+**Result: BookWeave must not read Ficbook automatically at the moment.** The user agreement forbids automated programs without special permission (3.2.6), and the site answers a program that names itself honestly with a security check. A module for Ficbook pages can be planned only after Ficbook has given permission. What remains without it are files the user has downloaded.
 
 How sure each statement is:
 
 - **Seen**: in an answer the site gave to this study. There were two requests, see [Pace](#pace).
+- **Owner's copy**: the owner opened the page in a browser on 27 December 2026 and passed on its text.
 - **Index**: the text of the site's page as a web search showed it on 27 December 2026. The page itself was not opened. The wording can be shortened or older than the live page.
 - **Source**: somebody else says so, with a link.
 - **Assumed**: a conclusion of this study.
@@ -15,17 +16,25 @@ How sure each statement is:
 
 ### User agreement
 
-Address: `https://ficbook.net/agreement`. Index, 27 December 2026; the date of the version was not visible.
+Address: `https://ficbook.net/agreement`. Owner's copy, 27 December 2026, read in full. The text names no date of its edition; the footer says 2009-2026. Under 2.4 it can change without notice, so read it again before any work on a module.
+
+What a user must not do (3.2):
 
 | Clause | Russian | English |
 | --- | --- | --- |
-| 3.2.6, in the list of what is forbidden | «использовать без специального на то разрешения Компании автоматизированные программы для сбора информации на Веб-Сайте или взаимодействия с Веб-Сайтом и его сервисами» | to use, without special permission of the Company, automated programs to collect information on the Website or to interact with the Website and its services |
-| 3.2.12, in the same list | «копировать, воспроизводить, передавать и публиковать иным образом любое содержание настоящего Веб-сайта» | to copy, reproduce, transmit or otherwise publish any content of this Website |
+| 3.2.6 | «использовать без специального на то разрешения Компании автоматизированные программы для сбора информации на Веб-Сайте или взаимодействия с Веб-Сайтом и его сервисами» | to use, without special permission of the Company, automated programs to collect information on the Website or to interact with the Website and its services |
+| 3.2.10 | «использовать какие-либо устройства, программное обеспечение или методики для вмешательства или попытки вмешательства в работу Веб-сайта» | to use any devices, software or methods to interfere or try to interfere with the work of the Website |
+| 3.2.12 | «копировать, воспроизводить, передавать и публиковать иным образом любое содержание настоящего Веб-сайта, за исключением собственных литературных произведений, в том числе любой текст, графику, кнопки, программное обеспечение, без прямого письменного разрешения Компании, кроме случаев, разрешенных нормативными актами» | to copy, reproduce, transmit or otherwise publish any content of this Website, except one's own literary works, including any text, graphics, buttons, software, without direct written permission of the Company, except in cases allowed by law |
+| 3.2.13 | «встраивать, «отзеркаливать» и внедрять любые части настоящего Веб-Сайта в другой веб-сайт иным образом без предварительного письменного разрешения Компании» | to embed, "mirror" or otherwise build any parts of this Website into another website without prior written permission of the Company |
 
-Two more points, for which the index gave only the sense and no reliable wording:
+Other clauses that matter:
 
-- 3.2.12 has exceptions: the user's own literary works, and written permission.
-- 4.4: without written permission of the author, a work may be used only for the user's own reading on the site and for saving it for oneself. Commercial use is excluded.
+- 2.4: «Настоящие Правила могут быть изменены и/или дополнены Компанией в одностороннем порядке без какого-либо специального уведомления.» (The Company may change or extend these Rules on its own, without special notice.)
+- 4.4, on the works of the authors: «без их письменного разрешения данные объекты не могут быть использованы каким-либо образом, в том числе в коммерческих целях, кроме непосредственного прочтения самим Пользователем на Веб-Сайте в информационных целях и сохранения для личного пользования» (without their written permission these objects may not be used in any way, including for commercial purposes, except for reading by the User directly on the Website for information, and saving for personal use).
+- 4.7: «Любые несанкционированные загрузки, распространение и прочее копирование [...] могут стать нарушением действующих нормативных актов» (any unauthorized downloads, distribution and other copying may violate the law).
+- 6.3.b: the user must not give the login and password to third parties.
+
+The agreement names no limits on requests or downloads.
 
 ### Download pages
 
@@ -33,7 +42,7 @@ Address: `https://ficbook.net/readfic/<work>/download`. Index, sense only: the f
 
 ### Site rules
 
-Address: `https://ficbook.net/rules`. Index: they are about publishing, reviews and messages. Nothing on programs or downloads was found in the parts shown. The page itself answered with a security check (seen).
+Address: `https://ficbook.net/rules`. Read in full by the coordinator of this study from the owner's copy, 27 December 2026. They cover what may be published (works, articles, requests, reviews, messages, images, badges) and raising activity figures artificially. Nothing was found on reading by programs, downloads or limits on requests, so there is no sentence to quote. To the program the page answered with a security check (seen).
 
 ### robots.txt
 
@@ -58,8 +67,6 @@ Further pages of a fandom's list are allowed (`/fanfiction/*?p=*`), further page
 
 ## What is allowed
 
-The column on the user agreement rests on the search excerpts above, not on the live page.
-
 | Planned feature | `robots.txt` | User agreement | For BookWeave |
 | --- | --- | --- | --- |
 | A work and its list of chapters | Allowed | Forbidden without permission (3.2.6) | No |
@@ -68,6 +75,8 @@ The column on the user agreement rests on the search excerpts above, not on the 
 | New works of a tag | First page allowed; further pages, sorting, filters and search are not | Forbidden without permission (3.2.6) | No |
 | Ready EPUB or FB2 files of the site, loaded by BookWeave | Forbidden (`*download*`) | Forbidden without permission (3.2.6) | No |
 | A file the user has downloaded in the browser, given to BookWeave | Does not apply: no request by a program | Saving for oneself is allowed (4.4) | Yes (assumed) |
+
+4.4 allows saving for personal use but does not lift 3.2.6: how something is saved still matters. The book stays with the user; BookWeave must not publish or share it (3.2.12, 4.4).
 
 A script or an extension that collects the pages in the user's browser is an automated program too (assumed). It is not a way out.
 
@@ -105,7 +114,7 @@ With files the user has downloaded, it is not known whether they contain chapter
 - **Reading** works without an account, **downloading** files needs one, says a third-party page shown by the search (sense only, not checked). How often a file can be downloaded is limited: 10 times in 24 hours, 100 with a paid account, says the description of a [user script](https://greasyfork.org/en/scripts/436224-ficbook-notifications-improvement). Ficbook's own statement was not found.
 - **Age**: FanFicFare expects a block `#adultCoverWarning` on the work's page. It removes the block only if its user has confirmed being an adult, and stops otherwise. So the page behind it seems to be complete (assumed). A user's guide on the site says a window asks for the age, usually once (index).
 - BookWeave would not confirm an age by itself. The user would confirm it once in the settings, and without that such a work is reported as "needs an age confirmation".
-- Whether some works are shown only to signed-in users is not known. Such a work would be reported as "needs a login". BookWeave does not sign in.
+- Whether some works are shown only to signed-in users is not known. Such a work would be reported as "needs a login". BookWeave does not sign in and does not ask for the password (6.3.b).
 
 ## Pace
 
@@ -144,18 +153,19 @@ Looked at in BookSplice at commit `adf8573`.
 
 **1. How does BookWeave go on with Ficbook?** Clause 3.2.6 and the security check rule out the planned reader.
 
-- A. Ask Ficbook for permission (`support@ficbook.net`, index): what the program is, one request at a time, for personal use, and whether there is an official way for programs. Until there is an answer, B.
-- B. No requests to Ficbook. The user downloads the EPUB in the browser and gives it to BookWeave, which updates the book and keeps deleted chapters.
-- C. Leave Ficbook out and do only AO3 for now.
+- A. Ask Ficbook for permission (`support@ficbook.net`, the address on its pages): what the program is, one request at a time, for personal use, and whether there is an official way for programs. No automatic reading until it is given.
+- B. The user saves the work in their own browser and gives the file to BookWeave, which updates the book from it and keeps deleted chapters. BookWeave sends nothing to Ficbook, so 3.2.6 does not apply to it, and 4.4 allows saving for personal use (assumed; no lawyer was asked). The price: the user has to notice new chapters and save each time. Unknown: which formats and how many files a day an account gets, and whether a file holds the IDs of the work and its chapters (question 2).
+- C. BookWeave loads works through a third-party download service. This is automated collection through someone else, without the permission 3.2.6 asks for. It would also get around the security check, and tell the service what the user reads.
+- D. Leave Ficbook out and do only AO3 for now.
 
-Recommendation: **A**. The letter costs little and only the owner can send it. No code that loads Ficbook pages before a positive answer. B is useful in any case, but should come after AO3.
+Recommendation: **A, and B until there is an answer**; B stays if the answer is no. Not C. The letter costs little and only the owner can send it. B is best built after AO3.
 
-**2. How are chapters recognised in downloaded files, if these contain no chapter IDs?** The decision on corrections and new chapters needs IDs.
+**2. How are chapters recognised in downloaded files, if these contain no chapter IDs?** The decision on corrections and new chapters needs IDs. Without the ID of the work in the file, the user also has to say once which book it belongs to.
 
 - A. By order and title; when that is not clear, BookWeave asks the user.
 - B. Each file replaces the whole book. Simple, but it breaks the decision that deleted text is kept.
 
-Recommendation: **A**, after looking at one file the owner has downloaded. It must not get into the repository.
+Recommendation: **A**, after looking at one file the owner has downloaded. If it holds IDs, the question falls away. The file must not get into the repository.
 
 **3. New works by tag and series on Ficbook?** Not possible without permission.
 
@@ -166,8 +176,8 @@ Recommendation: **B**, and A until there is an answer.
 
 ## Not verified
 
-- The live text of the user agreement and its date: only excerpts from a search index were read. Before the letter in question 1 the owner should open `https://ficbook.net/agreement` in a browser and compare clauses 3.2.6, 3.2.12 and 4.4.
-- The full text of the site rules and of the FAQ.
+- The date of the agreement's edition. The study did not see the live page itself, only the owner's copy.
+- The FAQ and the text of the download pages: only known from the index.
 - Everything on pages of works, chapters, series and tags, including the dates of chapters, works for signed-in users and the age window.
 - Whether the security check comes on every page and from every network. One page was requested, from one network.
 - What Ficbook's downloaded files contain, and the limit on downloads.
