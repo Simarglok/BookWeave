@@ -32,7 +32,8 @@ const fn site(pause: u64, extra: u64, per_day: u32) -> Site {
             waits: &WAITS,
             give_up_after: Duration::from_secs(7 * 24 * 3600),
         },
-        protection: |answer| answer.body == b"are you a robot?",
+        blocked: |answer| answer.status == 403,
+        foreign: |answer| answer.body == b"are you a robot?",
     }
 }
 
@@ -131,8 +132,8 @@ impl Test {
     fn step(&self) -> Option<Millis> {
         let next = self.core.next(&mut self.core.lock());
         match next {
-            Next::Send(job) => {
-                self.core.send(job);
+            Next::Send(request) => {
+                self.core.send(request);
                 None
             }
             Next::Wait(until) => Some(until),
@@ -345,7 +346,9 @@ fn gives_up_after_a_week() {
     assert_eq!(check.try_recv().unwrap().unwrap_err(), Failure::GaveUp);
     assert_eq!(t.times().len(), sent);
 
-    // The user can ask for one attempt; the next one has to wait again.
+    // The user can ask for one attempt; the next one has to wait a day again, whatever the site says.
+    t.world.answers.lock().unwrap().clear();
+    t.answer(page(429, &[("retry-after", "5")], ""));
     let user = t.load("/2", User);
     t.step();
     assert_eq!(user.try_recv().unwrap().unwrap_err(), Failure::GaveUp);
@@ -434,6 +437,7 @@ fn nothing_is_sent_when_it_cannot_be_remembered() {
     let failure = reply.try_recv().unwrap().unwrap_err();
     assert_eq!(failure, Failure::NotSaved("disk full".into()));
     assert!(t.times().is_empty());
+    assert_eq!(t.core.lock().saved.count, 0);
 }
 
 #[test]
@@ -493,4 +497,56 @@ fn the_thread_sends_one_at_a_time_and_ends() {
     // Nobody waits forever for a queue that broke down.
     assert!(load("/panic".into()).recv().is_err());
     assert!(load("/1".into()).recv().is_err());
+    assert_eq!(queue.state(), State::Stopped);
+}
+
+#[test]
+fn a_page_that_is_being_loaded_is_not_loaded_again() {
+    let t = Test::new();
+    let check = t.load("/1", Check);
+    let Next::Send(request) = t.core.next(&mut t.core.lock()) else {
+        panic!("nothing to send");
+    };
+    let user = t.load("/1", User);
+    t.load("/2", User);
+    t.answer(page(429, &[], ""));
+    t.core.send(request);
+    // Refused: it goes back as something the user asked for.
+    t.run_until(START + HOUR);
+    assert_eq!(t.paths(), ["/1", "/1", "/2"]);
+    assert!(check.try_recv().unwrap().is_ok());
+    assert!(user.try_recv().unwrap().is_ok());
+}
+
+#[test]
+fn a_block_counts_even_if_its_text_breaks_off() {
+    let t = Test::new();
+    let blocked = Received {
+        broken: Some(Failure::Timeout),
+        ..page(403, &[], "").unwrap()
+    };
+    t.answer(Ok(blocked));
+    t.load("/1", Check);
+    t.load("/2", Check);
+    t.step();
+    assert_eq!(t.core.state(), State::Busy(at(START + 15 * MIN)));
+    // Perhaps only this page is refused: the other one is next.
+    t.run_until(START + HOUR);
+    assert_eq!(t.paths(), ["/1", "/2", "/1"]);
+}
+
+#[test]
+fn a_wait_that_could_not_be_saved_is_saved_later() {
+    let mut t = Test::new();
+    t.answer(page(429, &[], ""));
+    t.load("/1", Check);
+    let Next::Send(request) = t.core.next(&mut t.core.lock()) else {
+        panic!("nothing to send");
+    };
+    t.world.disk_full.store(true, SeqCst);
+    t.core.send(request);
+    t.world.disk_full.store(false, SeqCst);
+    assert_eq!(t.step(), Some(START + 15 * MIN));
+    t.restart();
+    assert_eq!(t.core.state(), State::Busy(at(START + 15 * MIN)));
 }

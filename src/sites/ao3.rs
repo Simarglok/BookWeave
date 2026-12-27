@@ -39,27 +39,31 @@ pub const SITE: Site = Site {
         ],
         give_up_after: Duration::from_secs(7 * 24 * HOUR),
     },
-    protection,
+    blocked,
+    foreign,
 };
 
-/// Cloudflare's check for people, a block, or a page that is not AO3's.
+/// A block, or Cloudflare's check for people.
+fn blocked(answer: &Answer) -> bool {
+    answer.status == 403 || answer.header("cf-mitigated").is_some()
+}
+
+/// A page that is not AO3's.
 ///
 /// Every page of AO3 has one of the marks below (read in otwarchive, not seen on the site). One is
 /// enough, so that a small change of the site is not taken for a refusal.
-fn protection(answer: &Answer) -> bool {
+fn foreign(answer: &Answer) -> bool {
     const MARKS: [&[u8]; 4] = [b"logged-out", b"logged-in", b"id=\"outer\"", b"id=\"main\""];
     let html = answer.header("content-type").is_none_or(|kind| {
         kind.trim_start()
             .to_ascii_lowercase()
             .starts_with("text/html")
     });
-    answer.status == 403
-        || answer.header("cf-mitigated").is_some()
-        || (answer.status == 200
-            && html
-            && !MARKS
-                .iter()
-                .any(|mark| answer.body.windows(mark.len()).any(|part| part == *mark)))
+    answer.status == 200
+        && html
+        && !MARKS
+            .iter()
+            .any(|mark| answer.body.windows(mark.len()).any(|part| part == *mark))
 }
 
 #[cfg(test)]
@@ -121,7 +125,7 @@ mod tests {
     #[test]
     fn pages_of_the_protection() {
         let page = |status, headers: &[(&str, &str)], body: &str| {
-            protection(&Answer {
+            let answer = Answer {
                 url: Url::parse("https://archiveofourown.org/works/1").unwrap(),
                 status,
                 headers: headers
@@ -129,7 +133,8 @@ mod tests {
                     .map(|(n, v)| (n.to_string(), v.to_string()))
                     .collect(),
                 body: body.into(),
-            })
+            };
+            blocked(&answer) || foreign(&answer)
         };
         let html = ("content-type", "text/html; charset=utf-8");
         assert!(page(200, &[html], "<title>One moment</title>"));

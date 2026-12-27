@@ -31,9 +31,11 @@ pub struct Site {
     /// `Allow` lines. As in `robots.txt`, the longer line wins.
     pub open: &'static [&'static str],
     pub pace: Pace,
-    /// Is this answer a page of the site's protection instead of the site itself? The queue handles
-    /// 429 and 503 on its own.
-    pub protection: fn(&Answer) -> bool,
+    /// Do status and headers show that the site's protection refused? The text may be incomplete. The
+    /// queue handles 429 and 503 on its own.
+    pub blocked: fn(&Answer) -> bool,
+    /// Is this complete answer a page of the protection instead of the site's?
+    pub foreign: fn(&Answer) -> bool,
 }
 
 /// How carefully a site is asked.

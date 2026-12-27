@@ -42,6 +42,8 @@ pub enum State {
     /// The site refused for too long. Checks fail at once; what the user asks for is tried once, not
     /// before this time.
     GivenUp(SystemTime),
+    /// The queue broke down. It loads nothing until the program starts again.
+    Stopped,
 }
 
 pub type Reply = Result<Arc<Answer>, Failure>;
@@ -93,9 +95,10 @@ impl Queue {
 
     /// Puts a request in the queue. The reply can take hours: after a refusal the request keeps its
     /// place and is sent again when the wait is over; [`Queue::state`] tells until when. The receiver
-    /// is disconnected without a reply if the queue ends.
+    /// is disconnected without a reply if the queue ends. Dropping the receiver does not withdraw the
+    /// request.
     ///
-    /// A request that already waits is not sent twice; asked for by the user, it moves up.
+    /// A request that already waits or runs is not sent twice; asked for by the user, it moves up.
     pub fn load(&self, request: Request, order: Order) -> Result<Receiver<Reply>, NotAllowed> {
         self.core.load(request, order)
     }
@@ -118,6 +121,14 @@ struct Job {
 }
 
 impl Job {
+    /// Takes over those who wait for the same page.
+    fn join(&mut self, other: Job) {
+        self.waiting.extend(other.waiting);
+        if other.order == Order::User {
+            self.order = Order::User;
+        }
+    }
+
     fn reply(self, reply: Reply) {
         for sender in self.waiting {
             // Whoever asked may have left.
@@ -131,12 +142,16 @@ struct Inner {
     store: Box<dyn Store>,
     /// First what the user asked for, then checks.
     jobs: VecDeque<Job>,
+    /// The request that is being sent.
+    running: Option<Job>,
+    /// `saved` is newer than what the store has.
+    unsaved: bool,
     stopped: bool,
 }
 
 /// What to do now.
 enum Next {
-    Send(Job),
+    Send(Request),
     Wait(Millis),
     Nothing,
 }
@@ -160,6 +175,8 @@ impl Core {
             saved: store.load()?.unwrap_or_default(),
             store,
             jobs: VecDeque::new(),
+            running: None,
+            unsaved: false,
             stopped: false,
         };
         Ok(Self {
@@ -185,7 +202,7 @@ impl Core {
                 order,
                 waiting: vec![sender],
             };
-            inner.put(job, false);
+            inner.add(job);
             self.changed.notify_all();
         }
         Ok(receiver)
@@ -193,6 +210,9 @@ impl Core {
 
     fn state(&self) -> State {
         let mut inner = self.lock();
+        if inner.stopped {
+            return State::Stopped;
+        }
         let now = self.clock.now();
         let saved = &mut inner.saved;
         follow_clock(saved, now);
@@ -235,15 +255,16 @@ impl Core {
         impl Drop for End<'_> {
             fn drop(&mut self) {
                 self.0.stop();
+                self.0.lock().running = None;
             }
         }
         let _end = End(self);
         let mut inner = self.lock();
         while !inner.stopped {
             inner = match self.next(&mut inner) {
-                Next::Send(job) => {
+                Next::Send(request) => {
                     drop(inner);
-                    self.send(job);
+                    self.send(request);
                     self.lock()
                 }
                 Next::Wait(until) => {
@@ -271,8 +292,15 @@ impl Core {
         if inner.saved.given_up {
             inner.give_up(Order::Check);
         }
+        if inner.unsaved {
+            // The last wait could not be saved. Tries again each time the thread wakes up.
+            let _ = inner.save();
+        }
         if inner.jobs.is_empty() {
-            return Next::Nothing;
+            return match inner.unsaved {
+                true => Next::Wait(now + 60_000),
+                false => Next::Nothing,
+            };
         }
         if now < inner.saved.until {
             return Next::Wait(inner.saved.until);
@@ -288,28 +316,32 @@ impl Core {
         saved.count += 1;
         saved.since = now;
         saved.until = now + self.pause();
-        let result = inner.store.save(&inner.saved);
+        let result = inner.save();
         let Some(job) = inner.jobs.pop_front() else {
             return Next::Nothing;
         };
         if let Err(error) = result {
+            inner.saved.count -= 1;
             job.reply(Err(Failure::NotSaved(error.to_string())));
             return Next::Wait(inner.saved.until);
         }
-        Next::Send(job)
+        let request = job.request.clone();
+        inner.running = Some(job);
+        Next::Send(request)
     }
 
     /// Sends one request and draws the conclusions from the answer.
-    fn send(&self, job: Job) {
-        let result = self.transport.get(&job.request);
+    fn send(&self, request: Request) {
+        let result = self.transport.get(&request);
         let now = self.clock.now();
-        let verdict = self.judge(&job.request, result, now);
+        let verdict = self.judge(&request, result, now);
 
         let mut inner = self.lock();
+        let job = inner.running.take();
         let saved = &mut inner.saved;
         saved.since = now;
         match verdict {
-            Verdict::Refused(wait) => {
+            Verdict::Refused { wait, by_page } => {
                 saved.refusals += 1;
                 if saved.refusals == 1 {
                     saved.first_refusal = now;
@@ -317,19 +349,26 @@ impl Core {
                 let pace = &self.site.pace;
                 let step = pace.waits.len().min(saved.refusals as usize);
                 let least = pace.waits.first().copied().map_or(DAY, millis);
-                saved.until = now
-                    + match wait {
-                        Some(wait) => wait.max(least),
-                        None if step == 0 => least,
-                        None => millis(pace.waits[step - 1]),
-                    };
+                let mut rest = match wait {
+                    Some(wait) => wait.max(least),
+                    None if step == 0 => least,
+                    None => millis(pace.waits[step - 1]),
+                };
                 // A computer that was off for a week has not tried for a week.
                 let tried = saved.refusals > pace.waits.len() as u64;
                 let long = now.saturating_sub(saved.first_refusal) >= millis(pace.give_up_after);
                 saved.given_up |= tried && long;
                 let given_up = saved.given_up;
-                if !inner.stopped {
-                    inner.put(job, true);
+                if given_up {
+                    rest = rest.max(pace.waits.last().copied().map_or(DAY, millis));
+                }
+                saved.until = now + rest;
+                if let Some(job) = job.filter(|_| !inner.stopped) {
+                    // If only this page is refused, another one has to get a turn.
+                    match by_page {
+                        true => inner.add(job),
+                        false => inner.put_back(job),
+                    }
                 }
                 if given_up {
                     inner.give_up(Order::Check);
@@ -344,11 +383,13 @@ impl Core {
                     saved.given_up = false;
                 }
                 saved.until = now + self.pause();
-                job.reply(reply);
+                if let Some(job) = job {
+                    job.reply(reply);
+                }
             }
         }
-        // If this fails, the wait still holds in memory, and nothing is sent until saving works.
-        let _ = inner.store.save(&inner.saved);
+        // If this fails, the wait holds in memory, and `next` tries to save it again.
+        let _ = inner.save();
     }
 
     fn judge(&self, request: &Request, result: Result<Received, Failure>, now: Millis) -> Verdict {
@@ -367,47 +408,79 @@ impl Core {
             .and_then(|text| retry_after(text, now));
         let busy = matches!(answer.status, 429 | 503) || (answer.status >= 400 && wait.is_some());
         if busy {
-            return Verdict::Refused(wait);
+            return Verdict::Refused {
+                wait,
+                by_page: false,
+            };
+        }
+        let refused = Verdict::Refused {
+            wait,
+            by_page: true,
+        };
+        // Before the text: it may have broken off.
+        if (self.site.blocked)(&answer) {
+            return refused;
         }
         if let Some(failure) = received.broken {
             return Verdict::Reply(Err(failure));
         }
-        if (self.site.protection)(&answer) {
-            return Verdict::Refused(wait);
+        if (self.site.foreign)(&answer) {
+            return refused;
         }
         Verdict::Reply(Ok(Arc::new(answer)))
     }
 }
 
 enum Verdict {
-    /// With the time from `Retry-After`.
-    Refused(Option<Millis>),
+    Refused {
+        /// The time from `Retry-After`.
+        wait: Option<Millis>,
+        /// The site's own signs, not a status that means "busy".
+        by_page: bool,
+    },
     Reply(Reply),
 }
 
 impl Inner {
-    /// Adds a job behind those of its order, or before them if it has been sent already.
-    fn put(&mut self, mut job: Job, first: bool) {
+    fn save(&mut self) -> io::Result<()> {
+        let result = self.store.save(&self.saved);
+        self.unsaved = result.is_err();
+        result
+    }
+
+    /// Adds a job behind those of its order. If the page is in the queue already, the job joins it.
+    fn add(&mut self, mut job: Job) {
+        if let Some(running) = self.running.as_mut().filter(|r| r.request == job.request) {
+            running.join(job);
+            return;
+        }
         if let Some(at) = self.jobs.iter().position(|j| j.request == job.request) {
-            if first || (job.order == Order::User && self.jobs[at].order == Order::Check) {
-                if let Some(old) = self.jobs.remove(at) {
-                    job.waiting.extend(old.waiting);
-                    if old.order == Order::User {
-                        job.order = Order::User;
-                    }
-                }
-            } else {
-                self.jobs[at].waiting.append(&mut job.waiting);
+            if job.order == Order::Check || self.jobs[at].order == Order::User {
+                self.jobs[at].join(job);
                 return;
             }
+            if let Some(old) = self.jobs.remove(at) {
+                job.join(old);
+            }
         }
-        let users = self.jobs.iter().filter(|j| j.order == Order::User).count();
-        let at = match (job.order, first) {
-            (Order::User, true) => 0,
-            (Order::User, false) | (Order::Check, true) => users,
-            (Order::Check, false) => self.jobs.len(),
+        let at = match job.order {
+            Order::User => self.users(),
+            Order::Check => self.jobs.len(),
         };
         self.jobs.insert(at, job);
+    }
+
+    /// Returns a refused job to the front of its order.
+    fn put_back(&mut self, job: Job) {
+        let at = match job.order {
+            Order::User => 0,
+            Order::Check => self.users(),
+        };
+        self.jobs.insert(at, job);
+    }
+
+    fn users(&self) -> usize {
+        self.jobs.iter().filter(|j| j.order == Order::User).count()
     }
 
     fn give_up(&mut self, order: Order) {
@@ -424,6 +497,10 @@ impl Inner {
 fn follow_clock(saved: &mut Saved, now: Millis) {
     if now < saved.since {
         saved.until = now + saved.until.saturating_sub(saved.since);
+        if saved.refusals > 0 {
+            saved.first_refusal =
+                now.saturating_sub(saved.since.saturating_sub(saved.first_refusal));
+        }
         saved.since = now;
     }
 }

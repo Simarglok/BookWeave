@@ -62,6 +62,8 @@ pub struct Http {
 }
 
 impl Http {
+    /// A proxy that the user has set for their computer in the environment (`HTTPS_PROXY`) is used:
+    /// without it there may be no connection. BookWeave never chooses one itself.
     pub fn new(pace: &Pace) -> Self {
         let config = Agent::config_builder()
             .user_agent(user_agent())
