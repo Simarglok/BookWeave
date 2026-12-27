@@ -73,14 +73,18 @@ pub fn cover(work: &Work, picture: &str) -> String {
 }
 
 /// A chapter. Nothing here depends on the other chapters or on the place
-/// among them, so that the page stays the same when they change.
-pub fn chapter(work: &Work, chapter: &Chapter, name: &str, lang: Lang) -> String {
+/// among them, so that the page stays the same when they change. None when
+/// nothing of its text is left to read.
+pub fn chapter(work: &Work, chapter: &Chapter, name: &str, lang: Lang) -> Option<String> {
     let [summary, notes, text, end_notes] = Cleaner::new(&work.link, lang).page([
         &chapter.summary,
         &chapter.notes,
         &chapter.body,
         &chapter.end_notes,
     ]);
+    if text.is_empty() {
+        return None;
+    }
     let mut body = format!("<section epub:type=\"chapter\" id=\"{name}\">\n");
     if !chapter.title.is_empty() {
         let _ = writeln!(body, "<h1>{}</h1>", escape(&chapter.title));
@@ -95,7 +99,7 @@ pub fn chapter(work: &Work, chapter: &Chapter, name: &str, lang: Lang) -> String
     } else {
         &chapter.title
     };
-    page(work, title, "", &body)
+    Some(page(work, title, "", &body))
 }
 
 fn aside(out: &mut String, label: &str, html: &str) {

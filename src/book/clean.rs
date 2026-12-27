@@ -32,7 +32,12 @@ pub struct Cleaner<'a> {
     pub base: &'a str,
     pub lang: Lang,
     ids: HashSet<String>,
+    /// What copies of formatting may still cost, see [`split`].
+    budget: usize,
 }
+/// Bytes per page. An honest page needs a small part of it; without a limit
+/// a few long attributes around many paragraphs would fill the memory.
+const COPIES: usize = 50_000_000;
 
 impl<'a> Cleaner<'a> {
     pub fn new(base: &'a str, lang: Lang) -> Self {
@@ -40,6 +45,7 @@ impl<'a> Cleaner<'a> {
             base,
             lang,
             ids: HashSet::new(),
+            budget: COPIES,
         }
     }
 
@@ -140,12 +146,13 @@ impl<'a> Cleaner<'a> {
         };
         let mut el = El { name, attrs, kids };
         match el.name.as_str() {
-            "pre" | "caption" | "rt" | "rp" | "h2" | "h3" | "h4" | "h5" | "h6" => {
-                el.kids = phrasing(el.kids)
+            "pre" => el.kids = phrasing(el.kids, true),
+            "caption" | "rt" | "rp" | "h2" | "h3" | "h4" | "h5" | "h6" => {
+                el.kids = phrasing(el.kids, false)
             }
             "p" => {
                 if !was_empty {
-                    return split(el, out, |_, block| block);
+                    return split(el, out, false, &mut self.budget);
                 }
             }
             "ul" | "ol" => {
@@ -164,7 +171,7 @@ impl<'a> Cleaner<'a> {
                     for k in &mut el.kids {
                         if let Node::El(dt) = k {
                             if dt.name == "dt" {
-                                dt.kids = phrasing(std::mem::take(&mut dt.kids));
+                                dt.kids = phrasing(std::mem::take(&mut dt.kids), false);
                             }
                         }
                     }
@@ -172,7 +179,7 @@ impl<'a> Cleaner<'a> {
             }
             "table" => return out.extend(table_of(el)),
             "ruby" => ruby(&mut el),
-            n if soup::INLINE.contains(&n) => return split(el, out, wrap),
+            n if soup::INLINE.contains(&n) => return split(el, out, true, &mut self.budget),
             _ => {}
         }
         out.push(Node::El(el));
@@ -214,11 +221,15 @@ impl<'a> Cleaner<'a> {
                         push(n, v.into());
                     }
                 }
-                "start" if name == "ol" => {
+                "start" | "value" if name == if n == "start" { "ol" } else { "li" } => {
                     if let Ok(v) = v.parse::<i32>() {
-                        push("start", v.to_string());
+                        push(n, v.to_string());
                     }
                 }
+                "type" if name == "ol" && matches!(v, "1" | "a" | "A" | "i" | "I") => {
+                    push("type", v.into())
+                }
+                "reversed" if name == "ol" => push("reversed", "reversed".into()),
                 _ => {}
             }
         }
@@ -319,69 +330,101 @@ fn paragraphs(nodes: Vec<Node>) -> Vec<Node> {
 }
 
 /// An element that may hold only phrasing, around content with blocks: it is
-/// repeated around each run of phrasing, and `block` decides about a block.
-fn split(mut el: El, out: &mut Vec<Node>, block: impl Fn(&El, Node) -> Node) {
+/// repeated around each run of phrasing. With `inside` it is also repeated
+/// inside the blocks, as formatting has to be. When the budget for copies is
+/// used up, the rest stays without the element.
+fn split(mut el: El, out: &mut Vec<Node>, inside: bool, budget: &mut usize) {
     let kids = std::mem::take(&mut el.kids);
     if kids.iter().all(is_phrasing) {
         el.kids = kids;
         return out.push(Node::El(el));
     }
-    let mut run = vec![];
-    let flush = |run: &mut Vec<Node>, el: &mut El, out: &mut Vec<Node>| {
+    let flush = |run: &mut Vec<Node>, el: &mut El, out: &mut Vec<Node>, budget: &mut usize| {
         let kids = std::mem::take(run);
-        if kids.iter().all(is_blank) {
+        if kids.iter().all(is_blank) || !spend(el, budget) {
             return out.extend(kids);
         }
-        out.push(Node::El(El { kids, ..el.clone() }));
-        // An anchor stands once.
-        el.attrs.retain(|(n, _)| n != "id");
+        let (name, attrs) = (el.name.clone(), el.attrs.clone());
+        out.push(Node::El(El { name, attrs, kids }));
+        // An anchor stands once, and so does a long explanation.
+        el.attrs.retain(|(n, _)| n != "id" && n != "title");
     };
+    let mut run = vec![];
     for k in kids {
         if is_phrasing(&k) {
             run.push(k);
-        } else {
-            flush(&mut run, &mut el, out);
-            out.push(block(&el, k));
+            continue;
         }
+        flush(&mut run, &mut el, out, budget);
+        let mut k = k;
+        // No text came before: the anchor belongs to this block.
+        if let Some(i) = el.attrs.iter().position(|(n, _)| n == "id") {
+            let id = el.attrs.remove(i);
+            match &mut k {
+                Node::El(b) if b.attr("id").is_none() => b.attrs.push(id),
+                _ => out.push(mark(id)),
+            }
+        }
+        out.push(if inside { wrap(&el, k, budget) } else { k });
     }
-    flush(&mut run, &mut el, out);
+    flush(&mut run, &mut el, out, budget);
+}
+// Whether one more copy of the element is within the budget.
+fn spend(el: &El, budget: &mut usize) -> bool {
+    let attrs: usize = el.attrs.iter().map(|(n, v)| 60 + n.len() + v.len()).sum();
+    let cost = 200 + attrs;
+    let enough = *budget >= cost;
+    *budget = if enough { *budget - cost } else { 0 };
+    enough
+}
+/// An empty place that carries an anchor.
+fn mark(id: (String, String)) -> Node {
+    Node::El(El {
+        name: "span".into(),
+        attrs: vec![id],
+        kids: vec![],
+    })
 }
 
 /// Formatting around a block, moved to the text inside the block.
-fn wrap(format: &El, block: Node) -> Node {
+fn wrap(format: &El, block: Node, budget: &mut usize) -> Node {
     let Node::El(mut b) = block else {
         return block;
     };
-    if b.name == "hr" {
+    if b.name == "hr" || !spend(format, budget) {
         return Node::El(b);
     }
-    let mut format = format.clone();
-    format.attrs.retain(|(n, _)| n != "id");
-    let inner = El {
-        kids: std::mem::take(&mut b.kids),
-        ..format
-    };
+    let kids = std::mem::take(&mut b.kids);
     // Between list items and rows there is no text to format.
     if matches!(
         b.name.as_str(),
         "ul" | "ol" | "dl" | "table" | "tbody" | "tr"
     ) {
-        let whole = El {
-            kids: vec![],
-            ..inner.clone()
-        };
-        b.kids = inner.kids.into_iter().map(|k| wrap(&whole, k)).collect();
+        let inside = kids.into_iter().map(|k| wrap(format, k, budget));
+        b.kids = inside.collect();
     } else {
-        split(inner, &mut b.kids, wrap);
+        let mut inner = El {
+            name: format.name.clone(),
+            attrs: format.attrs.clone(),
+            kids,
+        };
+        inner.attrs.retain(|(n, _)| n != "id" && n != "title");
+        split(inner, &mut b.kids, true, budget);
     }
     Node::El(b)
 }
 
-/// Content for a heading: blocks become lines.
-fn phrasing(nodes: Vec<Node>) -> Vec<Node> {
+/// Content for a heading or for `pre`: blocks become lines. `spaces` keeps
+/// white space between elements as it is.
+fn phrasing(nodes: Vec<Node>, spaces: bool) -> Vec<Node> {
     let mut out: Vec<Node> = vec![];
     let mut after_block = false;
     for n in nodes {
+        if is_blank(&n) && spaces {
+            after_block &= !matches!(&n, Node::Text(t) if t.contains('\n'));
+            out.push(n);
+            continue;
+        }
         if is_blank(&n) || is(&n, &["hr"]) {
             if !out.is_empty() && !after_block {
                 out.push(Node::Text(" ".into()));
@@ -394,7 +437,10 @@ fn phrasing(nodes: Vec<Node>) -> Vec<Node> {
         }
         after_block = block;
         match n {
-            Node::El(e) if block => out.extend(phrasing(e.kids)),
+            Node::El(e) if block => {
+                out.extend(e.attrs.into_iter().filter(|(n, _)| n == "id").map(mark));
+                out.extend(phrasing(e.kids, spaces));
+            }
             n => out.push(n),
         }
     }
@@ -459,6 +505,9 @@ fn table(parts: Vec<Node>) -> Vec<Node> {
             open = false;
         }
     }
+    // Old HTML has the foot of a table before its body.
+    let (foot, mut parts): (Vec<Node>, _) = parts.into_iter().partition(|n| is(n, &["tfoot"]));
+    parts.extend(foot);
     let (mut loose, mut caption, mut body) = (vec![], vec![], vec![]);
     rows(parts, &mut loose, &mut caption, &mut body);
     if body.is_empty() {
@@ -478,7 +527,7 @@ fn table(parts: Vec<Node>) -> Vec<Node> {
 fn ruby(el: &mut El) {
     // The brackets for programs that do not know ruby.
     el.kids.retain(|k| !is(k, &["rp"]));
-    let kids = phrasing(std::mem::take(&mut el.kids));
+    let kids = phrasing(std::mem::take(&mut el.kids), false);
     let mut base = false; // something that the next reading belongs to
     let mut good = true;
     for k in &kids {
@@ -544,12 +593,13 @@ fn percent_decode(s: &str) -> String {
 }
 
 pub fn is_language(s: &str) -> bool {
-    s.split('-').enumerate().all(|(i, p)| {
-        let first = i == 0;
-        (if first { 2..=8 } else { 1..=8 }).contains(&p.len())
-            && p.bytes()
-                .all(|b| b.is_ascii_alphabetic() || !first && b.is_ascii_digit())
-    })
+    s.len() <= 35
+        && s.split('-').enumerate().all(|(i, p)| {
+            let first = i == 0;
+            (if first { 2..=8 } else { 1..=8 }).contains(&p.len())
+                && p.bytes()
+                    .all(|b| b.is_ascii_alphabetic() || !first && b.is_ascii_digit())
+        })
 }
 
 /// A link that leads out of the book, or None when it is not one for a book:
@@ -586,16 +636,23 @@ pub fn web_address(href: &str, base: &str) -> Option<String> {
         }
     } else {
         let host = rest.strip_prefix("//")?.split(['/', '?', '#']).next()?;
-        let good = |c: char| c.is_alphanumeric() || matches!(c, '.' | '-' | '_' | ':' | '@');
-        if !host.starts_with(char::is_alphanumeric) || !host.chars().all(good) {
+        let host = host.rsplit('@').next()?;
+        let (name, port) = host.split_once(':').unwrap_or((host, "80"));
+        let good = |c: char| c.is_alphanumeric() || matches!(c, '-' | '_');
+        let label = |l: &str| l.starts_with(char::is_alphanumeric) && l.chars().all(good);
+        let digits = port.bytes().all(|b| b.is_ascii_digit());
+        let name = name.strip_suffix('.').unwrap_or(name);
+        if !name.split('.').all(label) || !digits || port.parse::<u16>().is_err() {
             return None;
         }
     }
     let mut out = format!("{scheme}:");
     let b = rest.as_bytes();
+    let anchor = rest.find('#').unwrap_or(rest.len());
     for (i, c) in rest.char_indices() {
         let escaped = |k: usize| b.get(i + k).is_some_and(u8::is_ascii_hexdigit);
         match c {
+            '#' if i > anchor => out.push_str("%23"),
             '%' if !(escaped(1) && escaped(2)) => out.push_str("%25"),
             '"' | '<' | '>' | '\\' | '^' | '`' | '{' | '|' | '}' | '[' | ']' => {
                 out.push_str(&format!("%{:02X}", c as u32))
@@ -621,7 +678,8 @@ fn declarations(s: &str) -> String {
         };
         let (k, v) = (k.trim().to_ascii_lowercase(), v.trim());
         let plain = |c: char| c.is_ascii_alphanumeric() || matches!(c, ' ' | '.' | '-' | '%');
-        if PROPS.contains(&k.as_str()) && !v.is_empty() && v.chars().all(plain) {
+        let v = v.strip_suffix("!important").unwrap_or(v).trim();
+        if PROPS.contains(&k.as_str()) && !v.is_empty() && v.len() < 40 && v.chars().all(plain) {
             out.retain(|(n, _)| *n != k);
             out.push((k, v.to_string()));
         }

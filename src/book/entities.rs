@@ -213,13 +213,20 @@ pub fn decode(s: &str) -> String {
     while let Some(i) = rest.find('&') {
         out.extend(rest[..i].chars().filter(|&c| shown(c)));
         rest = &rest[i..];
-        let end = rest[1..]
-            .find(|c: char| !(c.is_ascii_alphanumeric() || c == '#'))
-            .map_or(rest.len(), |j| j + 1);
+        let number = rest.starts_with("&#");
+        let hex = number && matches!(rest.as_bytes().get(2), Some(b'x' | b'X'));
+        let start = 1 + usize::from(number) + usize::from(hex);
+        let end = rest[start..]
+            .find(|c: char| {
+                !(c.is_ascii_digit()
+                    || !number && c.is_ascii_alphabetic()
+                    || hex && c.is_ascii_hexdigit())
+            })
+            .map_or(rest.len(), |j| j + start);
         let name = &rest[1..end];
         let semi = rest[end..].starts_with(';');
-        // Without a semicolon only the common old forms count.
-        let known = if semi || matches!(name, "amp" | "lt" | "gt" | "quot" | "nbsp") {
+        // Without a semicolon only numbers and the common old forms count.
+        let known = if semi || number || matches!(name, "amp" | "lt" | "gt" | "quot" | "nbsp") {
             entity(name).filter(|&c| shown(c))
         } else {
             None
@@ -236,6 +243,9 @@ pub fn decode(s: &str) -> String {
         }
     }
     out.extend(rest.chars().filter(|&c| shown(c)));
+    if out.contains('\r') {
+        out = out.replace("\r\n", "\n").replace('\r', "\n");
+    }
     out
 }
 /// Text as XML content or as an attribute value in double quotes.
@@ -247,8 +257,8 @@ pub fn escape(s: &str) -> String {
             '<' => out.push_str("&lt;"),
             '>' => out.push_str("&gt;"),
             '"' => out.push_str("&quot;"),
-            // Written plainly, a line end in an attribute would read as a space.
-            '\r' => {}
+            // XML programs read a plain one as a line end anyway.
+            '\r' => out.push('\n'),
             c if shown(c) => out.push(c),
             _ => {}
         }
@@ -268,8 +278,8 @@ mod tests {
     #[test]
     fn entities() {
         assert_eq!(
-            decode("&lt;&#8212;&#x2014;&#151;&nbsp;&Delta;&eacute;&foo; &amp b & c&#0;&#xD800;"),
-            "<———\u{a0}Δé&foo; & b & c&#0;&#xD800;"
+            decode("&#8217s &#x41g a\r\nb\rc &lt;&#8212;&#x2014;&#151;&nbsp;&Delta;&eacute;&foo; &amp b & c&#0;&#xD800;"),
+            "’s Ag a\nb\nc <———\u{a0}Δé&foo; & b & c&#0;&#xD800;"
         );
         assert_eq!(
             escape("a\u{1}\u{b}\u{fffe}<\"&'>\u{1f600}"),

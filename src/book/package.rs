@@ -61,7 +61,8 @@ pub fn files(work: &Work, options: &Options) -> Result<Vec<(String, Vec<u8>)>, E
     toc.push(("about.xhtml".into(), pages::about_title(lang).to_string()));
     for (i, c) in work.chapters.iter().enumerate() {
         let name = chapter_name(c).ok_or_else(|| Error::Work("a chapter ID".into()))?;
-        let page = pages::chapter(work, c, &name, lang);
+        let page = pages::chapter(work, c, &name, lang)
+            .ok_or_else(|| Error::Work(format!("chapter {} has no text", i + 1)))?;
         let file = format!("{name}.xhtml");
         let title = if !c.title.is_empty() {
             c.title.clone()

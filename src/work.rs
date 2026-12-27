@@ -17,7 +17,8 @@ pub struct Work {
     pub title: String,
     /// Empty when the site does not name any.
     pub authors: Vec<String>,
-    /// A language tag such as "en" or "pt-BR"; empty when unknown.
+    /// A language tag such as "en" or "pt-BR"; empty when unknown, and
+    /// anything else counts as unknown.
     pub language: String,
     /// HTML.
     pub summary: String,
@@ -75,7 +76,7 @@ pub struct Chapter {
     pub summary: String,
     /// HTML. Notes before the text.
     pub notes: String,
-    /// HTML. The text itself.
+    /// HTML. The text itself. A chapter without any is an error.
     pub body: String,
     /// HTML. Notes after the text.
     pub end_notes: String,

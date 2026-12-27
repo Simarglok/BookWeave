@@ -5,6 +5,7 @@ use super::*;
 use crate::work::{Series, Status};
 use std::time::{Duration, UNIX_EPOCH};
 
+const COPIES_AND_TEXT: usize = 50_000_000;
 const LINK: &str = "https://site.example/works/7";
 
 fn clean(html: &str) -> String {
@@ -124,6 +125,54 @@ fn hostile_html_becomes_harmless() {
         ("x\u{0}\u{1}\u{ffff}y&#1;", "<p>xy&amp;#1;</p>"),
         ("<![CDATA[<b>&amp;]]>", "<p>&lt;b&gt;&amp;amp;</p>"),
         ("<p title='\"><script>'>x", "<p title=\"&quot;&gt;&lt;script&gt;\">x</p>"),
+    ] {
+        assert_eq!(clean(from), to, "{from}");
+    }
+}
+
+#[test]
+fn anchors_spaces_and_numbers_are_kept() {
+    for (from, to) in [
+        (
+            "<p><a href='#n'>1</a></p><a name=n><p>Note</p></a>",
+            "<p><a href=\"#u-n\">1</a></p><p id=\"u-n\"><span>Note</span></p>",
+        ),
+        (
+            "<a href='#n'>1</a><i id=n>\n<div id=m>x</div></i>",
+            "<p><a href=\"#u-n\">1</a>\n<span id=\"u-n\"></span></p><div id=\"u-m\"><i>x</i></div>",
+        ),
+        (
+            "<a href='#n'>1</a><h3><div id=n>x</div></h3>",
+            "<p><a href=\"#u-n\">1</a></p><h3><span id=\"u-n\"></span>x</h3>",
+        ),
+        (
+            "<pre><i>one</i>\n<i>two</i>\n    <b>three</b></pre>",
+            "<pre><i>one</i>\n<i>two</i>\n    <b>three</b></pre>",
+        ),
+        (
+            "<ol type=a reversed start=9><li value=5>x</ol>",
+            "<ol type=\"a\" reversed=\"reversed\" start=\"9\"><li value=\"5\">x</li></ol>",
+        ),
+        (
+            "<table><tfoot><tr><td>f<tbody><tr><td>b</table>",
+            "<table><tbody><tr><td>b</td></tr><tr><td>f</td></tr></tbody></table>",
+        ),
+        (
+            "<p style='text-align:center !important'>x",
+            "<p style=\"text-align:center\">x</p>",
+        ),
+        (
+            "<a href='http://a.example/#b#c'>x</a>",
+            "<p><a href=\"http://a.example/#b%23c\">x</a></p>",
+        ),
+        (
+            "<a href='http://a..b/'>x</a><a href='http://a.example:99999/'>y</a>",
+            "<p><span>x</span><span>y</span></p>",
+        ),
+        (
+            "<a href='https://a.example:8080/'>x</a>",
+            "<p><a href=\"https://a.example:8080/\">x</a></p>",
+        ),
     ] {
         assert_eq!(clean(from), to, "{from}");
     }
@@ -265,6 +314,19 @@ fn huge_and_deep_html() {
     ] {
         assert!(clean(&html).contains('x'));
     }
+    // Long attributes are not repeated for every paragraph without end.
+    let long = "y".repeat(100_000);
+    for start in [
+        format!("<span title='{long}'>"),
+        format!("<a href='http://e.example/{long}'>"),
+    ] {
+        let out = clean(&(start + &"<p>x</p>".repeat(3000)));
+        assert_eq!(
+            out.matches('x').count() - out.matches("example").count(),
+            3000
+        );
+        assert!(out.len() < 2 * COPIES_AND_TEXT, "{}", out.len());
+    }
 }
 
 #[test]
@@ -399,11 +461,13 @@ fn what_is_missing_is_an_error() {
         ("work ID", |w| w.id = " ".into()),
         ("title", |w| w.title.clear()),
         ("link", |w| w.link = "javascript:x".into()),
-        ("language", |w| w.language = "\"en".into()),
         ("date", |w| w.updated = "26 Dec 2026".into()),
         ("no chapters", |w| w.chapters.clear()),
         ("chapter 2 has no text", |w| {
             w.chapters[1].body = "\n".into()
+        }),
+        ("chapter 2 has no text", |w| {
+            w.chapters[1].body = "<p> <br></p><!-- x --><script>x</script>".into()
         }),
         ("chapter 3 has the ID", |w| {
             w.chapters[2].site_id = Some("101".into())
@@ -427,6 +491,7 @@ fn what_is_missing_is_an_error() {
     let few = Work {
         site: "x".into(),
         id: "1".into(),
+        language: "\"en".into(),
         link: LINK.into(),
         title: "T\u{1}\n  t".into(),
         chapters: work().chapters,

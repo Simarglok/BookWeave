@@ -35,7 +35,7 @@ pub struct Options<'a> {
     pub lang: Lang,
     /// The time of the build, for the metadata.
     pub modified: SystemTime,
-    /// A JPEG, PNG or GIF file.
+    /// A JPEG, PNG or GIF file. Only its first bytes are looked at.
     pub cover: Option<&'a [u8]>,
 }
 
@@ -169,8 +169,9 @@ fn checked(work: &Work) -> Result<Work, Error> {
         Some(link) if link.starts_with("http") => w.link = link,
         _ => return wrong("no link to the original"),
     }
-    if !w.language.is_empty() && !clean::is_language(&w.language) {
-        return wrong("the language is not a language tag");
+    // An odd language is no reason to have no book.
+    if !clean::is_language(&w.language) {
+        w.language.clear();
     }
     if [&w.published, &w.updated].iter().any(|d| !is_date(d)) {
         return wrong("a date is not YYYY-MM-DD");
@@ -186,9 +187,6 @@ fn checked(work: &Work) -> Result<Work, Error> {
         };
         if !names.insert(name) {
             return wrong(&format!("chapter {n} has the ID of an earlier one"));
-        }
-        if c.body.trim().is_empty() {
-            return wrong(&format!("chapter {n} has no text"));
         }
     }
     Ok(w)
