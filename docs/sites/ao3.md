@@ -326,7 +326,7 @@ A file that the user has downloaded in the browser is read by `src/sites/ao3/dow
 
 - The author's end notes on the work stand after the first notes, below a line, because `Work` has one place for both.
 - Left out: category, collections, number of words, the authors of a single chapter, and the lists of works that inspired this one, translate it or are inspired by it.
-- Text that stands outside the known parts is an error, so that nothing is lost without a word. This also happens with more than about 55 `div` inside each other.
+- Anything AO3's templates do not write is an error, so that no text is lost without a word: a file with a new label or part needs a change of the reader. This also happens with more than about 55 `div` inside each other.
 
 ## From BookSplice
 

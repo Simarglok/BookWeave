@@ -101,11 +101,13 @@ pub fn compare(saved: &[Chapter], read: &[Chapter]) -> Comparison {
     m.follow();
     let alike = m.likeness();
     let like = |s, r| alike.get(&(s, r)).copied();
-    m.settle(|a, b, s, r| a.same_name(b) && like(s, r).is_some());
     m.settle(|_, _, s, r| like(s, r) == Some(Alike::Mostly));
-    m.follow();
+    // Less is enough only where the chapter was before.
     let places = m.places();
-    m.settle(|a, b, s, r| a.same_name(b) && places.same(s, r));
+    m.settle(|a, b, s, r| a.same_name(b) && places.same(s, r) && like(s, r) >= Some(Alike::Partly));
+    let places = m.places();
+    m.settle(|_, _, s, r| places.same(s, r) && like(s, r) >= Some(Alike::Inside));
+    m.follow();
 
     let places = m.places();
     let mut open = HashSet::new();
@@ -150,11 +152,17 @@ const SHORT: usize = 40;
 /// Words in a row that are compared.
 const RUN: usize = 4;
 
-#[derive(Clone, Copy, Debug, PartialEq)]
+/// How much two texts share, from little to much. Only [`Alike::Repeated`]
+/// counts words that also stand in other chapters of the same work.
+#[derive(Clone, Copy, Debug, PartialEq, PartialOrd)]
 enum Alike {
-    /// At least a tenth of the shorter text is in the other one.
+    /// At least half of the shorter text, with such words: no proof.
+    Repeated,
+    /// At least a tenth of the shorter text.
     Partly,
-    /// At least half of it, and neither text is short.
+    /// At least half of the shorter text, and neither is short.
+    Inside,
+    /// At least half of both, and neither is short.
     Mostly,
 }
 
@@ -246,33 +254,65 @@ impl Matcher<'_> {
             }
         }
     }
-    /// How much of their text the chapters without a partner share. Pairs
-    /// with less than a tenth are left out.
+    /// How much of their text the chapters without a partner share.
     fn likeness(&self) -> HashMap<(usize, usize), Alike> {
-        let mut saved_runs = HashMap::new();
+        let mut out = HashMap::new();
+        if !self.to_read.contains(&None) || !self.to_saved.contains(&None) {
+            return out;
+        }
+        // Where each run of words stands, and in how many chapters of its
+        // side. An author's greeting in every chapter must not count.
+        let runs_of =
+            |sides: &[Side]| -> Vec<HashSet<u64>> { sides.iter().map(|c| runs(&c.text)).collect() };
+        let (saved, read) = (runs_of(&self.saved), runs_of(&self.read));
         let mut at: HashMap<u64, Vec<usize>> = HashMap::new();
-        for s in (0..self.saved.len()).filter(|&s| self.to_read[s].is_none()) {
-            let runs = runs(&self.saved[s].text);
-            saved_runs.insert(s, runs.len());
+        for (s, runs) in saved.iter().enumerate() {
             for run in runs {
-                at.entry(run).or_default().push(s);
+                at.entry(*run).or_default().push(s);
             }
         }
-        let mut out = HashMap::new();
-        for r in (0..self.read.len()).filter(|&r| self.to_saved[r].is_none()) {
-            let runs = runs(&self.read[r].text);
-            let mut shared: HashMap<usize, usize> = HashMap::new();
-            for s in runs.iter().filter_map(|run| at.get(run)).flatten() {
-                *shared.entry(*s).or_default() += 1;
+        let mut times: HashMap<u64, usize> = HashMap::new();
+        for run in read.iter().flatten() {
+            *times.entry(*run).or_default() += 1;
+        }
+        let once_saved = |run: &u64| at.get(run).is_none_or(|l| l.len() == 1);
+        let once_read = |run: &u64| times.get(run).is_none_or(|n| *n == 1);
+        let own = |runs: &HashSet<u64>| {
+            let own = |run: &&u64| once_saved(run) && once_read(run);
+            runs.iter().filter(own).count()
+        };
+        let saved_own: Vec<usize> = saved.iter().map(own).collect();
+        for (r, runs) in read.iter().enumerate() {
+            if self.to_saved[r].is_some() {
+                continue;
             }
-            for (s, n) in shared {
-                let short = self.saved[s].words.min(self.read[r].words) < SHORT;
-                let whole = saved_runs[&s].min(runs.len());
-                if n * 10 >= whole {
-                    let mostly = !short && n * 2 >= whole;
-                    let alike = if mostly { Alike::Mostly } else { Alike::Partly };
-                    out.insert((s, r), alike);
+            // All shared runs, and those that stand nowhere else.
+            let mut shared: HashMap<usize, (usize, usize)> = HashMap::new();
+            for run in runs {
+                for s in at.get(run).into_iter().flatten() {
+                    if self.to_read[*s].is_none() {
+                        let n = shared.entry(*s).or_default();
+                        n.0 += 1;
+                        n.1 += usize::from(once_saved(run) && once_read(run));
+                    }
                 }
+            }
+            let read_own = own(runs);
+            for (s, (all, alone)) in shared {
+                let short = self.saved[s].words.min(self.read[r].words) < SHORT;
+                let (less, more) = (saved_own[s].min(read_own), saved_own[s].max(read_own));
+                let alike = if alone * 2 >= more && alone > 0 && !short {
+                    Alike::Mostly
+                } else if alone * 2 >= less && alone > 0 && !short {
+                    Alike::Inside
+                } else if alone * 10 >= less && alone > 0 {
+                    Alike::Partly
+                } else if all * 2 >= saved[s].len().min(runs.len()) {
+                    Alike::Repeated
+                } else {
+                    continue;
+                };
+                out.insert((s, r), alike);
             }
         }
         out

@@ -154,15 +154,22 @@ pub fn read(data: &[u8]) -> Result<Download, Error> {
     // Text outside the three parts would be lost without a word.
     if preface > chapters
         || chapters > afterword
+        || tree::has_content(&body[..preface])
         || tree::has_content(&body[preface + 1..chapters])
         || tree::has_content(&body[chapters + 1..afterword])
+        || tree::has_content(&body[afterword + 1..])
     {
         return Err(part("text outside the chapters"));
     }
 
     let (mut work, stated) = details(kids(&body[preface]))?;
-    let end_notes = sections(kids(&body[afterword]), "endnotes");
-    if let Some((_, notes)) = end_notes.first() {
+    sections(kids(&body[afterword]))?;
+    let after = tree::find(kids(&body[afterword]), &|e| tree::has_class(e, "meta"));
+    let after = after.map_or(&[][..], |e| &e.kids);
+    sections(after)?;
+    let after =
+        tree::find(after, &|e| e.attr("id") == Some("endnotes")).map_or(&[][..], |e| &e.kids);
+    if let Some((_, notes)) = sections(after)?.first() {
         // `Work` has one place for notes; the line keeps the two apart.
         let line = if work.notes.is_empty() { "" } else { "<hr/>" };
         work.notes = format!("{}{line}{notes}", work.notes);
@@ -176,12 +183,8 @@ pub fn read(data: &[u8]) -> Result<Download, Error> {
     if found == 0 {
         return Err(part("no chapters"));
     }
-    let after = tree::find(kids(&body[afterword]), &|e| {
-        e.attr("id") == Some("endnotes")
-    });
     Ok(Download {
-        damaged_details: email::damaged(kids(&body[preface]))
-            || after.is_some_and(|e| email::damaged(&e.kids)),
+        damaged_details: email::damaged(kids(&body[preface])) || email::damaged(after),
         damaged_chapters,
         work,
     })
@@ -195,23 +198,71 @@ fn kids(node: &Node) -> &[Node] {
 }
 
 /// The quotes of a part, each with the line above it: "Summary", "Notes".
-/// With an `id` only those in the element of this name.
-fn sections(nodes: &[Node], id: &str) -> Vec<(String, String)> {
-    let nodes = if id.is_empty() {
-        nodes
-    } else {
-        tree::find(nodes, &|e| e.attr("id") == Some(id)).map_or(&[][..], |e| &e.kids)
+///
+/// Everything else has to be something AO3 writes there, and once. A quote
+/// that ends too early, through a stray end tag or nesting deeper than the
+/// parser follows, would otherwise lose the rest of its text silently.
+fn sections(nodes: &[Node]) -> Result<Vec<(String, String)>, Error> {
+    const LABELS: [&str; 6] = [
+        "Summary",
+        "Notes",
+        "End Notes",
+        "Chapter Summary",
+        "Chapter Notes",
+        "Chapter End Notes",
+    ];
+    let related = |e: &El| {
+        let starts = ["Inspired by ", "Translation into ", "A translation of "];
+        let known = |li: &El| {
+            let text = tree::text(&li.kids);
+            starts.iter().any(|s| text.starts_with(s))
+        };
+        tree::elements(&e.kids).all(known)
     };
-    let mut label = String::new();
+    let mut label = None;
+    let mut seen: Vec<String> = vec![];
     let mut out = vec![];
-    for e in tree::elements(nodes) {
-        match e.name.as_str() {
-            "p" => label = tree::text(&e.kids),
-            "blockquote" => out.push((label.clone(), tree::html(&e.kids))),
-            _ => {}
+    for n in nodes {
+        if !tree::has_content(std::slice::from_ref(n)) {
+            continue;
         }
+        let stray = |what: &str| part(format!("text outside its place{what}"));
+        let Node::El(e) = n else {
+            return Err(stray(""));
+        };
+        let class = |c| tree::has_class(e, c);
+        let text = || tree::text(&e.kids);
+        let kind = match e.name.as_str() {
+            "h1" => "title",
+            "h2" if class("heading") || class("toc-heading") => "heading",
+            "p" | "div" if class("byline") => "byline",
+            "p" if class("message") => "message",
+            "p" => {
+                let text = text();
+                if !LABELS.contains(&text.as_str()) {
+                    return Err(stray(""));
+                }
+                label = Some(text.clone());
+                &format!("label {text}")
+            }
+            "blockquote" => {
+                let label = label.take().ok_or_else(|| stray(""))?;
+                out.push((label, tree::html(&e.kids)));
+                continue;
+            }
+            "dl" if class("tags") || text().starts_with("Works inspired by this one") => "list",
+            "ul" if related(e) => "related",
+            "div" if class("meta") => "details",
+            "div" if e.attr("id") == Some("endnotes") => "end notes",
+            "div" if class("endnote-link") && text().starts_with("See the end of the ") => "link",
+            _ => return Err(stray("")),
+        };
+        if seen.iter().any(|s| s == kind) {
+            return Err(stray(&format!(": a second {kind}")));
+        }
+        seen.push(kind.to_string());
     }
-    out
+    Ok(out)
 }
 fn section(sections: &[(String, String)], label: &str) -> String {
     let found = sections.iter().find(|(l, _)| l == label);
@@ -220,6 +271,7 @@ fn section(sections: &[(String, String)], label: &str) -> String {
 
 /// The work without its chapters, and how many the file says it has.
 fn details(preface: &[Node]) -> Result<(Work, usize), Error> {
+    sections(preface)?;
     let message = tree::find(preface, &|e| tree::has_class(e, "message"));
     let id = message
         .map(|m| tree::links(&m.kids))
@@ -236,7 +288,7 @@ fn details(preface: &[Node]) -> Result<(Work, usize), Error> {
         return Err(part("no title"));
     }
     let byline = tree::find(meta, &|e| tree::has_class(e, "byline"));
-    let texts = sections(meta, "");
+    let texts = sections(meta)?;
     let mut work = Work {
         site: SITE.key.into(),
         link: format!("https://{}/works/{id}", SITE.hosts[0]),
@@ -402,7 +454,7 @@ fn read_chapters(nodes: &[Node], damaged: &mut Vec<usize>) -> Result<Vec<Chapter
             if title.is_empty() {
                 return Err(part(format!("no heading of chapter {}", out.len() + 1)));
             }
-            let texts = sections(&e.kids, "");
+            let texts = sections(&e.kids)?;
             out.push(Chapter {
                 title,
                 summary: section(&texts, "Chapter Summary"),
@@ -425,7 +477,7 @@ fn read_chapters(nodes: &[Node], damaged: &mut Vec<usize>) -> Result<Vec<Chapter
             }
         } else if class("meta") {
             finished(&out)?;
-            let notes = sections(&e.kids, "").pop();
+            let notes = sections(&e.kids)?.pop();
             let (Some(chapter), Some((_, html))) = (out.last_mut(), notes) else {
                 return Err(part("notes that belong to no chapter"));
             };

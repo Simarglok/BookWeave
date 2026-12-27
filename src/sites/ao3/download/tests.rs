@@ -345,20 +345,61 @@ fn lacks_a_part() {
 
 #[test]
 fn no_text_is_lost_silently() {
-    // An end tag too many closes the chapters early, as does nesting deeper
-    // than the parser follows.
-    let deep = format!(
-        "{}deep{}<p>after</p>",
-        "<div>".repeat(80),
-        "</div>".repeat(80)
-    );
-    for body in [
-        "x</div></div><p>outside</p>",
-        "x</div><p>outside</p>",
-        &deep,
+    // An end tag too many closes a part early, as does nesting deeper than
+    // the parser follows.
+    let nest = |tag: &str, n: usize| {
+        format!(
+            "{}deep{}<p>after</p>",
+            format!("<{tag}>").repeat(n),
+            format!("</{tag}>").repeat(n)
+        )
+    };
+    let f = file();
+    for place in [
+        "<p>A keeper loses <em>the</em> light.</p>",
+        "<p>Thanks to everybody.</p>",
+        "<p>Fog.</p>",
+        "<p>Hello.</p>",
+        "<p>Second text.</p>",
+        "<p>Bye.</p>",
+        "<p>The keeper was Tam.</p>",
     ] {
-        let r = read_str(&file().replace("<p>Second text.</p>", body));
-        assert!(matches!(r, Err(Error::Part(_))), "{body}: {r:?}");
+        assert!(f.contains(place), "{place}");
+        for n in 40..90 {
+            for tag in ["div", "blockquote"] {
+                match read_str(&f.replace(place, &nest(tag, n))) {
+                    Ok(d) => {
+                        let all = format!("{:?}", d.work);
+                        assert!(all.contains("<p>after</p>"), "{place} {tag} {n}");
+                    }
+                    Err(e) => assert!(matches!(e, Error::Part(_)), "{place} {tag} {n}: {e}"),
+                }
+            }
+        }
+        for end in [
+            "</div>",
+            "</blockquote>",
+            "</blockquote></div>",
+            "</div></div></div>",
+        ] {
+            let r = read_str(&f.replace(place, &format!("x{end}<p>outside</p>")));
+            let kept = r
+                .as_ref()
+                .is_ok_and(|d| format!("{:?}", d.work).contains("outside"));
+            assert!(
+                kept || matches!(r, Err(Error::Part(_))),
+                "{place} {end}: {r:?}"
+            );
+        }
+    }
+    for (from, to) in [
+        ("<div id=\"preface\">", "<p>loose</p><div id=\"preface\">"),
+        ("</body>", "<p>loose</p></body>"),
+    ] {
+        assert!(matches!(
+            read_str(&f.replace(from, to)),
+            Err(Error::Part(_))
+        ));
     }
 }
 

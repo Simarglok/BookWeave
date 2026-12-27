@@ -81,8 +81,9 @@ fn renamed_and_corrected() {
     let grown = format!("{b}{}", text("more"));
     let read = file(&[("One", &a), ("", &grown)]);
     check(&saved, &read, &[same(0), known(1, true, true)], &[]);
-    // Written anew under the same title and in the same place.
-    let read = file(&[("One", &a), ("Two", &text("new"))]);
+    // Largely written anew under the same title and in the same place.
+    let anew = format!("{}{}", text("new"), b.split_once("b30").unwrap().0);
+    let read = file(&[("One", &a), ("Two", &anew)]);
     check(&saved, &read, &[same(0), known(1, false, true)], &[]);
 
     let mut notes = saved.clone();
@@ -142,10 +143,43 @@ fn unclear() {
     // Two joined.
     let read = file(&[("", &format!("{a}{b}"))]);
     check(&saved, &read, &[Unclear(vec![0, 1])], &[]);
-    // The same title in another place, with another text.
+    // The same title, but nothing of the text.
+    let saved = file(&[("One", &a), ("Note", &b)]);
+    let read = file(&[("One", &a), ("Two", &c), ("Note", &text("d"))]);
+    check(&saved, &read, &[same(0), New, Unclear(vec![1])], &[]);
     let saved = file(&[("Interlude", &c), ("One", &a), ("Two", &b)]);
     let read = file(&[("One", &a), ("Interlude", &text("d")), ("Two", &b)]);
     check(&saved, &read, &[same(1), Unclear(vec![0]), same(2)], &[]);
+}
+
+#[test]
+fn words_in_every_chapter_prove_nothing() {
+    // A greeting longer than half of each chapter.
+    let hello = text("hello");
+    let body = |seed: &str| format!("{hello}<p>{}</p>", &text(seed)[3..250]);
+    let all = ["a", "b", "c", "d", "e"].map(body);
+    let saved = file(&[("", &all[0]), ("", &all[1]), ("", &all[2]), ("", &all[3])]);
+    let read = file(&[("", &all[0]), ("", &all[1]), ("", &all[3]), ("", &all[4])]);
+    let c = compare(&saved, &read);
+    assert_eq!(c.read, [same(0), same(1), same(3), Unclear(vec![2])]);
+    // A correction is still seen under the greeting.
+    let fixed = all[2].replace("c10 ", "better ");
+    let read = file(&[("", &all[0]), ("", &all[1]), ("", &fixed), ("", &all[3])]);
+    let found = [same(0), same(1), known(2, false, true), same(3)];
+    check(&saved, &read, &found, &[]);
+    // The same title far away, with nothing but the greeting in common.
+    let saved = file(&[("One", &all[0]), ("Interlude", &all[1]), ("Two", &all[2])]);
+    let read = file(&[("One", &all[0]), ("Two", &all[2]), ("Interlude", &all[3])]);
+    check(&saved, &read, &[same(0), same(2), Unclear(vec![1])], &[]);
+}
+
+#[test]
+fn a_quote_is_not_the_chapter() {
+    let (a, b) = (text("a"), text("b"));
+    let saved = file(&[("", &a), ("", &b)]);
+    let quoting = format!("{}{}{}", text("x"), a.replace("a7 ", ""), text("y"));
+    let read = file(&[("", &b), ("", &quoting)]);
+    check(&saved, &read, &[same(1), Unclear(vec![0])], &[]);
 }
 
 #[test]
