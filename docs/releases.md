@@ -2,7 +2,7 @@
 
 Users get tagged versions, not `main`. A release is an issue of its own. Its worker does everything on this page: version, notes, pull request, and after the merge the tag, the publishing and the last checks. Only one release runs at a time.
 
-*Planned:* the application for macOS and Windows. How it is packaged and installed is not decided; the first beta settles it and adds the steps for publishing it here.
+*Planned:* the application for macOS and Windows. How it is packaged and installed has to be decided before the first beta, which adds the steps for publishing it here.
 
 *Planned for later:* the Docker image `ghcr.io/simarglok/bookweave` for `linux/amd64` and `linux/arm64`. Until it exists the steps about the image do not apply.
 
