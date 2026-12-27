@@ -8,3 +8,6 @@ repository = "https://github.com/Simarglok/BookWeave"
 publish = false
 
 [dependencies]
+httpdate = "1.0.4"
+ureq = "3.6.1"
+url = "2.5.9"
