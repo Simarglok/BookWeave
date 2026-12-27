@@ -10,7 +10,7 @@ BookWeave is a self-hosted service for fiction that is published chapter by chap
 
 ## How it will work
 
-1. Add a link to a work on the Archive of Our Own or Ficbook. Following tags and series helps to find new works.
+1. Add a link to a work on the Archive of Our Own or Ficbook. Following tags and series helps to find new works. For the Archive of Our Own you can also hand over a file you have downloaded yourself.
 2. BookWeave checks what you follow in the background and shows what has changed.
 3. Choose an update. BookWeave downloads the new and changed chapters and rebuilds the whole work as a single EPUB.
 4. Download the EPUB. If Calibre is connected, BookWeave adds the book or updates the file of the existing one.
@@ -26,7 +26,7 @@ When chapter 13 comes out, your library still has one book, now with chapters 1�
 
 ## Principles
 
-- **Your server, your files.** Books and data stay on your machine. A finished EPUB does not need BookWeave to be read.
+- **Your server, your files.** BookWeave runs on your own computer and is not a public service. Books and data stay on your machine. A finished EPUB does not need BookWeave to be read.
 - **Calibre is optional.** So are AI agents: checking for updates and building books work without them.
 - **Careful with the sites.** Few requests, spaced out, only for what you follow. BookWeave does not get around paywalls, captchas or access limits.
 - **For personal reading.** The rights to the texts belong to their authors. Please do not republish the books you build.
@@ -54,7 +54,7 @@ BookWeave – сервис для домашнего сервера, котор�
 
 ### Как это будет работать
 
-1. Добавьте ссылку на работу с Archive of Our Own или Ficbook. Подписки на теги и серии помогают находить новые работы.
+1. Добавьте ссылку на работу с Archive of Our Own или Ficbook. Подписки на теги и серии помогают находить новые работы. Для Archive of Our Own можно также передать файл, который вы скачали сами.
 2. BookWeave проверяет подписки в фоне и показывает, что изменилось.
 3. Выберите обновление. BookWeave загрузит новые и изменённые главы и пересоберёт всю работу в один EPUB.
 4. Скачайте EPUB. Если подключён Calibre, сервис добавит книгу или обновит файл в существующей записи.
@@ -63,7 +63,7 @@ BookWeave – сервис для домашнего сервера, котор�
 
 ### Принципы
 
-- **Всё остаётся у вас.** Книги и данные хранятся на вашем сервере. Готовый EPUB читается и без BookWeave.
+- **Всё остаётся у вас.** BookWeave работает на вашем компьютере, это не публичный сервис. Книги и данные хранятся у вас. Готовый EPUB читается и без BookWeave.
 - **Calibre не обязателен.** ИИ-агенты тоже: проверка подписок и сборка работают без них.
 - **Бережно к площадкам.** Мало запросов, с паузами, только по вашим подпискам. BookWeave не обходит платный доступ, капчи и ограничения.
 - **Для личного чтения.** Права на тексты принадлежат авторам. Не публикуйте собранные книги.

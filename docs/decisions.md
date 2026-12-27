@@ -13,3 +13,7 @@ What the owner has decided, newest last. A decision is changed only by the owner
 | 2026-12-27 | Agents merge into `main` after an independent review and green checks | There are no users of `main`: they get tagged versions |
 | 2026-12-27 | Agents publish betas when they are ready. A stable release needs the owner's approval each time | |
 | 2026-12-27 | The way of working comes from arcanum-steamwoven, without its merge queue, groups of pull requests, requirements matrix and nightly backlog walk | They solve problems of hundreds of parallel tasks |
+| 2026-12-27 | Books from AO3 come in two ways: BookWeave loads them itself, at a careful pace, and the user can hand over a downloaded file | An update by the first way can take hours; that is accepted. Details: [AO3](sites/ao3.md#pace) |
+| 2026-12-27 | BookWeave is a free application with a local server on the user's own computer. The user is responsible for how it is used. At this stage the project offers no public service or hosting | |
+| 2026-12-27 | Works for adults on AO3: the user chooses what to load, within what AO3 offers them. BookWeave adds no rules of its own | BookWeave is an interface for loading. Who gets which works is a matter of AO3's policies |
+| 2026-12-27 | Works for registered users on AO3: signing in from the application is to be worked out, first as a study in [issue 9](https://github.com/Simarglok/BookWeave/issues/9) | AO3 requires it for these works |
