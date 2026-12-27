@@ -8,9 +8,9 @@
 //!   computer (DNS rebinding) is refused;
 //! - no sign of a foreign page in `Origin` and `Sec-Fetch-Site`. Another port
 //!   of this computer is foreign too, although cookies do not tell ports apart;
-//! - the token: from programs as `Authorization: Bearer`, from our pages as a
-//!   cookie. The address BookWeave prints holds it once, and `/` turns it into
-//!   the cookie, which no script can read and foreign sites cannot send.
+//! - the token: from programs as `Authorization: Bearer`, from our pages a
+//!   cookie in its place. The address BookWeave prints holds the token once,
+//!   and `/` answers with the cookie, which no script can read and foreign sites cannot send.
 //!
 //! With the cookie a change also needs our `Origin`, which every browser sends.
 
@@ -37,7 +37,7 @@ pub async fn guard(State(shared): State<Arc<Shared>>, request: Request, next: Ne
             let cookie = format!(
                 "{}={}; Path=/; HttpOnly; SameSite=Strict",
                 cookie_name(&shared.host),
-                shared.token
+                shared.cookie
             );
             let headers = [(header::LOCATION, "/"), (header::SET_COOKIE, &cookie)];
             (StatusCode::SEE_OTHER, headers).into_response()
@@ -107,7 +107,7 @@ fn admit(shared: &Shared, request: &Request) -> Result<Entry, Problem> {
         && parameter(request.uri().query(), "token").is_some_and(|t| good(&t))
     {
         return Ok(Entry::Cookie);
-    } else if cookies(headers, &cookie_name(&shared.host)).any(good) {
+    } else if cookies(headers, &cookie_name(&shared.host)).any(|c| same(c, &shared.cookie)) {
         if !reads && origin.is_none() {
             return Err(foreign());
         }

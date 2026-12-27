@@ -176,6 +176,14 @@ fn settle(
             (Found::Unclear(may_be), None) => open.push((i, may_be)),
             // The file was handed over again after it had been saved.
             (Found::Known { saved, .. }, Some(Some(key))) if old[*saved].key == *key => {}
+            (
+                Found::Known {
+                    renamed: false,
+                    corrected: false,
+                    ..
+                },
+                Some(None),
+            ) => {}
             (_, Some(_)) => {
                 return Err(wrong_decision(
                     format!("О главе {n} нечего решать. Передайте файл без решения о ней."),

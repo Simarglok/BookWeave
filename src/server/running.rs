@@ -11,8 +11,9 @@ use std::path::Path;
 use std::time::{Duration, Instant};
 
 const FILE: &str = "server.json";
-/// The other program may have the folder and not answer yet.
-const PATIENCE: Duration = Duration::from_secs(5);
+/// The other program may have the folder and not answer yet:
+/// bringing a large database up to date takes a while.
+const PATIENCE: Duration = Duration::from_secs(15);
 
 /// What the user opens.
 pub fn address(host: &str, token: &str) -> String {

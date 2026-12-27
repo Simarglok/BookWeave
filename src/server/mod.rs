@@ -73,6 +73,9 @@ struct Shared {
     host: String,
     /// Made anew at each start.
     token: String,
+    /// What the pages have instead of it. Browsers send cookies to every port
+    /// of this computer: a program there must not get the token.
+    cookie: String,
 }
 impl Shared {
     fn address(&self) -> String {
@@ -95,12 +98,11 @@ pub fn start(folder: &Path, port: u16) -> Result<Start, Error> {
     };
     let listener = TcpListener::bind((Ipv4Addr::LOCALHOST, port))
         .or_else(|_| TcpListener::bind((Ipv4Addr::LOCALHOST, 0)))?;
-    let mut random = [0; 32];
-    getrandom::fill(&mut random).map_err(io::Error::from)?;
     let shared = Shared {
         library: Mutex::new(library),
         host: listener.local_addr()?.to_string(),
-        token: random.iter().map(|b| format!("{b:02x}")).collect(),
+        token: secret()?,
+        cookie: secret()?,
     };
     running::write(folder, &shared.host, &shared.token)?;
     let shared = Arc::new(shared);
@@ -125,4 +127,10 @@ impl Server {
             axum::serve(listener, api::routes(self.shared)).await
         })
     }
+}
+
+fn secret() -> io::Result<String> {
+    let mut random = [0; 32];
+    getrandom::fill(&mut random)?;
+    Ok(random.iter().map(|b| format!("{b:02x}")).collect())
 }

@@ -5,13 +5,14 @@
 //! for its place, `NAME.epub` is the book. Each step is one renaming, so that
 //! a stop at any moment leaves the old book or the new one, never a half.
 
+use super::works::to_ms;
 use super::{at, Error, Library, Listed};
 use crate::book;
 use crate::work::Work;
 use std::fs::{self, File};
 use std::io::{self, Write};
 use std::path::{Path, PathBuf};
-use std::time::Duration;
+use std::time::SystemTime;
 
 /// Where the new book is.
 #[derive(Debug)]
@@ -47,13 +48,15 @@ impl Library {
     }
 
     /// Puts a book from [`book::build`] in the place of the old one. After an
-    /// error the old book is as it was.
-    pub fn put_book(&self, work: &Work, epub: &[u8]) -> Result<Placed, Error> {
+    /// error the old book is as it was. `saved` is when the work it holds was
+    /// saved ([`super::SavedWork::saved`]): the file gets this time, and
+    /// [`Library::book_state`] compares it.
+    pub fn put_book(&self, work: &Work, saved: SystemTime, epub: &[u8]) -> Result<Placed, Error> {
         let path = self.book_path(&work.site, &work.id)?;
         let folder = self.folder.join("books");
         fs::create_dir_all(&folder).map_err(at(&folder))?;
         let part = with(&path, "part");
-        if let Err(error) = write_checked(&part, work, epub) {
+        if let Err(error) = write_checked(&part, work, saved, epub) {
             let _ = fs::remove_file(&part);
             return Err(error);
         }
@@ -71,6 +74,19 @@ impl Library {
 
     /// Looks at the book of a work. One that waits is first tried again.
     pub fn book_state(&self, work: &Listed) -> Result<BookState, Error> {
+        Ok(self.newest_book(work)?.0)
+    }
+
+    /// The newest whole EPUB of a work, also one that waits for its place.
+    /// None when there is none.
+    pub fn read_book(&self, work: &Listed) -> Result<Option<Vec<u8>>, Error> {
+        match self.newest_book(work)? {
+            (BookState::Missing, _) => Ok(None),
+            (_, path) => fs::read(&path).map(Some).map_err(at(&path)),
+        }
+    }
+
+    fn newest_book(&self, work: &Listed) -> Result<(BookState, PathBuf), Error> {
         let path = self.book_path(&work.site, &work.id)?;
         let new = with(&path, "new");
         if new.exists() {
@@ -78,32 +94,18 @@ impl Library {
                 Ok(()) => sync_folder(&self.folder.join("books")),
                 // A damaged one is no book. The next one takes its place.
                 Err(Error::Book(_)) => {}
-                Err(reason) => return Ok(BookState::Waiting(reason)),
+                // The work may have been saved again since it was built.
+                Err(reason) if holds(&new, work)? => return Ok((BookState::Waiting(reason), new)),
+                Err(_) => return Ok((BookState::Outdated, new)),
             }
         }
-        let written = match fs::metadata(&path).and_then(|m| m.modified()) {
-            Err(e) if e.kind() == io::ErrorKind::NotFound => return Ok(BookState::Missing),
-            other => other.map_err(at(&path))?,
+        let state = match holds(&path, work) {
+            Ok(true) => BookState::Ready,
+            Ok(false) => BookState::Outdated,
+            Err(Error::File(_, e)) if e.kind() == io::ErrorKind::NotFound => BookState::Missing,
+            Err(e) => return Err(e),
         };
-        // The clock of a file system is less exact than the one of the program.
-        let old = written + Duration::from_secs(2) < work.saved;
-        Ok(if old {
-            BookState::Outdated
-        } else {
-            BookState::Ready
-        })
-    }
-
-    /// The newest whole EPUB of a work, also one that waits for its place.
-    /// None when there is none.
-    pub fn read_book(&self, work: &Listed) -> Result<Option<Vec<u8>>, Error> {
-        let mut path = self.book_path(&work.site, &work.id)?;
-        match self.book_state(work)? {
-            BookState::Missing => return Ok(None),
-            BookState::Waiting(_) => path = with(&path, "new"),
-            BookState::Ready | BookState::Outdated => {}
-        }
-        fs::read(&path).map(Some).map_err(at(&path))
+        Ok((state, path))
     }
 
     /// Tries again to put the books in place that are still waiting, and
@@ -137,15 +139,23 @@ fn with(path: &Path, ending: &str) -> PathBuf {
     path.with_extension(format!("epub.{ending}"))
 }
 
+/// Whether the file holds the work as it was last saved.
+fn holds(file: &Path, work: &Listed) -> Result<bool, Error> {
+    let time = fs::metadata(file).and_then(|m| m.modified());
+    Ok(to_ms(time.map_err(at(file))?) == to_ms(work.saved))
+}
+
 fn place(new: &Path) -> Result<(), Error> {
     book::check(&fs::read(new).map_err(at(new))?)?;
     let path = new.with_extension("");
     fs::rename(new, &path).map_err(at(&path))
 }
 
-fn write_checked(part: &Path, work: &Work, epub: &[u8]) -> Result<(), Error> {
+fn write_checked(part: &Path, work: &Work, saved: SystemTime, epub: &[u8]) -> Result<(), Error> {
     let mut file = File::create(part).map_err(at(part))?;
     file.write_all(epub).map_err(at(part))?;
+    // Where a disk cannot do this the book is whole, but counts as outdated.
+    let _ = file.set_modified(saved);
     file.sync_all().map_err(at(part))?;
     drop(file);
     let written = fs::read(part).map_err(at(part))?;

@@ -171,7 +171,7 @@ pub fn make_book(library: &Library, site: &str, id: &str, lang: Lang) -> Result<
         cover: None,
     };
     let epub = book::build(&work, &options)?;
-    library.put_book(&work, &epub).map(|_| ())
+    library.put_book(&work, saved.saved, &epub).map(|_| ())
 }
 
 /// A work as the list shows it.

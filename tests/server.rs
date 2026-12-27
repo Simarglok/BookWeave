@@ -226,7 +226,7 @@ fn unclear_chapters_are_decided() {
 
     for wrong in [
         "chapter=2:999999".to_string(),
-        "chapter=1:new".into(),
+        "chapter=1:999999".into(),
         "chapter=9:new".into(),
         "chapter=2".into(),
         format!("chapter=2:new&chapter=2:{key}"),
@@ -251,6 +251,9 @@ fn unclear_chapters_are_decided() {
     assert_eq!(answer["added"].as_array().unwrap().len(), 1);
     assert_eq!(answer["removed"].as_array().unwrap().len(), 1);
     assert_eq!(answer["work"]["chapters"], 3);
+    let again = client.send("POST /api/files?chapter=2:new", &third);
+    assert_eq!(again.status, 200);
+    assert_eq!(again.json()["work"]["chapters"], 3);
 }
 
 #[test]
@@ -394,6 +397,10 @@ fn only_the_own_pages_and_programs_with_the_token_may_call() {
             400
         );
     }
+    // A program that was sent the cookie cannot use it as the token.
+    let stolen = format!("Bearer {}", cookie.split_once('=').unwrap().1);
+    let stolen = [("Host", host), ("Authorization", stolen.as_str())];
+    assert_eq!(send(host, "GET /api/works", &stolen, b"").status, 401);
     // The token in the address opens nothing but "/".
     let in_address = format!("GET /api/works?token={}", client.token);
     assert_eq!(send(host, &in_address, &[("Host", host)], b"").status, 401);

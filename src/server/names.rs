@@ -16,7 +16,7 @@ fn file_name(work: &Listed) -> String {
         name = tidy(&name);
     }
     let authors = tidy(&work.authors.join(", "));
-    if !authors.is_empty() && name.len() + authors.len() + 3 <= LONGEST {
+    if !name.is_empty() && !authors.is_empty() && name.len() + authors.len() + 3 <= LONGEST {
         name = format!("{name} - {authors}");
     }
     // Windows keeps some names for devices, also with an ending.
@@ -95,7 +95,7 @@ mod tests {
         assert_eq!(name("../a\\b\r\n\u{202e}c...", &[]), "a b c.epub");
         assert_eq!(name("Con", &[]), "ao3 7 Con.epub");
         assert_eq!(name("com1.x", &["a"]), "ao3 7 com1.x - a.epub");
-        assert_eq!(name("???", &[]), "ao3 7.epub");
+        assert_eq!(name("???", &["a"]), "ao3 7.epub");
         let long = name(&"Ы".repeat(300), &["a"]);
         assert_eq!(long, format!("{}.epub", "Ы".repeat(90)));
     }

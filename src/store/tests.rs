@@ -445,7 +445,7 @@ fn a_lost_database_is_no_first_start() {
     let folder = Folder::new();
     let library = folder.open();
     let one = work(&[("1", "One")]);
-    library.put_book(&one, &epub(&one)).unwrap();
+    library.put_book(&one, day(0), &epub(&one)).unwrap();
     drop(library);
     fs::remove_file(folder.0.join("bookweave.db")).unwrap();
     for _ in 0..2 {
@@ -518,7 +518,7 @@ fn a_book_is_replaced_only_by_a_checked_one() {
     let (one, two) = (work(&[("1", "One")]), work(&[("1", "One"), ("2", "Two")]));
     let path = library.book_path("ao3", "7").unwrap();
     let old = epub(&one);
-    assert!(matches!(library.put_book(&one, &old).unwrap(), Placed::Done(p) if p == path));
+    assert!(matches!(library.put_book(&one, day(0), &old).unwrap(), Placed::Done(p) if p == path));
     assert_eq!(fs::read(&path).unwrap(), old);
 
     let new = epub(&two);
@@ -528,7 +528,7 @@ fn a_book_is_replaced_only_by_a_checked_one() {
     let mut other = two.clone();
     other.id = "8".into();
     for wrong in [&new[..new.len() - 10], &damaged, b"", &epub(&other)] {
-        let error = library.put_book(&two, wrong).unwrap_err();
+        let error = library.put_book(&two, day(0), wrong).unwrap_err();
         assert!(matches!(error, Error::Book(_)), "{error}");
         assert_eq!(fs::read(&path).unwrap(), old);
         assert_eq!(files(&folder), ["ao3.7.epub"]);
@@ -536,11 +536,14 @@ fn a_book_is_replaced_only_by_a_checked_one() {
     // The new file cannot even be written.
     let part = path.with_extension("epub.part");
     fs::create_dir(&part).unwrap();
-    assert!(matches!(library.put_book(&two, &new), Err(Error::File(..))));
+    assert!(matches!(
+        library.put_book(&two, day(0), &new),
+        Err(Error::File(..))
+    ));
     assert_eq!(fs::read(&path).unwrap(), old);
     fs::remove_dir(&part).unwrap();
 
-    library.put_book(&two, &new).unwrap();
+    library.put_book(&two, day(0), &new).unwrap();
     assert_eq!(fs::read(&path).unwrap(), new);
     assert_eq!(files(&folder), ["ao3.7.epub"]);
 }
@@ -551,7 +554,7 @@ fn a_stop_between_the_steps_loses_no_book() {
     let library = folder.open();
     let (one, two) = (work(&[("1", "One")]), work(&[("1", "One"), ("2", "Two")]));
     let path = library.book_path("ao3", "7").unwrap();
-    library.put_book(&one, &epub(&one)).unwrap();
+    library.put_book(&one, day(0), &epub(&one)).unwrap();
     drop(library);
     // Stopped while writing: the old book stays.
     fs::write(path.with_extension("epub.part"), &epub(&two)[..100]).unwrap();
@@ -579,18 +582,49 @@ fn a_book_that_cannot_be_replaced_waits() {
     // A folder with something in it refuses to be replaced on every system,
     // as an open book does on Windows.
     fs::create_dir_all(path.join("in the way")).unwrap();
-    let Placed::Waiting { new, .. } = library.put_book(&one, &epub(&one)).unwrap() else {
+    let Placed::Waiting { new, .. } = library.put_book(&one, day(0), &epub(&one)).unwrap() else {
         panic!("replaced");
     };
     assert_eq!(fs::read(&new).unwrap(), epub(&one));
     let waiting = library.place_waiting_books().unwrap();
     assert!(matches!(&waiting[..], [(file, Error::File(..))] if *file == new));
     // A book that fails now does not cost the one that waits.
-    assert!(library.put_book(&one, b"no book").is_err());
+    assert!(library.put_book(&one, day(0), b"no book").is_err());
     assert_eq!(fs::read(&new).unwrap(), epub(&one));
     fs::remove_dir_all(&path).unwrap();
     assert!(library.place_waiting_books().unwrap().is_empty());
     assert_eq!(fs::read(&path).unwrap(), epub(&one));
+}
+
+#[test]
+fn the_state_of_a_book_is_that_of_the_last_saving() {
+    let folder = Folder::new();
+    let mut library = folder.open();
+    let one = work(&[("1", "One")]);
+    let two = work(&[("1", "One"), ("2", "Two")]);
+    // One millisecond apart: no gap is too short.
+    let later = day(0) + Duration::from_millis(1);
+    let state = |library: &Library| {
+        let listed = library.listed_work("ao3", "7").unwrap().unwrap();
+        library.book_state(&listed).unwrap()
+    };
+    library.save(&one, day(0)).unwrap();
+    assert!(matches!(state(&library), BookState::Missing));
+    library.put_book(&one, day(0), &epub(&one)).unwrap();
+    assert!(matches!(state(&library), BookState::Ready));
+    library.save(&two, later).unwrap();
+    assert!(matches!(state(&library), BookState::Outdated));
+
+    // The same for a book that waits.
+    let path = library.book_path("ao3", "7").unwrap();
+    fs::remove_file(&path).unwrap();
+    fs::create_dir_all(path.join("in the way")).unwrap();
+    library.put_book(&one, day(0), &epub(&one)).unwrap();
+    assert!(matches!(state(&library), BookState::Outdated));
+    library.put_book(&two, later, &epub(&two)).unwrap();
+    assert!(matches!(state(&library), BookState::Waiting(_)));
+    fs::remove_dir_all(&path).unwrap();
+    assert!(matches!(state(&library), BookState::Ready));
 }
 
 #[cfg(windows)]
@@ -601,13 +635,13 @@ fn an_open_book_waits_on_windows() {
     let library = folder.open();
     let (one, two) = (work(&[("1", "One")]), work(&[("1", "One"), ("2", "Two")]));
     let path = library.book_path("ao3", "7").unwrap();
-    library.put_book(&one, &epub(&one)).unwrap();
+    library.put_book(&one, day(0), &epub(&one)).unwrap();
     let reader = File::options()
         .read(true)
         .share_mode(1)
         .open(&path)
         .unwrap();
-    let placed = library.put_book(&two, &epub(&two)).unwrap();
+    let placed = library.put_book(&two, day(0), &epub(&two)).unwrap();
     assert!(matches!(placed, Placed::Waiting { .. }));
     assert_eq!(fs::read(&path).unwrap(), epub(&one));
     drop(reader);
