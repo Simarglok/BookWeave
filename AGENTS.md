@@ -72,6 +72,7 @@ Tests never use the network. A live check of a site is separate, done by hand, w
 - Never lose text that is already saved. If chapters disappear from the site, keep them and tell the user.
 - Change Calibre only through `calibredb` or its Content Server, never through `metadata.db`. Change only the records BookWeave has created or the user has linked.
 - The owner's Calibre library is read-only for agents. Test on a new, empty library in `target/scratch`.
+- The database and the finished books are the business of `src/store/`; no other code opens them. A change of the tables is a new step at the end of `STEPS` in `src/store/schema.rs`; a released step never changes.
 - Changes of the database keep existing data. Test them on a copy of data from the previous release.
 - Checking subscriptions and building books must work without an AI agent.
 

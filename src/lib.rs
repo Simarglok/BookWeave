@@ -2,4 +2,5 @@
 
 pub mod book;
 pub mod sites;
+pub mod store;
 pub mod work;
