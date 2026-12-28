@@ -52,7 +52,7 @@ Before every push:
 3. `cargo clippy --all-targets --locked -- -D warnings`
 4. `cargo test --locked`
 
-GitHub runs the same for every pull request and for `main`. A change of documentation alone needs only the first one on the Mac.
+For every pull request and for `main`, GitHub runs 1 and 2 once on Linux, and 3, 4 and a release build on Linux, Windows and macOS side by side: four checks, all of them needed for a merge. A change of documentation alone needs only the first one on the Mac.
 
 Tests never use the network. A live check of a site is separate, done by hand, with as few requests as possible.
 
