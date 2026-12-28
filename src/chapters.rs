@@ -395,7 +395,8 @@ impl Places {
 
 /// The title without the number in front, which changes when a chapter is
 /// inserted: "Chapter 3: Storm" is "Storm", and "Chapter 3" has no name.
-fn name(title: &str) -> String {
+/// `Library::save` asks here too, so that both ignore the same.
+pub(crate) fn name(title: &str) -> String {
     let title = squash(title);
     let numbered = || {
         let (word, rest) = title.split_once(' ')?;

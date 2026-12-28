@@ -25,7 +25,7 @@ What is left:
 
 A chapter with another title **and** another text in the same place is new, and the old one is missing. If the author did replace it, nothing is lost: the old text stays.
 
-- **The number in front is no title.** "Chapter 3" and "Chapter 3: Storm" have the names "" and "Storm". An inserted chapter changes the numbers after it, and that is not "renamed".
+- **The number in front is no title.** "Chapter 3" and "Chapter 3: Storm" have the names "" and "Storm". An inserted chapter changes the numbers after it, and that is not "renamed". `Library::save` uses the same function: when nothing but this number has changed, the chapter is not "corrected" and no earlier copy is kept, but the new title is saved. Any other form, such as "3", "1984" or "Chapter Three", counts as a real title.
 - **Corrected** means other words or pictures in the text, the summary or the notes. A change of the look alone, such as italics, is not reported. The newly read HTML and title are always the ones to take.
 - **IDs.** A known chapter keeps its `own_id`, also when its `site_id` becomes known, and a file does not take the `site_id` away. A new chapter without a `site_id` gets an `own_id` from the caller. An unclear one gets nothing until somebody has decided.
 - **A file of a work planned with one chapter has no notes of the chapter.** When the saved chapter has some, for example from a page of the site, the result says "corrected" and the new notes are empty. Do not take them for deleted.
