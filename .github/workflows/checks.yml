@@ -9,37 +9,60 @@ on:
 permissions:
   contents: read
 
+env:
+  # Same compiler as BookSplice. rustup, which GitHub's machines already have, installs it.
+  RUSTUP_TOOLCHAIN: 1.94.0
+
 # A newer push to a pull request cancels the older run. On main every commit keeps its own result.
 concurrency:
   group: checks-${{ github.event_name == 'pull_request' && github.ref || github.run_id }}
   cancel-in-progress: true
 
 jobs:
-  test:
+  # What does not depend on the system.
+  common:
+    name: Files and format
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 10
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
       - name: Links and file sizes
         run: python3 -B tools/repo_check.py --self-test && python3 -B tools/repo_check.py
 
-      - uses: dtolnay/rust-toolchain@master
-        with:
-          # Same compiler as BookSplice.
-          toolchain: 1.94.0
-          components: clippy, rustfmt
-
-      - uses: Swatinem/rust-cache@v2
+      - name: Compiler
+        run: rustup toolchain install $RUSTUP_TOOLCHAIN --profile minimal --component rustfmt
 
       - name: Format
         run: cargo fmt --check
+
+  test:
+    name: Tests (${{ matrix.system }})
+    strategy:
+      # A failure on one system does not stop the others.
+      fail-fast: false
+      matrix:
+        system: [ubuntu, windows, macos]
+    runs-on: ${{ matrix.system }}-latest
+    timeout-minutes: 30
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Compiler
+        run: rustup toolchain install $RUSTUP_TOOLCHAIN --profile minimal --component clippy
+
+      # From another author: GitHub's own cache action does not clean out what is stale
+      # in target/, so the cache would grow with every change. Pinned to the commit of v2.9.3.
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0
 
       - name: Clippy
         run: cargo clippy --all-targets --locked -- -D warnings
 
       - name: Tests
-        run: cargo test --locked
+        run: cargo test --locked --no-fail-fast
 
       - name: Release build
         run: cargo build --release --locked
