@@ -398,19 +398,23 @@ fn write_details(db: &Connection, work: &Work, now: i64) -> Result<(i64, bool), 
     let old = details(db, &work.site, &work.id)?;
     let new_work = old.is_none();
     if let Some((key, old, _)) = old {
-        if (&old.title, &old.summary, &old.notes) != (&work.title, &work.summary, &work.notes) {
-            let sql = "INSERT INTO earlier_works (work, title, summary, notes, replaced_at)
-                VALUES (?1, ?2, ?3, ?4, ?5)";
-            db.execute(sql, params![key, old.title, old.summary, old.notes, now])?;
+        let texts = |w: &Work| [&w.title, &w.summary, &w.notes, &w.end_notes].map(String::clone);
+        if texts(&old) != texts(work) {
+            let sql = "INSERT INTO earlier_works
+                    (work, title, summary, notes, end_notes, replaced_at)
+                VALUES (?1, ?2, ?3, ?4, ?5, ?6)";
+            let [title, summary, notes, end_notes] = texts(&old);
+            db.execute(sql, params![key, title, summary, notes, end_notes, now])?;
         }
     }
     let sql = "INSERT INTO works (site, id, link, title, language, summary, notes, rating,
-            status, published, updated, saved_at)
-        VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12)
+            status, published, updated, saved_at, end_notes)
+        VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13)
         ON CONFLICT (site, id) DO UPDATE SET link = excluded.link, title = excluded.title,
             language = excluded.language, summary = excluded.summary, notes = excluded.notes,
             rating = excluded.rating, status = excluded.status, published = excluded.published,
-            updated = excluded.updated, saved_at = excluded.saved_at
+            updated = excluded.updated, saved_at = excluded.saved_at,
+            end_notes = excluded.end_notes
         RETURNING key";
     let values = params![
         work.site,
@@ -424,7 +428,8 @@ fn write_details(db: &Connection, work: &Work, now: i64) -> Result<(i64, bool), 
         status_name(work.status),
         work.published,
         work.updated,
-        now
+        now,
+        work.end_notes
     ];
     let key: i64 = db.query_row(sql, values, |row| row.get(0))?;
     db.execute("DELETE FROM work_lists WHERE work = ?1", [key])?;
@@ -451,7 +456,7 @@ fn details(
     id: &str,
 ) -> Result<Option<(i64, Work, SystemTime)>, Error> {
     let sql = "SELECT key, link, title, language, summary, notes, rating, published, updated,
-            saved_at, status
+            saved_at, status, end_notes
         FROM works WHERE site = ?1 AND id = ?2";
     let found = db.query_row(sql, [site, id], |row| {
         let work = Work {
@@ -465,6 +470,7 @@ fn details(
             rating: row.get(6)?,
             published: row.get(7)?,
             updated: row.get(8)?,
+            end_notes: row.get(11)?,
             ..Work::default()
         };
         Ok((row.get(0)?, work, time(row, 9)?, row.get::<_, String>(10)?))

@@ -80,10 +80,12 @@ pub fn build(work: &Work, options: &Options) -> Result<Vec<u8>, Error> {
     let files = package::files(work, options)?;
     let book = zip::write(&files)?;
     let found = check(&book)?;
+    let end_notes = format!("OEBPS/{}.xhtml", pages::END_NOTES);
+    let end_notes = files.iter().filter(|(name, _)| *name == end_notes).count();
     if zip::read(&book)? != files
         || found.identifier != identifier(work)
         || found.title != work.title
-        || found.toc.len() != work.chapters.len() + 1
+        || found.toc.len() != 1 + work.chapters.len() + end_notes
     {
         return Err(Error::Damaged("it did not read back the same".into()));
     }

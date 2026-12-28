@@ -13,7 +13,8 @@ const APPLICATION: i64 = 0x426b_5776;
 /// later tasks need comes as a new step at the end.
 ///
 /// Times are milliseconds since 1970 (UTC). Texts are as the site gave them.
-pub(super) const STEPS: &[&str] = &["
+pub(super) const STEPS: &[&str] = &[
+    "
 CREATE TABLE works (
     key INTEGER PRIMARY KEY,
     site TEXT NOT NULL,
@@ -84,7 +85,15 @@ CREATE TABLE earlier_texts (
     replaced_at INTEGER NOT NULL
 ) STRICT;
 CREATE INDEX earlier_texts_of ON earlier_texts (chapter);
-"];
+",
+    "
+-- Until here the end notes stood in the column notes, after the first notes. They stay
+-- there until the work is loaded again: a line between the two may also be the
+-- author's own.
+ALTER TABLE works ADD COLUMN end_notes TEXT NOT NULL DEFAULT '';
+ALTER TABLE earlier_works ADD COLUMN end_notes TEXT NOT NULL DEFAULT '';
+",
+];
 
 fn number(db: &Connection, pragma: &str) -> Result<i64, Error> {
     Ok(db.query_row(&format!("PRAGMA {pragma}"), [], |row| row.get(0))?)

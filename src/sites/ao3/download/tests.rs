@@ -151,7 +151,8 @@ fn whole_work() {
         authors: vec!["ink_otter".into(), "Second (b)".into()],
         language: "ru".into(),
         summary: "<p>A keeper loses <em>the</em> light.</p>".into(),
-        notes: "<p>Thanks to everybody.</p><hr/><p>The keeper was Tam.</p>".into(),
+        notes: "<p>Thanks to everybody.</p>".into(),
+        end_notes: "<p>The keeper was Tam.</p>".into(),
         fandoms: vec!["Invented Harbour, The".into()],
         characters: vec!["Mira".into()],
         relationships: vec!["Mira & Old Tam".into()],
@@ -207,7 +208,7 @@ fn becomes_a_book() {
         cover: None,
     };
     let epub = book::build(&w, &options).unwrap();
-    assert_eq!(book::check(&epub).unwrap().toc.len(), 3);
+    assert_eq!(book::check(&epub).unwrap().toc.len(), 4);
 }
 
 #[test]
@@ -223,6 +224,7 @@ fn work_planned_with_one_chapter() {
         ("", "<p>All of it.</p>")
     );
     assert_eq!((w.status, w.updated.as_str()), (Status::Complete, ""));
+    assert_eq!(w.end_notes, "<p>The keeper was Tam.</p>");
     // As files were before April 2023.
     assert_eq!(work(&one("1/1").replace("Chapters: 1/1", "")), w);
 }

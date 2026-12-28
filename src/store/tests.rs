@@ -50,6 +50,7 @@ fn work(chapters: &[(&str, &str)]) -> Work {
         language: "en".into(),
         summary: "<p>A keeper loses the light.</p>".into(),
         notes: "<p>Thanks.</p>".into(),
+        end_notes: "<p>Tam did it.</p>".into(),
         fandoms: vec!["Invented Harbour".into()],
         characters: vec!["Mira".into()],
         relationships: vec!["Mira & Tam".into()],
@@ -468,16 +469,17 @@ fn an_older_database_is_copied_and_brought_up_to_date() {
     assert!(backups(&folder).is_empty());
 
     // A step that fails after a part of it leaves everything as it was.
-    let first = schema::STEPS[0];
+    let known = schema::STEPS.len() as i64;
+    let with = |step| [schema::STEPS, &[step]].concat();
     let bad = "ALTER TABLE works ADD COLUMN followed INTEGER; DROP TABLE missing;";
-    assert!(open_with(&folder, &[first, bad]).is_err());
+    assert!(open_with(&folder, &with(bad)).is_err());
     assert!(backups(&folder).is_empty());
     assert_eq!(load(&folder.open()), before);
 
     // Rows that lose their work are noticed before anything is saved.
     let orphans = "DELETE FROM works;";
     assert!(matches!(
-        open_with(&folder, &[first, orphans]),
+        open_with(&folder, &with(orphans)),
         Err(Error::Damaged(_))
     ));
     assert_eq!(load(&folder.open()), before);
@@ -486,9 +488,9 @@ fn an_older_database_is_copied_and_brought_up_to_date() {
     let good = "ALTER TABLE works ADD COLUMN followed INTEGER NOT NULL DEFAULT 1;
         CREATE TABLE anew AS SELECT * FROM works; DROP TABLE works;
         CREATE TABLE works (key INTEGER PRIMARY KEY, site, id, link, title, language, summary,
-            notes, rating, status, published, updated, saved_at, followed);
+            notes, rating, status, published, updated, saved_at, end_notes, followed);
         INSERT INTO works SELECT * FROM anew; DROP TABLE anew;";
-    let library = open_with(&folder, &[first, good]).unwrap();
+    let library = open_with(&folder, &with(good)).unwrap();
     assert_eq!(load(&library), before);
     let sql = "SELECT followed FROM works";
     let followed: i64 = library.db.query_row(sql, [], |r| r.get(0)).unwrap();
@@ -500,7 +502,7 @@ fn an_older_database_is_copied_and_brought_up_to_date() {
     // The version before does not touch it, and says why.
     let bytes = fs::read(folder.0.join("bookweave.db")).unwrap();
     let error = Library::open(&folder.0).err().unwrap();
-    assert!(matches!(error, Error::Newer { found: 2, known: 1 }));
+    assert!(matches!(error, Error::Newer { found, known: k } if (found, k) == (known + 1, known)));
     assert!(error.message(Lang::Ru).contains("Обновите BookWeave"));
     assert_eq!(fs::read(folder.0.join("bookweave.db")).unwrap(), bytes);
 
@@ -509,6 +511,49 @@ fn an_older_database_is_copied_and_brought_up_to_date() {
     fs::create_dir_all(&restored.0).unwrap();
     fs::copy(&copies[0], restored.0.join("bookweave.db")).unwrap();
     assert_eq!(load(&restored.open()), before);
+}
+
+#[test]
+fn notes_saved_together_stay_until_the_work_is_loaded_again() {
+    let folder = Folder::new();
+    // As the first version of the tables had it.
+    let library = open_with(&folder, &schema::STEPS[..1]).unwrap();
+    let sql = "INSERT INTO works VALUES (1, 'ao3', '7', 'https://site.example/works/7',
+            'The Lamp', 'en', '', '<p>Thanks.</p><hr/><p>Tam did it.</p>', '', 'complete',
+            '2026-01-31', '', 1798329600000);
+        INSERT INTO earlier_works VALUES (1, 1, 'Lamp', '', '<p>Old.</p>', 1798329600000);
+        INSERT INTO chapters VALUES (1, 1, '1', NULL, 0, 'Chapter 1', '', '', '<p>One</p>', '',
+            1798329600000, NULL);";
+    library.db.execute_batch(sql).unwrap();
+    drop(library);
+
+    let mut library = folder.open();
+    assert_eq!(backups(&folder).len(), 1);
+    let saved = load(&library);
+    assert_eq!(saved.details.notes, "<p>Thanks.</p><hr/><p>Tam did it.</p>");
+    assert_eq!(saved.details.end_notes, "");
+    assert_eq!(saved.chapters[0].chapter, chapter("1", "One"));
+
+    // The same text, now apart: no chapter is reported.
+    let next = work(&[("1", "One")]);
+    assert_eq!(library.save(&next, day(1)).unwrap(), Changes::default());
+    assert_eq!(load(&library).work(), next);
+    // Other end notes alone: the earlier ones are kept.
+    let mut last = next.clone();
+    last.end_notes = "<p>Mira did it.</p>".into();
+    assert_eq!(library.save(&last, day(2)).unwrap(), Changes::default());
+    let sql = "SELECT notes || '|' || end_notes FROM earlier_works ORDER BY key";
+    let mut rows = library.db.prepare(sql).unwrap();
+    let earlier = rows.query_map([], |r| r.get(0)).unwrap();
+    let earlier: Vec<String> = earlier.collect::<Result<_, _>>().unwrap();
+    assert_eq!(
+        earlier,
+        [
+            "<p>Old.</p>|",
+            "<p>Thanks.</p><hr/><p>Tam did it.</p>|",
+            "<p>Thanks.</p>|<p>Tam did it.</p>"
+        ]
+    );
 }
 
 #[test]

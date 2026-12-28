@@ -44,6 +44,7 @@ pub fn work() -> Work {
         language: "en".into(),
         summary: "<p>A keeper loses <i>the</i> light.</p><p>And finds it.</p>".into(),
         notes: "<p>Thanks to everybody.</p>".into(),
+        end_notes: String::new(),
         fandoms: vec!["Invented Harbour".into()],
         characters: vec!["Mira".into(), "Old Tam".into()],
         relationships: vec!["Mira & Old Tam".into()],
@@ -444,6 +445,50 @@ fn unchanged_chapters_stay_the_same() {
 }
 
 #[test]
+fn end_notes_stand_after_the_last_chapter() {
+    let read = |w: &Work, o: &Options| zip::read(&build(w, o).unwrap()).unwrap();
+    let mut w = work();
+    let without = read(&w, &options());
+    // Nothing to read is no page.
+    w.end_notes = "<p> </p><script>x()</script>".into();
+    assert_eq!(read(&w, &options()), without);
+
+    w.end_notes = "<p>Tam <b>did</b> it. <a href='#n'>1</a></p><p id=n>Really.".into();
+    let book = build(&w, &options()).unwrap();
+    let toc = check(&book).unwrap().toc;
+    assert_eq!(toc.len(), 5);
+    assert_eq!(toc[4], ("end-notes.xhtml".into(), "End notes".into()));
+    let with = zip::read(&book).unwrap();
+    let page = file(&with, "end-notes.xhtml");
+    assert!(page.contains("Tam <b>did</b> it. <a href=\"#u-n\">"));
+    // The first page and the chapters do not know of it.
+    for name in ["about", "chapter-101", "chapter-102", "chapter-103"] {
+        let name = format!("{name}.xhtml");
+        assert_eq!(file(&with, &name), file(&without, &name));
+    }
+    // Another chapter changes neither the page nor its place.
+    w.chapters.push(Chapter {
+        site_id: Some("104".into()),
+        body: "Last.".into(),
+        ..Chapter::default()
+    });
+    let book = build(&w, &options()).unwrap();
+    let toc = check(&book).unwrap().toc;
+    assert_eq!(toc[4].0, "chapter-104.xhtml");
+    assert_eq!(toc[5].0, "end-notes.xhtml");
+    let more = zip::read(&book).unwrap();
+    for name in ["chapter-103.xhtml", "end-notes.xhtml"] {
+        assert_eq!(file(&more, name), file(&with, name));
+    }
+    let ru = Options {
+        lang: Lang::Ru,
+        ..options()
+    };
+    let title = "<h1>Примечания в конце</h1>";
+    assert!(file(&read(&w, &ru), "end-notes.xhtml").contains(title));
+}
+
+#[test]
 fn names_of_chapters() {
     let name = |site: Option<&str>, own: Option<&str>| {
         chapter_name(&Chapter {
@@ -581,6 +626,7 @@ fn write_soup() {
     let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("target/scratch");
     std::fs::create_dir_all(&dir).unwrap();
     let mut w = work();
+    w.end_notes = format!("x{}", soup(1).0);
     w.chapters = (0..3000)
         .map(|i| Chapter {
             own_id: Some(i.to_string()),

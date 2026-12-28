@@ -75,6 +75,13 @@ pub fn files(work: &Work, options: &Options) -> Result<Vec<(String, Vec<u8>)>, E
         toc.push((file, title));
         spine.push(name);
     }
+    if let Some(page) = pages::end_notes(work, lang) {
+        let (name, title) = (pages::END_NOTES, pages::end_notes_title(lang));
+        let file = format!("{name}.xhtml");
+        files.push((file.clone(), name.into(), XHTML, "", page.into_bytes()));
+        toc.push((file, title.into()));
+        spine.push(name.into());
+    }
     files.push((
         "style.css".into(),
         "style".into(),

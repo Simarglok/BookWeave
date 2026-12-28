@@ -1,4 +1,4 @@
-//! The pages of a book: about the work, the cover, the chapters.
+//! The pages of a book: about the work, the cover, the chapters, the end notes.
 
 use super::clean::{web_address, Cleaner};
 use super::entities::escape;
@@ -111,11 +111,33 @@ fn aside(out: &mut String, label: &str, html: &str) {
     }
 }
 
+/// The name of the end notes' file and anchor. No chapter has it, see
+/// [`super::chapter_name`].
+pub const END_NOTES: &str = "end-notes";
+
+pub fn end_notes_title(lang: Lang) -> &'static str {
+    word(lang, "Примечания в конце", "End notes")
+}
+
+/// The page after the last chapter. None when there is nothing to read on it.
+pub fn end_notes(work: &Work, lang: Lang) -> Option<String> {
+    let [notes] = Cleaner::new(&work.link, lang).page([&work.end_notes]);
+    if notes.is_empty() {
+        return None;
+    }
+    let title = end_notes_title(lang);
+    let body = format!(
+        "<section epub:type=\"afterword\" id=\"{END_NOTES}\">\n<h1>{title}</h1>\n<div class=\"text\">\n{notes}\n</div>\n</section>"
+    );
+    Some(page(work, title, "", &body))
+}
+
 pub fn about_title(lang: Lang) -> &'static str {
     word(lang, "О работе", "About this work")
 }
 
-/// The first page: the details of the work and the link to the original.
+/// The first page: the details of the work and the link to the original. Not
+/// a word about end notes, which may give the end away.
 pub fn about(work: &Work, lang: Lang) -> String {
     let mut body = format!("<h1>{}</h1>\n", escape(&work.title));
     if !work.authors.is_empty() {

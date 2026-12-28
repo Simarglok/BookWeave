@@ -24,6 +24,9 @@ pub struct Work {
     pub summary: String,
     /// HTML. The author's notes on the whole work.
     pub notes: String,
+    /// HTML. The author's notes after the last chapter. They may tell how the
+    /// story ends.
+    pub end_notes: String,
     pub fandoms: Vec<String>,
     pub characters: Vec<String>,
     pub relationships: Vec<String>,
