@@ -77,12 +77,15 @@ impl Library {
         Ok(self.newest_book(work)?.0)
     }
 
-    /// The newest whole EPUB of a work, also one that waits for its place.
-    /// None when there is none.
-    pub fn read_book(&self, work: &Listed) -> Result<Option<Vec<u8>>, Error> {
+    /// The newest whole EPUB of a work, also one that waits for its place,
+    /// and its state. None when there is none.
+    pub fn read_book(&self, work: &Listed) -> Result<Option<(BookState, Vec<u8>)>, Error> {
         match self.newest_book(work)? {
             (BookState::Missing, _) => Ok(None),
-            (_, path) => fs::read(&path).map(Some).map_err(at(&path)),
+            (state, path) => {
+                let epub = fs::read(&path).map_err(at(&path))?;
+                Ok(Some((state, epub)))
+            }
         }
     }
 

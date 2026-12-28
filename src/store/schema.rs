@@ -93,6 +93,15 @@ CREATE INDEX earlier_texts_of ON earlier_texts (chapter);
 ALTER TABLE works ADD COLUMN end_notes TEXT NOT NULL DEFAULT '';
 ALTER TABLE earlier_works ADD COLUMN end_notes TEXT NOT NULL DEFAULT '';
 ",
+    "
+-- What is new since the book was last downloaded, see news.rs. Nobody knows what was
+-- downloaded before this step, so it begins empty.
+CREATE TABLE news (
+    chapter INTEGER NOT NULL REFERENCES chapters (key),
+    kind TEXT NOT NULL, -- added, corrected, removed, returned
+    PRIMARY KEY (chapter, kind)
+) STRICT, WITHOUT ROWID;
+",
 ];
 
 fn number(db: &Connection, pragma: &str) -> Result<i64, Error> {

@@ -6,7 +6,7 @@
 
 BookWeave is a macOS and Windows application for fiction that is published chapter by chapter. You follow a work, and BookWeave keeps one EPUB of it up to date: all chapters, a table of contents, a cover and full metadata.
 
-> **Status: early development.** There is no working version yet. This page describes the plan for the first one. That version will have a web interface, served by the application on your own computer. A Docker image is planned for later.
+> **Status: early development.** There is no released version yet. This page describes the plan for the first one. What works so far, built from source: add downloaded files from the Archive of Our Own, see what is new, download the EPUB. The first version will have a web interface, served by the application on your own computer. A Docker image is planned for later.
 
 ## How it will work
 
@@ -33,7 +33,7 @@ When chapter 13 comes out, your library still has one book, now with chapters 1�
 
 ## Build from source
 
-Install Git and [Rust](https://rustup.rs/) 1.94 or newer. The program prints an address for the browser; there are no pages yet, only the [API](docs/api.md). `Ctrl+C` stops it. The environment variable `BOOKWEAVE_DATA` names another folder for its data.
+Install Git and [Rust](https://rustup.rs/) 1.94 or newer. The program prints an address for the browser; the page there takes files downloaded from the Archive of Our Own and gives the books. Other programs can use the [API](docs/api.md). `Ctrl+C` stops it. The environment variable `BOOKWEAVE_DATA` names another folder for its data.
 
 ```sh
 git clone https://github.com/Simarglok/BookWeave.git
@@ -50,7 +50,7 @@ cargo run --locked
 
 BookWeave – приложение для macOS и Windows, которое собирает книги, выходящие по главам. Вы подписываетесь на работу, а BookWeave поддерживает один актуальный EPUB: все главы, оглавление, обложка и метаданные.
 
-> **Проект в начале разработки.** Рабочей версии пока нет, ниже описан план первой. У неё будет веб-интерфейс, который приложение предоставляет на вашем компьютере. Образ Docker планируется позже.
+> **Проект в начале разработки.** Выпущенной версии пока нет, ниже описан план первой. Пока работает сборка из исходного кода: можно добавлять скачанные с Archive of Our Own файлы, видеть, что нового, и скачивать EPUB. У первой версии будет веб-интерфейс, который приложение предоставляет на вашем компьютере. Образ Docker планируется позже.
 
 ### Как это будет работать
 

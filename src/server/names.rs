@@ -82,6 +82,7 @@ mod tests {
             chapters: 1,
             removed: 0,
             saved: std::time::UNIX_EPOCH,
+            news: Default::default(),
         }
     }
 

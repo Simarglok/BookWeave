@@ -11,6 +11,7 @@
 
 mod books;
 mod folder;
+mod news;
 mod schema;
 mod works;
 
@@ -19,7 +20,8 @@ mod tests;
 
 pub use books::{BookState, Placed};
 pub use folder::{default_folder, FOLDER_VARIABLE};
-pub(crate) use works::status_name;
+pub use news::{News, Place};
+pub(crate) use works::{from_ms, status_name, to_ms};
 pub use works::{Changes, Earlier, Listed, SavedChapter, SavedWork};
 
 use crate::book::{self, Lang};

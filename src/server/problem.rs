@@ -55,11 +55,15 @@ impl Problem {
         )
     }
 
-    pub fn body(&self, lang: Lang) -> Value {
-        let message = match lang {
+    pub fn message(&self, lang: Lang) -> &str {
+        match lang {
             Lang::Ru => &self.ru,
             Lang::En => &self.en,
-        };
+        }
+    }
+
+    pub fn body(&self, lang: Lang) -> Value {
+        let message = self.message(lang);
         let mut body = self.more.clone();
         body["error"] = json!({ "code": self.code, "message": message });
         body

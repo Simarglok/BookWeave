@@ -1,6 +1,6 @@
 //! Saving and loading works.
 
-use super::{Error, Library};
+use super::{news, Error, Library, News};
 use crate::book;
 use crate::chapters::name;
 use crate::work::{Chapter, Series, Status, Work};
@@ -83,6 +83,8 @@ pub struct Listed {
     /// Those of them that are gone from the site.
     pub removed: usize,
     pub saved: SystemTime,
+    /// Since the book was last downloaded.
+    pub news: News,
 }
 
 impl Library {
@@ -174,6 +176,7 @@ impl Library {
                 saved: time(row, 6)?,
                 chapters: row.get::<_, u32>(7)? as usize,
                 removed: row.get::<_, u32>(8)? as usize,
+                news: news::of(&read, row.get(0)?)?,
             });
         }
         Ok(works)
@@ -274,6 +277,7 @@ pub(super) fn write(db: &Connection, work: &Work, now: i64) -> Result<Changes, E
         let sql = "UPDATE chapters SET position = ?2 WHERE key = ?1";
         db.execute(sql, params![key, position as i64])?;
     }
+    news::note(db, &changes)?;
     Ok(changes)
 }
 
@@ -547,12 +551,12 @@ pub(crate) fn status_name(status: Status) -> &'static str {
     }
 }
 
-pub(super) fn to_ms(time: SystemTime) -> i64 {
+pub(crate) fn to_ms(time: SystemTime) -> i64 {
     let ms = time.duration_since(UNIX_EPOCH).unwrap_or_default();
     ms.as_millis().try_into().unwrap_or(i64::MAX)
 }
 
-fn from_ms(ms: i64) -> SystemTime {
+pub(crate) fn from_ms(ms: i64) -> SystemTime {
     UNIX_EPOCH + Duration::from_millis(ms.max(0) as u64)
 }
 
