@@ -245,6 +245,10 @@ fn details_that_differ() {
         Status::InProgress
     );
     assert_eq!(with("Updated:", "Completed:").updated, "2026-12-26");
+    // A day that does not exist is unknown, the rest of the file counts.
+    let odd = with("Updated: 2026-12-26", "Updated: 2026-13-45");
+    assert_eq!((odd.updated.as_str(), odd.chapters.len()), ("", 2));
+    assert_eq!(with("2026-01-31", "2026-02-29").published, "");
     assert_eq!(with("Русский", "Invented").language, "");
     // Old files have links without TLS.
     let old = with(
