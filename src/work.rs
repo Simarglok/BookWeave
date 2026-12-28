@@ -84,3 +84,49 @@ pub struct Chapter {
     /// HTML. Notes after the text.
     pub end_notes: String,
 }
+
+/// Whether this is a day of the calendar, as `YYYY-MM-DD`.
+pub fn is_date(s: &str) -> bool {
+    let shape = |c: char| if c.is_ascii_digit() { '0' } else { c };
+    if !s.chars().map(shape).eq("0000-00-00".chars()) {
+        return false;
+    }
+    let number = |part: &str| part.parse::<u32>().unwrap_or(0);
+    let (year, day) = (number(&s[..4]), number(&s[8..]));
+    let leap = year % 4 == 0 && year % 100 != 0 || year % 400 == 0;
+    let days = match number(&s[5..7]) {
+        1 | 3 | 5 | 7 | 8 | 10 | 12 => 31,
+        4 | 6 | 9 | 11 => 30,
+        2 => 28 + u32::from(leap),
+        _ => 0,
+    };
+    (1..=days).contains(&day)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::is_date;
+
+    #[test]
+    fn days_of_the_calendar() {
+        for day in ["2026-01-31", "2026-04-30", "2028-02-29", "2000-02-29"] {
+            assert!(is_date(day), "{day}");
+        }
+        for none in [
+            "",
+            "2026-13-45",
+            "2026-13-01",
+            "2026-00-10",
+            "2026-01-00",
+            "2026-01-32",
+            "2026-04-31",
+            "2026-02-29",
+            "2100-02-29",
+            "2026-1-01",
+            "2026-01-011",
+            "٢026-01-01",
+        ] {
+            assert!(!is_date(none), "{none}");
+        }
+    }
+}

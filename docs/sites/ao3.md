@@ -320,7 +320,7 @@ A file that the user has downloaded in the browser is read by `src/sites/ao3/dow
 | Work planned with one chapter | Only the text, no heading, and no notes of the chapter. The title stays empty |
 | Number of chapters | "Chapters: 2/5" in the details. Fewer in the file is an error. Until April 2023 (otwarchive `b41a859dc8`) files of works planned with one chapter did not have it |
 | Status | As AO3 decides it: complete when both numbers are equal. "On hold" does not exist |
-| "Updated" | Missing when it is the day of "Published" |
+| "Updated" | Missing when it is the day of "Published". A day that does not exist counts as unknown |
 | Language | Only the name. A name that is not in our table counts as unknown |
 | E-mail addresses | Restored from `data-cfemail` and `/cdn-cgi/l/email-protection#`. Where nothing is left of them, the result names the chapter as damaged |
 

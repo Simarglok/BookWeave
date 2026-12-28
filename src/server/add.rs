@@ -3,15 +3,15 @@
 use super::api::{make_book, work_json};
 use super::guard::parameter;
 use super::problem::Problem;
-use crate::book::{soup, Lang};
+use crate::book::{soup, timestamp, Lang};
 use crate::chapters::{identify, keep_ids, Found};
 use crate::sites::ao3::{download::Download, tree};
-use crate::store::{Library, SavedChapter};
-use crate::work::{Chapter, Work};
+use crate::store::{Library, SavedChapter, SavedWork};
+use crate::work::{is_date, Chapter, Work};
 use axum::http::StatusCode;
 use serde_json::{json, Value};
 use std::collections::{HashMap, HashSet};
-use std::time::SystemTime;
+use std::time::{Duration, SystemTime};
 
 /// What the caller has decided about the file.
 #[derive(Debug, Default, PartialEq)]
@@ -68,7 +68,7 @@ pub fn add(
     let saved = library.load(&work.site, &work.id)?;
     let old = saved.as_ref().map_or(&[][..], |s| &s.chapters);
     if let Some(saved) = saved.as_ref().filter(|_| !wishes.older) {
-        let (there, here) = (changed(&saved.details), changed(&work));
+        let (there, here) = (saved_state(saved), changed(&work));
         if !here.is_empty() && here < there {
             return Err(Problem::new(
                 StatusCode::CONFLICT,
@@ -137,6 +137,20 @@ fn changed(work: &Work) -> &str {
     } else {
         &work.updated
     }
+}
+
+/// The same day of the saved work. Earlier versions saved days that do not
+/// exist, and a damaged file can name one that had not come when it was saved.
+/// Neither may make every later file look older, so they count as unknown. One
+/// day more is allowed: it can already be tomorrow where the site counts.
+fn saved_state(saved: &SavedWork) -> &str {
+    let last = timestamp(saved.saved + Duration::from_secs(24 * 60 * 60));
+    let possible = |day: &&str| is_date(day) && *day <= &last[..10];
+    let days = [&saved.details.updated, &saved.details.published];
+    days.map(String::as_str)
+        .into_iter()
+        .find(possible)
+        .unwrap_or_default()
 }
 
 /// Gives every chapter its ID, or says which ones somebody has to decide.

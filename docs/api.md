@@ -47,7 +47,7 @@ Messages are in Russian or English: `?lang=ru` or `?lang=en`, else by `Accept-La
 Two errors of `POST /api/files` ask for a decision. Nothing has been saved; send the same file again with the answer in the address.
 
 - **409 `unclear_chapters`:** it is [not clear](chapters.md) which saved chapters these are. `chapters` lists them with `number` (place in the file), `title`, `begins` and `candidates`; each candidate has `key`, `number`, `title`, `begins` and `removed`. Answer for every chapter: `?chapter=3:17` (chapter 3 of the file is the saved one with the key 17) or `?chapter=3:new`, joined by `&`. After a lost answer the same call may be repeated.
-- **409 `older_file`:** the saved state of the work (`title`) is newer (`saved`) than the file (`file`). `?older=yes` takes the file all the same.
+- **409 `older_file`:** the saved state of the work (`title`) is newer (`saved`) than the file (`file`). `?older=yes` takes the file all the same. A saved date that does not exist, or that had not come when the work was saved, does not count.
 
 ## Later
 

@@ -2,6 +2,8 @@
 //! this computer. All texts are invented; all folders are temporary.
 
 use bookweave::server::{start, Start};
+use bookweave::store::Library;
+use bookweave::work::{Chapter, Work};
 use serde_json::{json, Value};
 use std::fs;
 use std::io::{BufRead, BufReader, Read, Write};
@@ -9,6 +11,7 @@ use std::net::TcpStream;
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Stdio};
 use std::sync::atomic::{AtomicU32, Ordering};
+use std::time::{Duration, UNIX_EPOCH};
 
 /// A new folder, removed at the end.
 struct Folder(PathBuf);
@@ -194,6 +197,52 @@ fn the_whole_course() {
     assert_eq!(numbers(&answer["removed"]), [3]);
     assert_eq!(answer["work"]["chapters"], 3);
     assert_eq!(answer["work"]["removed_chapters"], 1);
+}
+
+#[test]
+fn an_impossible_saved_date_is_not_newer() {
+    let pier = text("pier");
+    // Saved on 27 December 2026 with these dates; then comes a file.
+    let answer = |published: &str, updated: &str, new: &str| {
+        let folder = Folder::new();
+        let work = Work {
+            site: "ao3".into(),
+            id: "123".into(),
+            link: "https://archiveofourown.org/works/123".into(),
+            title: "Лампа: прилив".into(),
+            published: published.into(),
+            updated: updated.into(),
+            chapters: vec![Chapter {
+                own_id: Some("1".into()),
+                title: "Chapter 1".into(),
+                body: pier.clone(),
+                ..Chapter::default()
+            }],
+            ..Work::default()
+        };
+        let saved = UNIX_EPOCH + Duration::from_secs(1_798_329_600);
+        let mut library = Library::open(&folder.0).unwrap();
+        library.save(&work, saved).unwrap();
+        drop(library);
+        let new = file(new, &[("Chapter 1", &pier)]);
+        Client::new(&folder.0).send("POST /api/files", &new)
+    };
+    for (published, updated) in [
+        ("2026-01-31", "2026-11-31"),
+        ("2026-11-31", ""),
+        // These had not come when the work was saved.
+        ("2026-01-31", "2062-12-05"),
+        ("2026-01-31", "2026-12-29"),
+    ] {
+        let answer = answer(published, updated, "2026-11-30");
+        assert_eq!(answer.status, 200, "{updated}: {}", answer.json());
+        assert_eq!(answer.json()["work"]["updated"], "2026-11-30");
+    }
+    // The next day may have begun elsewhere, and a known day still counts.
+    for (updated, new) in [("2026-12-28", "2026-12-27"), ("2026-11-31", "2026-01-30")] {
+        let refused = answer("2026-01-31", updated, new);
+        assert_eq!(refused.error(), (409, "older_file".into()), "{updated}");
+    }
 }
 
 #[test]

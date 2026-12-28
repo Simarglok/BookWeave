@@ -15,7 +15,7 @@ mod tests;
 use super::{email, tree, SITE};
 use crate::book::soup::{self, El, Node};
 use crate::book::Lang;
-use crate::work::{Chapter, Series, Status, Work};
+use crate::work::{is_date, Chapter, Series, Status, Work};
 
 /// More than any honest file has.
 pub const SIZE_LIMIT: usize = 50 * 1024 * 1024;
@@ -432,11 +432,6 @@ fn series(nodes: &[Node]) -> Vec<Series> {
         }
     }
     out
-}
-
-fn is_date(s: &str) -> bool {
-    let shape = |c: char| if c.is_ascii_digit() { '0' } else { c };
-    s.chars().map(shape).eq("0000-00-00".chars())
 }
 
 fn read_chapters(nodes: &[Node], damaged: &mut Vec<usize>) -> Result<Vec<Chapter>, Error> {
