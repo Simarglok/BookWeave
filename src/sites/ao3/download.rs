@@ -170,9 +170,7 @@ pub fn read(data: &[u8]) -> Result<Download, Error> {
     let after =
         tree::find(after, &|e| e.attr("id") == Some("endnotes")).map_or(&[][..], |e| &e.kids);
     if let Some((_, notes)) = sections(after)?.first() {
-        // `Work` has one place for notes; the line keeps the two apart.
-        let line = if work.notes.is_empty() { "" } else { "<hr/>" };
-        work.notes = format!("{}{line}{notes}", work.notes);
+        work.end_notes = notes.clone();
     }
     let mut damaged_chapters = vec![];
     work.chapters = read_chapters(kids(&body[chapters]), &mut damaged_chapters)?;

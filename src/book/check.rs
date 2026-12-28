@@ -15,7 +15,7 @@ pub struct Contents {
     pub identifier: String,
     pub title: String,
     /// File and title of each entry of the contents: first the page about
-    /// the work, then the chapters.
+    /// the work, then the chapters, then the end notes if there are any.
     pub toc: Vec<(String, String)>,
 }
 

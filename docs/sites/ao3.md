@@ -325,7 +325,7 @@ A file that the user has downloaded in the browser is read by `src/sites/ao3/dow
 | E-mail addresses | Restored from `data-cfemail` and `/cdn-cgi/l/email-protection#`. Where nothing is left of them, the result names the chapter as damaged |
 
 - Files from before February 2019 have no `#preface` and are not read: download them again.
-- The author's end notes on the work stand after the first notes, below a line, because `Work` has one place for both ([issue 27](https://github.com/Simarglok/BookWeave/issues/27)).
+- The author's end notes on the work are in `#afterword #endnotes`, also for a work planned with one chapter. They become `Work::end_notes`, a page after the last chapter. Works saved before 28 December 2026 have them at the end of `notes`, below a line, until the next file.
 - Left out: category, collections, number of words, the authors of a single chapter, and the lists of works that inspired this one, translate it or are inspired by it.
 - Anything AO3's templates do not write is an error, so that no text is lost without a word: a file with a new label or part needs a change of the reader. This also happens with more than about 55 `div` inside each other.
 
