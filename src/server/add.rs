@@ -76,7 +76,7 @@ pub fn add(
                 format!("Файл старше сохранённой работы: в нём состояние на {here}, а сохранено на {there}. Ничего не изменено."),
                 format!("The file is older than the saved work: it is of {here}, and the saved state of {there}. Nothing was changed."),
             )
-            .with(json!({ "file": here, "saved": there })));
+            .with(json!({ "title": saved.details.title, "file": here, "saved": there })));
         }
     }
     settle(library, old, &mut work, wishes)?;

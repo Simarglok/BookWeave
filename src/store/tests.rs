@@ -556,6 +556,75 @@ fn notes_saved_together_stay_until_the_work_is_loaded_again() {
     );
 }
 
+/// The numbers in the book: added, corrected, removed, returned.
+fn news(library: &Library) -> [Vec<usize>; 4] {
+    let n = library.listed_work("ao3", "7").unwrap().unwrap().news;
+    [n.added, n.corrected, n.removed, n.returned]
+        .map(|list| list.iter().map(|p| p.number).collect())
+}
+
+#[test]
+fn what_is_new_adds_up_until_the_book_is_downloaded() {
+    let folder = Folder::new();
+    let mut library = folder.open();
+    let state = day;
+    library
+        .save(&work(&[("1", "One"), ("2", "Two")]), day(0))
+        .unwrap();
+    assert_eq!(news(&library), [vec![1, 2], vec![], vec![], vec![]]);
+    // A correction of what is new is no news of its own.
+    let next = work(&[("1", "One more"), ("2", "Two"), ("3", "Three")]);
+    library.save(&next, day(1)).unwrap();
+    assert_eq!(news(&library), [vec![1, 2, 3], vec![], vec![], vec![]]);
+
+    // An earlier state than the saved one, and a work that is not there.
+    assert!(!library.downloaded("ao3", "7", state(0)).unwrap());
+    assert!(!library.downloaded("ao3", "8", state(1)).unwrap());
+    assert_eq!(news(&library)[0].len(), 3);
+    assert!(library.downloaded("ao3", "7", state(1)).unwrap());
+    assert_eq!(news(&library), <[Vec<usize>; 4]>::default());
+
+    // Three savings, also over a new start.
+    let first = [("1", "One again"), ("2", "Two"), ("3", "Three")];
+    library.save(&work(&first), day(2)).unwrap();
+    drop(library);
+    let mut library = folder.open();
+    let second = [("1", "One again"), ("3", "Three"), ("4", "Four")];
+    library.save(&work(&second), day(3)).unwrap();
+    library.save(&work(&second), day(4)).unwrap();
+    assert_eq!(news(&library), [vec![4], vec![1], vec![2], vec![]]);
+    // Back again: as it was at the last download.
+    let third = [("1", "One again"), ("2", "Two"), ("3", "Three")];
+    library.save(&work(&third), day(5)).unwrap();
+    assert_eq!(news(&library), [vec![4], vec![1], vec![4], vec![]]);
+
+    library.downloaded("ao3", "7", state(5)).unwrap();
+    library.save(&work(&second), day(6)).unwrap();
+    assert_eq!(news(&library), [vec![], vec![], vec![2], vec![4]]);
+    library.save(&work(&third), day(7)).unwrap();
+    assert_eq!(news(&library), <[Vec<usize>; 4]>::default());
+}
+
+#[test]
+fn works_from_before_the_news_have_none() {
+    let folder = Folder::new();
+    // As the version with separate end notes had it.
+    let library = open_with(&folder, &schema::STEPS[..2]).unwrap();
+    let sql = "INSERT INTO works VALUES (1, 'ao3', '7', 'https://site.example/works/7',
+            'The Lamp', 'en', '', '', '', 'complete', '2026-01-31', '', 1798329600000, '');
+        INSERT INTO chapters VALUES (1, 1, '1', NULL, 0, 'Chapter 1', '', '', '<p>One</p>', '',
+            1798329600000, NULL);";
+    library.db.execute_batch(sql).unwrap();
+    drop(library);
+
+    let mut library = folder.open();
+    assert_eq!(news(&library), <[Vec<usize>; 4]>::default());
+    assert_eq!(load(&library).chapters[0].chapter.body, "<p>One</p>");
+    let next = work(&[("1", "Another"), ("2", "Two")]);
+    library.save(&next, day(1)).unwrap();
+    assert_eq!(news(&library), [vec![2], vec![1], vec![], vec![]]);
+}
+
 #[test]
 fn a_foreign_or_damaged_file_is_left_alone() {
     let folder = Folder::new();

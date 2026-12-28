@@ -16,7 +16,7 @@
 
 use super::body::discard;
 use super::problem::Problem;
-use super::Shared;
+use super::{page, Shared};
 use crate::book::Lang;
 use axum::extract::{Request, State};
 use axum::http::header::{self, HeaderMap, HeaderValue};
@@ -27,6 +27,9 @@ use std::sync::Arc;
 
 pub async fn guard(State(shared): State<Arc<Shared>>, request: Request, next: Next) -> Response {
     let lang = language(request.uri().query(), request.headers());
+    // Somebody opened the page itself, perhaps with an address from before the
+    // last start: plain words instead of JSON.
+    let person = request.uri().path() == "/" && one(request.headers(), "accept").is_ok_and(html);
     let mut answer = match admit(&shared, &request) {
         Err(problem) => {
             discard(request.into_body()).await;
@@ -44,24 +47,33 @@ pub async fn guard(State(shared): State<Arc<Shared>>, request: Request, next: Ne
         }
     };
     if let Some(problem) = answer.extensions_mut().remove::<Problem>() {
-        let headers = [(header::CONTENT_TYPE, "application/json")];
-        let body = problem.body(lang).to_string();
-        answer = (problem.status, headers, body).into_response();
+        answer = if person {
+            let message = format!("{}\n", problem.message(lang));
+            (problem.status, message).into_response()
+        } else {
+            let headers = [(header::CONTENT_TYPE, "application/json")];
+            (problem.status, headers, problem.body(lang).to_string()).into_response()
+        };
     }
+    let page = answer.extensions_mut().remove::<page::Page>();
+    let policy = page.map_or("default-src 'none'; frame-ancestors 'none'", |_| {
+        page::POLICY
+    });
     for (name, value) in [
         (header::CACHE_CONTROL, "no-store"),
         (header::X_CONTENT_TYPE_OPTIONS, "nosniff"),
         (header::REFERRER_POLICY, "same-origin"),
-        // The pages will need more. Texts of sites must never run as script.
-        (
-            header::CONTENT_SECURITY_POLICY,
-            "default-src 'none'; frame-ancestors 'none'",
-        ),
+        // Only the page itself needs more, see `page.rs`.
+        (header::CONTENT_SECURITY_POLICY, policy),
     ] {
         let headers = answer.headers_mut();
         headers.insert(name, HeaderValue::from_static(value));
     }
     answer
+}
+
+fn html(accept: Option<&str>) -> bool {
+    accept.is_some_and(|a| a.contains("text/html"))
 }
 
 enum Entry {

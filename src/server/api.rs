@@ -2,12 +2,12 @@
 
 use super::add::{self, Wishes};
 use super::body::whole;
-use super::guard::{guard, language};
+use super::guard::{guard, language, parameter};
 use super::problem::Problem;
-use super::{names, Shared};
+use super::{names, page, Shared};
 use crate::book::{self, timestamp, Lang, Options};
 use crate::sites::ao3::download;
-use crate::store::{self, status_name, BookState, Library, Listed};
+use crate::store::{self, from_ms, status_name, to_ms, BookState, Library, Listed, News, Place};
 use axum::body::Body;
 use axum::extract::rejection::PathRejection;
 use axum::extract::{Path, RawQuery, State};
@@ -19,18 +19,22 @@ use serde_json::{json, Value};
 use std::sync::{Arc, PoisonError};
 use std::time::SystemTime;
 
+/// Which saved state of the work a downloaded book holds.
+const STATE: &str = "bookweave-state";
+
 type Answer = Result<Response, Problem>;
 type Of = Result<Path<(String, String)>, PathRejection>;
 
 pub fn routes(shared: Arc<Shared>) -> Router {
     Router::new()
-        .route("/", get(home))
+        .merge(page::routes())
         .route("/api/status", get(status))
         .route("/api/works", get(works))
         .route(
             "/api/works/{site}/{id}/book",
             get(download_book).post(build),
         )
+        .route("/api/works/{site}/{id}/downloaded", post(downloaded))
         .route("/api/files", post(add_file))
         .fallback(async || Problem::not_found())
         .method_not_allowed_fallback(async || {
@@ -44,14 +48,6 @@ pub fn routes(shared: Arc<Shared>) -> Router {
         // After the routes: it stands before all of them and the fallbacks.
         .layer(middleware::from_fn_with_state(shared.clone(), guard))
         .with_state(shared)
-}
-
-/// Until there are pages (issue 20).
-async fn home() -> String {
-    format!(
-        "BookWeave {} is running. Its pages are not built yet.\n",
-        env!("CARGO_PKG_VERSION")
-    )
 }
 
 async fn status() -> Response {
@@ -74,7 +70,7 @@ async fn download_book(State(shared): State<Arc<Shared>>, of: Of) -> Answer {
     let Path((site, id)) = of.map_err(|_| Problem::not_found())?;
     with_library(shared, move |library| {
         let work = known(library, &site, &id)?;
-        let Some(epub) = library.read_book(&work)? else {
+        let Some((state, epub)) = library.read_book(&work)? else {
             return Err(Problem::new(
                 StatusCode::NOT_FOUND,
                 "no_book",
@@ -87,7 +83,42 @@ async fn download_book(State(shared): State<Arc<Shared>>, of: Of) -> Answer {
             (header::CONTENT_TYPE, kind),
             (header::CONTENT_DISPOSITION, names::attachment(&work)),
         ];
-        Ok((headers, epub).into_response())
+        let mut answer = (headers, epub).into_response();
+        // An outdated book lacks what is new: its download settles nothing.
+        if matches!(state, BookState::Ready | BookState::Waiting(_)) {
+            answer.headers_mut().insert(STATE, to_ms(work.saved).into());
+        }
+        Ok(answer)
+    })
+    .await
+}
+
+/// The caller has the whole book. The server cannot know this itself: an
+/// answer that was sent may still get lost.
+async fn downloaded(
+    State(shared): State<Arc<Shared>>,
+    of: Of,
+    query: RawQuery,
+    headers: HeaderMap,
+) -> Answer {
+    let Path((site, id)) = of.map_err(|_| Problem::not_found())?;
+    let lang = language(query.0.as_deref(), &headers);
+    let state = parameter(query.0.as_deref(), "state").and_then(|s| s.parse().ok());
+    let state = state.ok_or_else(|| {
+        Problem::new(
+            StatusCode::BAD_REQUEST,
+            "bad_request",
+            "Не указано, какая книга скачана.",
+            "It is not said which book was downloaded.",
+        )
+    })?;
+    with_library(shared, move |library| {
+        known(library, &site, &id)?;
+        library.downloaded(&site, &id, from_ms(state))?;
+        let work = known(library, &site, &id)?;
+        Ok(json_answer(
+            json!({ "work": work_json(library, &work, lang)? }),
+        ))
     })
     .await
 }
@@ -205,8 +236,22 @@ pub fn work_json(library: &Library, work: &Listed, lang: Lang) -> Result<Value, 
         "chapters": work.chapters,
         "removed_chapters": work.removed,
         "saved": timestamp(work.saved),
+        "news": news_json(&work.news),
         "book": book,
     }))
+}
+
+fn news_json(news: &News) -> Value {
+    let places = |list: &[Place]| -> Value {
+        let place = |p: &Place| json!({ "number": p.number, "title": p.title });
+        list.iter().map(place).collect()
+    };
+    json!({
+        "added": places(&news.added),
+        "corrected": places(&news.corrected),
+        "removed": places(&news.removed),
+        "returned": places(&news.returned),
+    })
 }
 
 fn json_answer(value: Value) -> Response {

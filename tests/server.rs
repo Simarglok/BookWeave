@@ -352,6 +352,92 @@ fn troubles_reach_the_caller() {
 }
 
 #[test]
+fn what_is_new_stays_until_the_book_has_arrived() {
+    let folder = Folder::new();
+    let client = Client::new(&folder.0);
+    let one = text("пирс");
+    client.send(
+        "POST /api/files",
+        &file("2026-12-01", &[("Chapter 1", &one)]),
+    );
+    let added = |n: usize| {
+        let news = client.works()[0]["news"].clone();
+        assert_eq!(news["added"].as_array().unwrap().len(), n, "{news}");
+    };
+    added(1);
+    let book = "GET /api/works/ao3/123/book";
+    let seen = client.send("HEAD /api/works/ao3/123/book", "");
+    let first = client.send(book, "");
+    let state = first.header("bookweave-state").unwrap();
+    assert_eq!(seen.header("bookweave-state"), Some(state));
+    // The server has sent it; only the caller knows whether it arrived.
+    added(1);
+
+    // Saved again meanwhile: the downloaded book does not have this.
+    let two = file(
+        "2026-12-02",
+        &[("Chapter 1", &one), ("Chapter 2: <b>", &text("туман"))],
+    );
+    client.send("POST /api/files", &two);
+    let done = |state: &str| {
+        let call = format!("POST /api/works/ao3/123/downloaded?state={state}");
+        client.send(&call, "")
+    };
+    assert_eq!(done(state).status, 200);
+    added(2);
+    assert_eq!(done("x").error(), (400, "bad_request".into()));
+    let lost = client.send("POST /api/works/ao3/9/downloaded?state=1", "");
+    assert_eq!(lost.error(), (404, "no_work".into()));
+
+    // An outdated book has no state.
+    let path = folder.0.join("books").join("ao3.123.epub");
+    let old = fs::File::options().write(true).open(&path).unwrap();
+    old.set_modified(std::time::UNIX_EPOCH).unwrap();
+    drop(old);
+    assert_eq!(client.send(book, "").header("bookweave-state"), None);
+    client.send("POST /api/works/ao3/123/book", "");
+    let second = client.send(book, "");
+    let answer = done(second.header("bookweave-state").unwrap()).json();
+    assert_eq!(answer["work"]["news"]["added"], json!([]));
+    added(0);
+}
+
+#[test]
+fn the_page_comes_from_the_program_and_runs_nothing_else() {
+    let folder = Folder::new();
+    let client = Client::new(&folder.0);
+    let host = client.host.as_str();
+    for (path, kind) in [
+        ("/", "text/html"),
+        ("/app.css", "text/css"),
+        ("/app.js", "text/javascript"),
+        ("/questions.js", "text/javascript"),
+        ("/texts.js", "text/javascript"),
+        ("/icon.svg", "image/svg+xml"),
+    ] {
+        let answer = client.send(&format!("GET {path}"), "");
+        assert_eq!(answer.status, 200, "{path}");
+        assert!(answer.header("content-type").unwrap().starts_with(kind));
+        let policy = answer.header("content-security-policy").unwrap();
+        assert!(policy.starts_with("default-src 'none'"), "{policy}");
+        assert!(!policy.contains("unsafe"), "{policy}");
+        assert_eq!(policy.contains("script-src 'self'"), path == "/");
+        let refused = send(host, &format!("GET {path}"), &[("Host", host)], b"");
+        assert_eq!(refused.error(), (401, "no_access".into()));
+    }
+    // An old address in a browser: words, not JSON.
+    let headers = [("Host", host), ("Accept", "text/html,*/*;q=0.8")];
+    let opened = send(host, "GET /?token=0&lang=ru", &headers, b"");
+    assert_eq!(opened.status, 401);
+    assert_eq!(
+        opened.header("content-type"),
+        Some("text/plain; charset=utf-8")
+    );
+    let words = String::from_utf8(opened.body).unwrap();
+    assert!(words.starts_with("Нет доступа. Откройте адрес"), "{words}");
+}
+
+#[test]
 fn only_the_own_pages_and_programs_with_the_token_may_call() {
     let folder = Folder::new();
     let client = Client::new(&folder.0);

@@ -1,4 +1,5 @@
-//! The local server: the API for the pages, the CLI and the MCP server.
+//! The local server: the page (`web/`), and the API for it, the CLI and the
+//! MCP server.
 //!
 //! [`start`] is the way in. The calls are described in `docs/api.md`. Who may
 //! call is settled in `guard.rs`, before anything else looks at a request.
@@ -17,6 +18,7 @@ mod api;
 mod body;
 mod guard;
 mod names;
+mod page;
 mod problem;
 mod running;
 
