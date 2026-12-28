@@ -175,6 +175,92 @@ fn a_correction_keeps_the_earlier_text() {
 }
 
 #[test]
+fn an_inserted_chapter_corrects_none_of_the_later_ones() {
+    let folder = Folder::new();
+    let mut library = folder.open();
+    let mut w = work(&[("1", "One"), ("2", "Two"), ("3", "Three")]);
+    w.chapters[2].title = "Chapter 3: Storm".into();
+    library.save(&w, day(0)).unwrap();
+    let old = load(&library);
+
+    w.chapters.insert(1, chapter("9", "Between"));
+    let titles = ["Chapter 1", "Chapter 2", "Chapter 3", "Chapter 4: Storm"];
+    for (c, title) in w.chapters.iter_mut().zip(titles) {
+        c.title = title.into();
+    }
+    let changes = library.save(&w, day(1)).unwrap();
+    let saved = load(&library);
+    let expected = Changes {
+        added: vec![saved.chapters[1].key],
+        ..Changes::default()
+    };
+    assert_eq!(changes, expected);
+    assert_eq!(saved.work(), w);
+    for c in &old.chapters {
+        assert!(library.earlier_texts(c.key).unwrap().is_empty());
+    }
+    assert_eq!(saved.chapters[3].saved, day(0));
+    let page = crate::book::page(&w, &saved.chapters[3].chapter).unwrap();
+    assert!(page.contains("<h1>Chapter 4: Storm</h1>"));
+}
+
+#[test]
+fn only_the_number_in_front_of_a_title_is_no_correction() {
+    for (old, new, corrected) in [
+        ("", "Chapter 1", false),
+        ("Chapter 1", "", false),
+        ("Storm", "Chapter 2: Storm", false),
+        ("Chapter 1: 1984", "Chapter 2: 1984", false),
+        ("Chapter 3: Storm", "Chapter 4: Calm", true),
+        ("Chapter 3: Storm", "Chapter 3", true),
+        ("Chapter 3", "Chapter 3: Storm", true),
+        ("Chapter 1: 1984", "Chapter 1: 1985", true),
+        ("1984", "1985", true),
+        ("1984", "", true),
+        ("1984", "Chapter 1984", true),
+        ("3 Lamps", "4 Lamps", true),
+        ("Chapter 3 and a half", "Chapter 4 and a half", true),
+    ] {
+        let folder = Folder::new();
+        let mut library = folder.open();
+        let mut w = work(&[("1", "One")]);
+        w.chapters[0].title = old.into();
+        library.save(&w, day(0)).unwrap();
+        w.chapters[0].title = new.into();
+        let changes = library.save(&w, day(1)).unwrap();
+        let saved = load(&library);
+        let key = saved.chapters[0].key;
+        assert_eq!(changes.corrected == [key], corrected, "{old} -> {new}");
+        assert_eq!(saved.work(), w);
+        let earlier = library.earlier_texts(key).unwrap();
+        let titles: Vec<_> = earlier.iter().map(|e| e.chapter.title.as_str()).collect();
+        let expected: &[&str] = if corrected { &[old] } else { &[] };
+        assert_eq!(titles, expected, "{old} -> {new}");
+    }
+}
+
+#[test]
+fn a_text_that_changes_with_the_number_is_kept() {
+    let folder = Folder::new();
+    let mut library = folder.open();
+    let mut w = work(&[("1", "One")]);
+    library.save(&w, day(0)).unwrap();
+    let key = load(&library).chapters[0].key;
+    // Another text, then only other markup; each time with a new number.
+    for (n, body, corrected) in [(1, "<p>Two</p>", true), (2, "<p class='x'>Two</p>", false)] {
+        let before = w.chapters[0].clone();
+        w.chapters[0].title = format!("Chapter {}", n + 1);
+        w.chapters[0].body = body.into();
+        let changes = library.save(&w, day(n)).unwrap();
+        assert_eq!(changes.corrected == [key], corrected);
+        let earlier = library.earlier_texts(key).unwrap();
+        assert_eq!(earlier.len(), n as usize);
+        assert_eq!(earlier[0].chapter, before);
+        assert_eq!(load(&library).work(), w);
+    }
+}
+
+#[test]
 fn a_chapter_that_is_gone_stays_in_its_place() {
     let folder = Folder::new();
     let mut library = folder.open();

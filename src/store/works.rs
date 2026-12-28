@@ -2,6 +2,7 @@
 
 use super::{Error, Library};
 use crate::book;
+use crate::chapters::name;
 use crate::work::{Chapter, Series, Status, Work};
 use rusqlite::{params, Connection, OptionalExtension, Row, ToSql, TransactionBehavior};
 use std::collections::{HashMap, HashSet};
@@ -34,7 +35,8 @@ pub struct SavedChapter {
     /// Names the chapter in this database, see [`Changes`].
     pub key: i64,
     pub chapter: Chapter,
-    /// When this text was saved.
+    /// When this text was saved. A new number in front of the title does not
+    /// count.
     pub saved: SystemTime,
     /// Since when the chapter is missing on the site.
     pub removed: Option<SystemTime>,
@@ -56,7 +58,9 @@ pub struct Changes {
     pub new_work: bool,
     pub added: Vec<i64>,
     /// Same ID, and a reader sees another text. The earlier one is kept, as it
-    /// is when only the markup has changed.
+    /// is when only the markup has changed. Another number in front of the
+    /// title ("Chapter 3" is now "Chapter 4") is no correction, and for it
+    /// alone nothing is kept.
     pub corrected: Vec<i64>,
     /// Gone from the site since the last time. They are kept.
     pub removed: Vec<i64>,
@@ -327,11 +331,10 @@ fn update_chapter(
     let sql =
         "UPDATE chapters SET site_id = coalesce(site_id, ?2), removed_at = NULL WHERE key = ?1";
     db.execute(sql, params![saved.key, new.site_id])?;
-    let texts = |c: &Chapter| {
-        let texts = [&c.title, &c.summary, &c.notes, &c.body, &c.end_notes];
-        texts.map(String::clone)
-    };
-    if texts(old) == texts(new) {
+    let texts = |c: &Chapter| [&c.summary, &c.notes, &c.body, &c.end_notes].map(String::clone);
+    if texts(old) == texts(new) && name(&old.title) == name(&new.title) {
+        let sql = "UPDATE chapters SET title = ?2 WHERE key = ?1";
+        db.execute(sql, params![saved.key, new.title])?;
         return Ok(false);
     }
     // Kept also when the page looks the same: the page may leave out
@@ -344,15 +347,19 @@ fn update_chapter(
     let sql = "UPDATE chapters
         SET title = ?2, summary = ?3, notes = ?4, body = ?5, end_notes = ?6, saved_at = ?7
         WHERE key = ?1";
-    let [title, summary, notes, body, end_notes] = texts(new);
+    let [summary, notes, body, end_notes] = texts(new);
     db.execute(
         sql,
-        params![saved.key, title, summary, notes, body, end_notes, now],
+        params![saved.key, new.title, summary, notes, body, end_notes, now],
     )?;
     // White space beside a tag is no correction: a file and a page of the site
     // break the lines in different places.
-    let page = |c| {
-        let page = book::page(work, c).unwrap_or_default();
+    let page = |c: &Chapter| {
+        let c = Chapter {
+            title: name(&c.title),
+            ..c.clone()
+        };
+        let page = book::page(work, &c).unwrap_or_default();
         page.replace('<', " <").replace('>', "> ")
     };
     let (old, new) = (page(old), page(new));
