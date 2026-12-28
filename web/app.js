@@ -30,10 +30,16 @@ function chooseLanguage() {
   byId("language").setAttribute("aria-label", t.language);
 }
 
-const day = (date) =>
-  new Intl.DateTimeFormat(lang, { dateStyle: "long", timeZone: "UTC" }).format(new Date(date));
+/** A site's date for the user; one that does not exist as it is. */
+function day(date) {
+  const time = new Date(date);
+  if (isNaN(time)) return date;
+  return new Intl.DateTimeFormat(lang, { dateStyle: "long", timeZone: "UTC" }).format(time);
+}
 
 // The server
+
+const offline = () => Object.assign(new Error(t.offline), { code: "offline" });
 
 /** The answer, or an error with a message for the user. `code` and `more`
  * are what the server said. */
@@ -44,7 +50,7 @@ async function call(path, parameters = [], options = {}) {
     answer = await fetch(`${path}?${query}`, options);
     if (answer.ok) return answer;
   } catch {
-    throw new Error(t.offline);
+    throw offline();
   }
   const more = await answer.json().catch(() => ({}));
   const error = new Error(more.error?.message ?? t.offline);
@@ -56,7 +62,7 @@ async function whole(reading) {
   try {
     return await reading;
   } catch {
-    throw new Error(t.offline);
+    throw offline();
   }
 }
 
@@ -73,7 +79,11 @@ async function load() {
 
 // Messages
 
-const clear = () => byId("notices").replaceChildren();
+/** Before something new. What is still going on keeps its messages, and so
+ * do the files that were refused meanwhile. */
+function clear() {
+  if (!batches && !running.size) byId("notices").replaceChildren();
+}
 
 function tell(text, { warn = false, more = [] } = {}) {
   const close = el("button", { type: "button" }, t.close);
@@ -89,12 +99,15 @@ function tell(text, { warn = false, more = [] } = {}) {
 // Adding files, one after another
 
 let queue = Promise.resolve();
+let batches = 0; // not finished yet
 
 function add(files) {
+  if (!files.length) return;
+  clear();
+  batches += 1;
   queue = queue.then(async () => {
-    if (!files.length) return;
-    clear();
     for (const file of files) await addOne(file);
+    batches -= 1;
   });
 }
 
@@ -113,7 +126,9 @@ async function addOne(file) {
     if (answer) report(answer);
     else tell(t.left(file.name));
   } catch (error) {
-    tell(t.refused(file.name, error.message), { warn: true });
+    // Without an answer the file may have been saved all the same.
+    const text = error.code === "offline" ? t.unsure : t.refused;
+    tell(text(file.name, error.message), { warn: true });
   } finally {
     waiting.remove();
     byId("add").removeAttribute("aria-disabled");
@@ -163,8 +178,8 @@ function report(answer) {
 /** One thing at a time with a row. */
 async function withRow(work, doing, task) {
   if (running.has(key(work))) return;
-  running.set(key(work), doing);
   clear();
+  running.set(key(work), doing);
   show();
   try {
     await task();
