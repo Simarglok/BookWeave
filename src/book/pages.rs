@@ -75,8 +75,18 @@ pub fn cover(work: &Work, picture: &str) -> String {
 /// A chapter. Nothing here depends on the other chapters or on the place
 /// among them, so that the page stays the same when they change. None when
 /// nothing of its text is left to read.
-pub fn chapter(work: &Work, chapter: &Chapter, name: &str, lang: Lang) -> Option<String> {
-    let [summary, notes, text, end_notes] = Cleaner::new(&work.link, lang).page([
+///
+/// The one exception is `copies`: when a book passes the limit in `package`,
+/// which only a book made to do harm does, all its chapters are written again
+/// without copies of formatting, so there a new chapter can change the others.
+pub fn chapter(
+    work: &Work,
+    chapter: &Chapter,
+    name: &str,
+    lang: Lang,
+    copies: bool,
+) -> Option<String> {
+    let [summary, notes, text, end_notes] = Cleaner::new(&work.link, lang, copies).page([
         &chapter.summary,
         &chapter.notes,
         &chapter.body,
@@ -120,8 +130,8 @@ pub fn end_notes_title(lang: Lang) -> &'static str {
 }
 
 /// The page after the last chapter. None when there is nothing to read on it.
-pub fn end_notes(work: &Work, lang: Lang) -> Option<String> {
-    let [notes] = Cleaner::new(&work.link, lang).page([&work.end_notes]);
+pub fn end_notes(work: &Work, lang: Lang, copies: bool) -> Option<String> {
+    let [notes] = Cleaner::new(&work.link, lang, copies).page([&work.end_notes]);
     if notes.is_empty() {
         return None;
     }
@@ -138,7 +148,7 @@ pub fn about_title(lang: Lang) -> &'static str {
 
 /// The first page: the details of the work and the link to the original. Not
 /// a word about end notes, which may give the end away.
-pub fn about(work: &Work, lang: Lang) -> String {
+pub fn about(work: &Work, lang: Lang, copies: bool) -> String {
     let mut body = format!("<h1>{}</h1>\n", escape(&work.title));
     if !work.authors.is_empty() {
         let _ = writeln!(
@@ -194,7 +204,8 @@ pub fn about(work: &Work, lang: Lang) -> String {
         format!("<a href=\"{link}\">{link}</a>"),
     );
     body.push_str("</div>\n");
-    let [summary, notes] = Cleaner::new(&work.link, lang).page([&work.summary, &work.notes]);
+    let [summary, notes] =
+        Cleaner::new(&work.link, lang, copies).page([&work.summary, &work.notes]);
     aside(&mut body, word(lang, "Описание", "Summary"), &summary);
     aside(&mut body, word(lang, "Примечания", "Notes"), &notes);
     page(work, &work.title, "", &body)

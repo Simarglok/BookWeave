@@ -31,6 +31,8 @@ pub struct Cleaner<'a> {
     /// The address of the work, for links that leave out the site.
     pub base: &'a str,
     pub lang: Lang,
+    /// Whether formatting around blocks is copied into them.
+    copies: bool,
     ids: HashSet<String>,
     /// What copies of formatting may still cost, see [`split`].
     budget: usize,
@@ -54,10 +56,11 @@ const TITLE: usize = 1000;
 const COPIED: usize = 300;
 
 impl<'a> Cleaner<'a> {
-    pub fn new(base: &'a str, lang: Lang) -> Self {
+    pub fn new(base: &'a str, lang: Lang, copies: bool) -> Self {
         Cleaner {
             base,
             lang,
+            copies,
             ids: HashSet::new(),
             budget: 0,
         }
@@ -66,8 +69,10 @@ impl<'a> Cleaner<'a> {
     /// The fragments as XHTML that may stand in a `div`; empty where there
     /// is nothing to read.
     pub fn page<const N: usize>(mut self, sources: [&str; N]) -> [String; N] {
-        let source: usize = sources.iter().map(|s| s.len()).sum();
-        self.budget = source.saturating_mul(COPIES).min(PAGE_COPIES);
+        if self.copies {
+            let source: usize = sources.iter().map(|s| s.len()).sum();
+            self.budget = source.saturating_mul(COPIES).min(PAGE_COPIES);
+        }
         let trees = sources.map(|s| {
             let nodes = self.flow(soup::parse(s), false);
             if nodes.iter().any(visible) {

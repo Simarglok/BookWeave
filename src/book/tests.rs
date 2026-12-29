@@ -8,7 +8,7 @@ use std::time::{Duration, UNIX_EPOCH};
 const LINK: &str = "https://site.example/works/7";
 
 fn clean(html: &str) -> String {
-    let [out] = Cleaner::new(LINK, Lang::En).page([html]);
+    let [out] = Cleaner::new(LINK, Lang::En, true).page([html]);
     out
 }
 
@@ -412,10 +412,34 @@ fn short_paragraphs_keep_nested_formats() {
 }
 
 #[test]
-fn chapters_together_have_a_largest_size() {
-    let most = 128 * 1024 * 1024;
-    assert_eq!(package::together(most - 5, 5), Ok(most));
-    assert_eq!(package::together(most - 5, 6), Err(Error::TooLarge));
+fn a_book_past_the_limit_has_no_copies_of_formatting() {
+    let mut w = work();
+    let long = "The tide came in. ".repeat(100);
+    w.chapters[0].body = format!("<b><p>One</p><p>{long}</p></b><p><i>Two</i></p>");
+    w.chapters[1].body = "<b><p>Three</p></b>".into();
+    let size = |files: &[(String, Vec<u8>)]| -> usize {
+        let text = |n: &str| n.contains("chapter-") || n.contains("about");
+        let pages = files.iter().filter(|(n, _)| text(n));
+        pages.map(|(_, b)| b.len()).sum()
+    };
+    let whole = package::files(&w, &options()).unwrap();
+    let limit = size(&whole);
+    let same = package::files_within(&w, &options(), limit).unwrap();
+    assert!(same == whole);
+    assert!(file(&whole, "chapter-101.xhtml").contains("<p><b>One</b></p>"));
+    // Also when the text alone is above the limit: the book is there.
+    for limit in [limit - 1, 10] {
+        let files = package::files_within(&w, &options(), limit).unwrap();
+        let page = file(&files, "chapter-101.xhtml");
+        assert!(page.contains(&format!("<p>One</p><p>{long}</p><p><i>Two</i></p>")));
+        assert!(file(&files, "chapter-102.xhtml").contains("<p>Three</p>"));
+        // The order of the chapters does not matter.
+        let mut turned = w.clone();
+        turned.chapters.reverse();
+        let turned = package::files_within(&turned, &options(), limit).unwrap();
+        assert_eq!(file(&turned, "chapter-101.xhtml"), page);
+        check(&zip::write(&files).unwrap()).unwrap();
+    }
 }
 
 // The limit grows with the source, so it holds for a book of any chapters.
