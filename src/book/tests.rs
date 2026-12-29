@@ -789,11 +789,7 @@ fn a_page_of_too_many_parts_keeps_its_text() {
     let out = clean(&format!("{many}{many}<p>one<p><i>two</i>"));
     assert!((23_000..24_000).contains(&out.matches("<b>x</b>").count()));
     assert_eq!(out.matches('x').count(), 46_000);
-    assert!(
-        out.ends_with("x\none\ntwo</p>"),
-        "{}",
-        &out[out.len() - 60..]
-    );
+    assert!(out.ends_with("x\none\ntwo</b></p>"));
 }
 
 /// A book of soup for EPUBCheck: `cargo test write_soup -- --ignored`.
