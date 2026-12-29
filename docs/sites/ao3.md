@@ -8,6 +8,7 @@ How sure each statement is:
 
 - **Seen:** an answer of the site itself on that day.
 - **Code:** read in [otwarchive](https://github.com/otwcode/otwarchive/tree/25c4171765734d6e776096e65b449c69c39fdcd3), the published source of AO3, at commit `25c4171` of 21 December 2026. The site may run another version or other settings. File names below belong to this commit.
+- **Saved:** seen in pages the owner saved in a browser on 29 December 2026, without signing in: [what they confirm](#what-the-saved-pages-confirm).
 - **Assumed:** our conclusion, not tested.
 
 ## Rules
@@ -65,7 +66,7 @@ There is no public API for reading: `/api/v2` needs a key and is made for import
 
 ## Addresses and IDs
 
-All from the code (`config/routes.rb` and the views); no work page was loaded.
+From the code (`config/routes.rb` and the views). BookWeave has loaded no work page itself; [saved pages](#what-the-saved-pages-confirm) confirm the first four rows as far as listed there.
 
 | What | Address | Gives |
 | --- | --- | --- |
@@ -105,20 +106,23 @@ Proposed check of a work:
 - Changing only the order of chapters may leave the time stamp as it was (assumed from `update_positions`). The order of the ID list shows it.
 - Without download links on the page there is no time stamp. Then the IDs and the number of words must do, and the user should know that corrections may be missed.
 
+Steps 1 to 4 are the caller's; the reader gives stamp, IDs and number of words of one page ([below](#pages-of-a-work)).
+
 ## Login and age
 
-From the code (`application_controller.rb`, `works_controller.rb`):
+From the code (`application_controller.rb`, `works_controller.rb`); only the first row was also seen on a saved page. `src/sites/ao3/answer.rs` tells these cases apart as `NoWork`:
 
 | Case | Answer for a visitor | What BookWeave does |
 | --- | --- | --- |
 | Adult (which ratings count is set in AO3's data) | 200 with a warning instead of the work: `p.caution`, a link with `view_adult=true`, and the work's entry | Never take it for an empty work. When the user has [chosen to load such works](#what-the-owner-decided), add `view_adult=true`; AO3 then sets a cookie of the same name. Send it back, or add the parameter to every address: a redirect drops it |
 | Only for registered users | Redirect to `/users/login?restricted=true&return_to=...` | "Needs an AO3 login". Keep the saved book. The user can hand over a file. [Signing in](#signing-in) is studied, not built. In the lists for visitors such works are missing |
 | Hidden by AO3 | Redirect to the login page without `restricted` | "Not available at the moment". Keep the book |
-| Not yet revealed (part of a collection) | 200 with a notice, no text | "Not revealed yet" |
+| Not yet revealed (part of a collection) | 200 with a notice, no text. If it is for adults too, the warning comes first, with "Mystery Work" as its entry | "Not revealed yet" |
 | Deleted, or the ID never existed | 404 (assumed: the code raises "record not found") | "Not found". Keep the book |
 | Refused by the protection | 429 with plain text, or another page without the expected parts | "AO3 is busy". Says nothing about the work |
 
-Entries in series and tag pages show adult works without the confirmation.
+- Entries in series and tag pages show adult works without the confirmation.
+- `/navigate` does not ask about adults. For a work that is restricted, hidden or not revealed it leads a visitor to the start page and does not say which of the three it is.
 
 ## Signing in
 
@@ -306,9 +310,51 @@ A 403 counts as a page of the protection, and so does an HTML page with status 2
 
 The first wait is 15 minutes because a page came after 21 minutes, and shorter waits only add load. Never answer a refusal with another User-Agent, a browser's cookies, a proxy or a mirror address.
 
+## Pages of a work
+
+Read by `src/sites/ao3/page.rs`. It makes no requests: `address.rs` gives them, the caller sends them through the queue. The terms and `robots.txt` that apply are those read on 27 December 2026 ([above](#rules)).
+
+| Subject | On the page |
+| --- | --- |
+| Details | `dl.work.meta`, by the classes of the `dd`, not by the labels |
+| Texts of the work | `#workskin`: `div.preface` (title, authors, summary, notes), `#chapters`, `div.afterword` (`#work_endnotes`) |
+| Chapter | `div.chapter`: `h3.title` with the link that holds the ID, `div.summary`, `div.notes`, then `div.userstuff`, then `div.end.notes`. AO3's hidden heading "Chapter Text" is taken out |
+| Work planned with one chapter | `div.userstuff` directly in `#chapters`, no heading, no ID. One request for `/navigate` gives the ID |
+| Chapter IDs on the page of one chapter | The menu `selected_id`, or the heading while there is only one chapter. Only the source before the first text of an author is searched for the menu |
+| Time stamp | The links in `li.download` |
+
+- Text in a place where AO3's templates have none is an error, as with a file, and so are fewer chapters than "Chapters: 2/5" says, a missing `</html>`, and links to another work.
+- The text lies deeper in a page than in a file, so already about 50 `div` inside each other in a text are an error.
+- Left out: the same as with a [file](#downloaded-files).
+
+**Page and file** of the same work, read on the same day: title, details, all nine chapters, their notes and the HTML of the text were equal to the byte. Differences to expect, from the code:
+
+| Subject | Page | File |
+| --- | --- | --- |
+| Chapter IDs | Yes | No |
+| Number in a series | Place among the works a visitor can see | Place the author has set |
+| "Updated" | Always there for a work planned with more than one chapter. The reader leaves it out when it is the day of "Published", as the file does | Only when it is another day |
+| Language that is not in our table | Its code from `lang` | Unknown |
+
+### What the saved pages confirm
+
+Six pages: the warning for adults (twice), one chapter, the whole and the list of chapters of one work with 9 of 10 chapters; and a finished work with one chapter. They have relative addresses, parts that a script would have changed are as the server sends them, and they end with `</html>`, so the browser seems to have saved the source without changes. They stay outside git.
+
+| Statement | Result |
+| --- | --- |
+| Structure of the pages as in the table above | Confirmed, except for what neither work has: series, collections, gifts, related works, a chapter with its own summary, title or authors |
+| The menu, the headings of the whole work and `/navigate` give the same chapter IDs in the same order | Confirmed |
+| The time stamp is in the download links and is the same on the page of a chapter and of the whole work | Confirmed. The warning for adults has it too, in its entry (`<!-- updated_at=... -->`); not used so far |
+| The page of a "1/1" work shows no chapter ID | Confirmed |
+| Warning for adults: `p.caution`, a link with `view_adult=true`, the entry | Confirmed |
+| The language code is in `dd.language[lang]` | Confirmed for English |
+| `body.logged-out` and `#small_login` for a visitor | Confirmed |
+
+Nothing was refuted. Still from the code only: every redirect and status code, works for registered users, hidden, not revealed and deleted works, "1/?" with one chapter, pages without download links, a page with replaced e-mail addresses, and whether the bot servers send the same pages as a browser gets.
+
 ## Downloaded files
 
-A file that the user has downloaded in the browser is read by `src/sites/ao3/download.rs`, without a request. Its structure is from the code (`app/views/downloads/`, `app/views/layouts/barebones.html.erb`, `app/helpers/byline_helper.rb`), not from a real file.
+A file that the user has downloaded in the browser is read by `src/sites/ao3/download.rs`, without a request. Its structure is from the code (`app/views/downloads/`, `app/views/layouts/barebones.html.erb`, `app/helpers/byline_helper.rb`). One real file with nine chapters has been read whole.
 
 **Only the HTML file.** AO3 makes the EPUB, AZW3, MOBI and PDF from this same HTML with Calibre (`app/models/download_writer.rb`). They hold no more, are split and marked by Calibre in its own way, and that changes with its version. BookWeave recognises them and asks for the HTML.
 
@@ -364,7 +410,7 @@ Technical proposals, not decided by the owner:
 
 - Everything about signing in on the live site: see [what only a trial can show](#the-trial). The answers of the TOS FAQ on accounts were read in otwarchive only.
 - The Terms page on the site. Compare the quotes of I.C.7, I.F.5 and I.F.7 in a browser.
-- Every work, chapter, series, tag and feed page: addresses, HTML, redirects and status codes are from the code only. Before the reader is planned in detail, one page of each kind has to be loaded or saved by hand.
+- Series, tag and feed pages: addresses, HTML, redirects and status codes are from the code only. Before their reader is planned in detail, one page of each kind has to be loaded or saved by hand. For work and chapter pages see [what the saved pages confirm](#what-the-saved-pages-confirm).
 - That a correction moves the time stamp on the live site. The code does it: saving a chapter raises the work's `minor_version`.
 - How often the bot servers have room at other hours, whether they follow our guess at all, and whether the proposed pace works. The study covers one hour of one evening.
 - AO3's own news about scraping (2023). The copy on the site of its parent organisation was refused as well (403).

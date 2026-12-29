@@ -342,21 +342,29 @@ fn details(preface: &[Node]) -> Result<(Work, Option<usize>), Error> {
                 work.published = date("Published:").unwrap_or_default().into();
                 let updated = date("Updated:").or_else(|| date("Completed:"));
                 work.updated = updated.unwrap_or_default().into();
-                if let Some((now, planned)) = after("Chapters:").and_then(|c| c.split_once('/')) {
-                    let number = |s: &str| s.replace(',', "").parse::<usize>().ok();
-                    stated = number(now);
-                    // As AO3 decides it; "?" is no number.
-                    work.status = if stated.is_some() && stated == number(planned) {
-                        Status::Complete
-                    } else {
-                        Status::InProgress
-                    };
+                if let Some(count) = after("Chapters:") {
+                    (stated, work.status) = progress(count);
                 }
             }
             _ => {}
         }
     }
     Ok((work, stated))
+}
+
+/// How many chapters there are, and the status as AO3 decides it, from "2/5".
+/// "?" is no number.
+pub(super) fn progress(count: &str) -> (Option<usize>, Status) {
+    let Some((now, planned)) = count.split_once('/') else {
+        return (None, Status::Unknown);
+    };
+    let number = |s: &str| s.trim().replace(',', "").parse::<usize>().ok();
+    let now = number(now);
+    if now.is_some() && now == number(planned) {
+        (now, Status::Complete)
+    } else {
+        (now, Status::InProgress)
+    }
 }
 
 /// The number in a link to a work on AO3.
@@ -373,7 +381,7 @@ fn work_id(href: &str) -> Option<String> {
 
 /// "by A, B", or "by A [archived by B]" for a work brought over from another
 /// archive: then A is the author. Nobody for "by Anonymous".
-fn authors(byline: &[Node]) -> Vec<String> {
+pub(super) fn authors(byline: &[Node]) -> Vec<String> {
     let mut out: Vec<String> = vec![];
     let mut add = |name: &str| {
         if !name.is_empty() && !out.iter().any(|o| o == name) {
@@ -412,7 +420,7 @@ fn tidy(between: &str) -> String {
 }
 
 /// "Part 2 of A, Part 1 of B".
-fn series(nodes: &[Node]) -> Vec<Series> {
+pub(super) fn series(nodes: &[Node]) -> Vec<Series> {
     let mut out = vec![];
     let mut before = String::new();
     for n in nodes {
@@ -497,8 +505,8 @@ fn read_chapters(nodes: &[Node], damaged: &mut Vec<usize>) -> Result<Vec<Chapter
     Ok(out)
 }
 
-/// The language code for a name on AO3. The file has only the name.
-fn language_code(name: &str) -> Option<&'static str> {
+/// The language code for a name on AO3. A file has only the name.
+pub(super) fn language_code(name: &str) -> Option<&'static str> {
     const NAMES: &[(&str, &str)] = &[
         ("English", "en"),
         ("Русский", "ru"),
