@@ -41,18 +41,19 @@ Parts marked *planned* do not exist yet. Whoever builds one updates the page in 
 - Look in BookSplice before writing something new: `src/pack.rs` (new EPUB), `src/epub.rs` (read, edit, verify), `src/check.rs` (EPUB check), `src/html.rs` (messy HTML to XHTML), `src/webpage.rs` (AO3 details), `src/covers.rs`.
 - There is no shared library yet. Copy what is needed and name the source file and commit at the top of the copy. When the same code has to be fixed in both projects, propose moving it to BookCore. The owner decides that.
 - Reading AO3 and Ficbook pages stays in BookWeave. Each site is its own module; the rest of the program does not know about its pages.
-- Put notices for ported code and for dependencies that require them in `notices/`.
+- Put notices for ported code in `notices/`, and one named after the crate for a crate that brings C code. `tools/licences.py` adds them to the licence texts of all dependencies. It stops on a licence outside its list: a worker asks the coordinator before adding one.
 
 ## Checks
 
 Before every push:
 
 1. `python3 -B tools/repo_check.py` (links in the documentation, source files, tests and scripts of at most 1000 lines)
-2. `cargo fmt --check`
-3. `cargo clippy --all-targets --locked -- -D warnings`
-4. `cargo test --locked`
+2. `python3 -B tools/licences.py` (licences of the dependencies; writes their texts to `target/licences.txt`)
+3. `cargo fmt --check`
+4. `cargo clippy --all-targets --locked -- -D warnings`
+5. `cargo test --locked`
 
-For every pull request and for `main`, GitHub runs 1 and 2 once on Linux, and 3, 4 and a release build on Linux, Windows and macOS side by side: four checks, all of them needed for a merge. A change of documentation alone needs only the first one on the Mac.
+For every pull request and for `main`, GitHub runs 1 to 3 once on Linux, and 4, 5 and a release build on Linux, Windows and macOS side by side: four checks, all of them needed for a merge. A change of documentation alone needs only the first one on the Mac.
 
 Tests never use the network. A live check of a site is separate, done by hand, with as few requests as possible.
 
