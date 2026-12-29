@@ -7,7 +7,7 @@
 
 use super::works::to_ms;
 use super::{at, Error, Library, Listed};
-use crate::book;
+use crate::book::{self, Lang, Options};
 use crate::work::Work;
 use std::fs::{self, File};
 use std::io::{self, Write};
@@ -45,6 +45,21 @@ impl Library {
         let site = book::safe_name(site).ok_or_else(wrong)?;
         let id = book::safe_name(id).ok_or_else(wrong)?;
         Ok(self.folder.join("books").join(format!("{site}.{id}.epub")))
+    }
+
+    /// Builds the book of a saved work and puts it in place.
+    pub fn build_book(&self, site: &str, id: &str, lang: Lang) -> Result<(), Error> {
+        let Some(saved) = self.load(site, id)? else {
+            return Ok(());
+        };
+        let work = saved.work();
+        let options = Options {
+            lang,
+            modified: SystemTime::now(),
+            cover: None,
+        };
+        let epub = book::build(&work, &options)?;
+        self.put_book(&work, saved.saved, &epub).map(|_| ())
     }
 
     /// Puts a book from [`book::build`] in the place of the old one. After an

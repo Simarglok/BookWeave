@@ -11,8 +11,10 @@
 
 mod books;
 mod folder;
+mod follow;
 mod news;
 mod schema;
+mod waiting;
 mod works;
 
 #[cfg(test)]
@@ -20,7 +22,9 @@ mod tests;
 
 pub use books::{BookState, Placed};
 pub use folder::{default_folder, FOLDER_VARIABLE};
+pub use follow::{Follow, Outline, OutlineChapter, Seen, Wish};
 pub use news::{News, Place};
+pub use waiting::Loaded;
 pub(crate) use works::{from_ms, status_name, to_ms};
 pub use works::{Changes, Earlier, Listed, SavedChapter, SavedWork};
 

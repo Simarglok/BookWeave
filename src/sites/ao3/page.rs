@@ -28,6 +28,8 @@ pub struct Whole {
     pub work: Work,
     /// See [`Check::stamp`].
     pub stamp: Option<u64>,
+    /// See [`Check::words`].
+    pub words: Option<u64>,
     /// As in [`super::download::Download`].
     pub damaged_details: bool,
     pub damaged_chapters: Vec<usize>,
@@ -105,6 +107,7 @@ pub fn whole(answer: &Answer) -> Result<Whole, NoWork> {
     }
     Ok(Whole {
         stamp: stamp(&page, &parts)?,
+        words: words(parts.meta),
         work,
         damaged_details,
         damaged_chapters,

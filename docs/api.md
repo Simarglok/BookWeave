@@ -51,4 +51,4 @@ Two errors of `POST /api/files` ask for a decision. Nothing has been saved; send
 
 ## Later
 
-A call never waits for a site: its answer can take hours. Calls that need one will take the order, answer at once, and show the state in another call.
+The calls for following, checking and loading. What they need is there: [Following works](following.md). A call never waits for a site, whose answer can take hours: it takes the order, answers at once, and another call shows the state.

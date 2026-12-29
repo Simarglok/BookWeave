@@ -1,36 +1,29 @@
 //! A downloaded file becomes a saved work and its book.
 
-use super::api::{make_book, work_json};
+use super::api::work_json;
 use super::guard::parameter;
 use super::problem::Problem;
-use crate::book::{soup, timestamp, Lang};
-use crate::chapters::{identify, keep_ids, Found};
-use crate::sites::ao3::{download::Download, tree};
+use crate::book::{timestamp, Lang};
+use crate::follow::settle::{settle, Decisions};
+use crate::sites::ao3::download::Download;
 use crate::store::{Library, SavedChapter, SavedWork};
-use crate::work::{is_date, Chapter, Work};
+use crate::work::{is_date, Work};
 use axum::http::StatusCode;
 use serde_json::{json, Value};
-use std::collections::{HashMap, HashSet};
 use std::time::{Duration, SystemTime};
 
 /// What the caller has decided about the file.
 #[derive(Debug, Default, PartialEq)]
 pub struct Wishes {
-    /// By the number of the chapter in the file: the key of the saved chapter
-    /// it is, or None for a new one.
-    chapters: HashMap<usize, Option<i64>>,
+    chapters: Decisions,
     /// Take the file although a newer state of the work is saved.
     older: bool,
-}
-
-fn wrong_decision(ru: impl Into<String>, en: impl Into<String>) -> Problem {
-    Problem::new(StatusCode::BAD_REQUEST, "wrong_decision", ru, en)
 }
 
 impl Wishes {
     /// From `chapter=3:17&chapter=4:new&older=yes`.
     pub fn read(query: Option<&str>) -> Result<Self, Problem> {
-        let mut chapters = HashMap::new();
+        let mut chapters = Decisions::new();
         for (name, value) in url::form_urlencoded::parse(query.unwrap_or_default().as_bytes()) {
             if name != "chapter" {
                 continue;
@@ -44,7 +37,7 @@ impl Wishes {
             });
             let twice = |(n, s)| chapters.insert(n, s).is_some();
             if decision.is_none_or(twice) {
-                return Err(wrong_decision(
+                return Err(Problem::wrong_decision(
                     format!("Непонятное решение о главе: {value}"),
                     format!("This decision about a chapter makes no sense: {value}"),
                 ));
@@ -79,10 +72,10 @@ pub fn add(
             .with(json!({ "title": saved.details.title, "file": here, "saved": there })));
         }
     }
-    settle(library, old, &mut work, wishes)?;
+    settle(library, old, &mut work, &wishes.chapters)?;
 
     let changes = library.save(&work, now)?;
-    let built = make_book(library, &work.site, &work.id, lang);
+    let built = library.build_book(&work.site, &work.id, lang);
 
     let gone = Problem::internal;
     let saved = library.load(&work.site, &work.id)?.ok_or_else(gone)?;
@@ -151,114 +144,4 @@ fn saved_state(saved: &SavedWork) -> &str {
         .into_iter()
         .find(possible)
         .unwrap_or_default()
-}
-
-/// Gives every chapter its ID, or says which ones somebody has to decide.
-fn settle(
-    library: &Library,
-    old: &[SavedChapter],
-    work: &mut Work,
-    wishes: &Wishes,
-) -> Result<(), Problem> {
-    let texts: Vec<Chapter> = old.iter().map(|c| c.chapter.clone()).collect();
-    let found = identify(&texts, &mut work.chapters, || library.new_own_id())?.read;
-    let odd = |n: &usize| !(1..=found.len()).contains(n);
-    if let Some(n) = wishes.chapters.keys().find(|n| odd(n)) {
-        return Err(wrong_decision(
-            format!("В файле нет главы {n}."),
-            format!("The file has no chapter {n}."),
-        ));
-    }
-    let mut used = HashSet::new();
-    let mut open = vec![];
-    for (i, found) in found.iter().enumerate() {
-        let n = i + 1;
-        match (found, wishes.chapters.get(&n)) {
-            (Found::Unclear(may_be), Some(Some(key))) => {
-                let saved = may_be.iter().find(|&&s| old[s].key == *key);
-                let Some(&saved) = saved.filter(|s| used.insert(**s)) else {
-                    return Err(wrong_decision(
-                        format!("Глава {n} файла не может быть сохранённой главой {key}."),
-                        format!("Chapter {n} of the file cannot be the saved chapter {key}."),
-                    ));
-                };
-                keep_ids(&texts[saved], &mut work.chapters[i]);
-            }
-            (Found::Unclear(may_be), Some(None)) => {
-                // Saved as new by the same call before: no second copy.
-                let read = &work.chapters[i];
-                let same = |s: &&usize| {
-                    old[**s].removed.is_none()
-                        && !used.contains(*s)
-                        && same_texts(&texts[**s], read)
-                };
-                if let Some(&saved) = may_be.iter().find(same) {
-                    used.insert(saved);
-                    keep_ids(&texts[saved], &mut work.chapters[i]);
-                } else {
-                    work.chapters[i].own_id = Some(library.new_own_id()?);
-                }
-            }
-            (Found::Unclear(may_be), None) => open.push((i, may_be)),
-            // The file was handed over again after it had been saved.
-            (Found::Known { saved, .. }, Some(Some(key))) if old[*saved].key == *key => {}
-            (
-                Found::Known {
-                    renamed: false,
-                    corrected: false,
-                    ..
-                },
-                Some(None),
-            ) => {}
-            (_, Some(_)) => {
-                return Err(wrong_decision(
-                    format!("О главе {n} нечего решать. Передайте файл без решения о ней."),
-                    format!("There is nothing to decide about chapter {n}. Hand over the file without a decision about it."),
-                ));
-            }
-            (_, None) => {}
-        }
-    }
-    if open.is_empty() {
-        return Ok(());
-    }
-    let chapters = open.iter().map(|(i, may_be)| {
-        let candidates = may_be.iter().filter(|s| !used.contains(*s)).map(|&s| {
-            let mut c = shown(s + 1, &old[s].chapter);
-            c["key"] = old[s].key.into();
-            c["removed"] = old[s].removed.is_some().into();
-            c
-        });
-        let candidates: Vec<Value> = candidates.collect();
-        let mut chapter = shown(i + 1, &work.chapters[*i]);
-        chapter["candidates"] = candidates.into();
-        chapter
-    });
-    Err(Problem::new(
-        StatusCode::CONFLICT,
-        "unclear_chapters",
-        "Не ясно, какие это главы: уже сохранённые или новые. Ничего не сохранено. Выберите и передайте файл ещё раз.",
-        "It is not clear whether these chapters are saved ones or new. Nothing was saved. Choose, and hand over the file again.",
-    )
-    .with(json!({ "title": work.title, "chapters": chapters.collect::<Vec<_>>() })))
-}
-
-/// The same but for the IDs.
-fn same_texts(a: &Chapter, b: &Chapter) -> bool {
-    let texts = |c: &Chapter| Chapter {
-        site_id: None,
-        own_id: None,
-        ..c.clone()
-    };
-    texts(a) == texts(b)
-}
-
-/// Enough of a chapter to recognise it.
-fn shown(number: usize, chapter: &Chapter) -> Value {
-    let text = tree::text(&soup::parse(&chapter.body));
-    let mut begins: String = text.chars().take(200).collect();
-    if begins.len() < text.len() {
-        begins.push('…');
-    }
-    json!({ "number": number, "title": chapter.title, "begins": begins })
 }
