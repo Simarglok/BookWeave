@@ -1,6 +1,7 @@
 //! Saving and loading works.
 
-use super::{news, Error, Library, News};
+use super::{follow, news, waiting};
+use super::{Error, Follow, Library, Loaded, News, Outline, OutlineChapter};
 use crate::book;
 use crate::chapters::name;
 use crate::work::{Chapter, Series, Status, Work};
@@ -103,8 +104,68 @@ impl Library {
             .db
             .transaction_with_behavior(TransactionBehavior::Immediate)?;
         let changes = write(&change, work, to_ms(now))?;
+        // A file says nothing about the state of the site.
+        follow::forget_comparison(&change, &work.site, &work.id)?;
         change.commit()?;
         Ok(changes)
+    }
+
+    /// The same for a work loaded from its site as it was at `loaded.at`.
+    /// `follow` is saved with it, and the site's state that belongs to the
+    /// saved texts.
+    pub fn save_loaded(
+        &mut self,
+        loaded: &Loaded,
+        follow: &Follow,
+        now: SystemTime,
+    ) -> Result<Changes, Error> {
+        let work = &loaded.work;
+        checked(work)?;
+        let change = self
+            .db
+            .transaction_with_behavior(TransactionBehavior::Immediate)?;
+        let changes = write(&change, work, to_ms(now))?;
+        let Some((key, _, _)) = details(&change, &work.site, &work.id)? else {
+            return Err(Error::Damaged("a work that was just saved".into()));
+        };
+        let damaged = |c: &SavedChapter| {
+            loaded.damaged_chapters.iter().any(|&i| {
+                let read = work.chapters.get(i).and_then(|r| r.site_id.as_ref());
+                read.is_some() && read == c.chapter.site_id.as_ref()
+            })
+        };
+        let saved = chapters(&change, key)?;
+        let damaged = saved.iter().filter(|c| damaged(c)).map(|c| c.key).collect();
+        follow::put(&change, &follow.compared(loaded, damaged))?;
+        waiting::remove(&change, &work.site, &work.id)?;
+        change.commit()?;
+        Ok(changes)
+    }
+
+    /// The chapters without their texts, and the status. None when there is
+    /// no such work.
+    pub fn outline(&self, site: &str, id: &str) -> Result<Option<Outline>, Error> {
+        let sql = "SELECT key, status FROM works WHERE site = ?1 AND id = ?2";
+        let found = self.db.query_row(sql, [site, id], |row| {
+            Ok((row.get::<_, i64>(0)?, row.get::<_, String>(1)?))
+        });
+        let Some((key, status)) = found.optional()? else {
+            return Ok(None);
+        };
+        let sql = "SELECT key, site_id, removed_at IS NOT NULL FROM chapters
+            WHERE work = ?1 ORDER BY position, key";
+        let mut rows = self.db.prepare(sql)?;
+        let chapters = rows.query_map([key], |row| {
+            Ok(OutlineChapter {
+                key: row.get(0)?,
+                site_id: row.get(1)?,
+                removed: row.get(2)?,
+            })
+        })?;
+        Ok(Some(Outline {
+            status: status_named(&status)?,
+            chapters: chapters.collect::<Result<_, _>>()?,
+        }))
     }
 
     /// None when there is no such work.
@@ -535,7 +596,7 @@ const STATUS: [(Status, &str); 4] = [
     (Status::OnHold, "on-hold"),
 ];
 
-fn status_named(name: &str) -> Result<Status, Error> {
+pub(super) fn status_named(name: &str) -> Result<Status, Error> {
     let found = STATUS.iter().find(|(_, n)| *n == name);
     let wrong = || Error::Damaged(format!("the status {name}"));
     Ok(found.ok_or_else(wrong)?.0)

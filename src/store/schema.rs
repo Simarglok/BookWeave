@@ -102,6 +102,45 @@ CREATE TABLE news (
     PRIMARY KEY (chapter, kind)
 ) STRICT, WITHOUT ROWID;
 ",
+    "
+-- What BookWeave knows of a work on its site, see follow.rs. A work stands here once the
+-- user has followed, checked or loaded it, perhaps before it is in the table works.
+CREATE TABLE follows (
+    site TEXT NOT NULL,
+    id TEXT NOT NULL,
+    followed INTEGER NOT NULL, -- 0 or 1
+    wanted TEXT, -- check, load: the order of the user that waits
+    wanted_at INTEGER NOT NULL,
+    lang TEXT NOT NULL, -- ru, en: for the book that is built then
+    retry_at INTEGER NOT NULL, -- the order is not tried before
+    tries INTEGER NOT NULL, -- attempts in a row that failed for a reason that may pass
+    next_check INTEGER NOT NULL,
+    asked_at INTEGER, -- the last request
+    checked_at INTEGER, -- when seen_* were read
+    seen_stamp INTEGER,
+    seen_words INTEGER,
+    seen_chapters TEXT, -- IDs with a space between them; NULL: the page did not name any
+    compared_at INTEGER, -- when the saved texts were last those of the site
+    stamp INTEGER, -- of that time
+    words INTEGER,
+    damaged_details INTEGER NOT NULL,
+    damaged_chapters TEXT NOT NULL, -- keys of chapters with a space between them
+    problem TEXT,
+    problem_detail TEXT NOT NULL,
+    PRIMARY KEY (site, id)
+) STRICT, WITHOUT ROWID;
+-- Loaded works that are not saved yet: the user has to say which chapter is which.
+CREATE TABLE waiting_works (
+    site TEXT NOT NULL,
+    id TEXT NOT NULL,
+    loaded TEXT NOT NULL, -- JSON, see waiting.rs
+    PRIMARY KEY (site, id)
+) STRICT;
+CREATE TABLE settings (
+    name TEXT PRIMARY KEY,
+    value TEXT NOT NULL
+) STRICT, WITHOUT ROWID;
+",
 ];
 
 fn number(db: &Connection, pragma: &str) -> Result<i64, Error> {
