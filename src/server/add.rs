@@ -21,6 +21,11 @@ pub struct Wishes {
 }
 
 impl Wishes {
+    /// Only what was decided about chapters.
+    pub fn chapters(self) -> Decisions {
+        self.chapters
+    }
+
     /// From `chapter=3:17&chapter=4:new&older=yes`.
     pub fn read(query: Option<&str>) -> Result<Self, Problem> {
         let mut chapters = Decisions::new();

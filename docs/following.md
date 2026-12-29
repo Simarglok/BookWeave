@@ -1,6 +1,6 @@
 # Following works
 
-How `src/follow/` checks and loads works. For the calls of the page ([issue 20](https://github.com/Simarglok/BookWeave/issues/20)) there is one interface, `Follower`, in the server as `Shared::follower`. Nothing calls it yet, so today's program sends no request to a site.
+How `src/follow/` checks and loads works. There is one interface, `Follower`, in the server as `Shared::follower`. The [API](api.md#works-on-their-sites) and with it the page call it (`src/server/following.rs`). Without an order or a followed work, no request is sent to a site.
 
 ## The interface
 
@@ -32,6 +32,29 @@ No call waits for a site: it takes the order and returns. Ask for the state afte
 | After a lost connection, an error of the server or half a page | Again after 15 minutes, 1, 4, 12 and 24 hours; then an order is dropped and a check waits for its next day |
 
 An order of the user goes before checks. The [pace](sites/ao3.md#pace) of the queue holds for all.
+
+What a button of the page asks for, when AO3 lets it:
+
+| Button | Requests |
+| --- | --- |
+| "Add" with a link | Loads the work, as above. A saved work that was not followed is checked instead when a check is due; one already in the list: none, unless it could not be loaded before |
+| "Update", "Try again" | Loads the work |
+| "Check now" | One check |
+| "Follow" | A check, when one is due |
+| "Allow…" for works for adults | Loads that work. All other followed works that were refused for this reason are loaded, if not saved yet, or checked |
+| "Stop following", "Cancel", "Remove", "Answer", "Download EPUB", "Build the book", adding a file, the settings without a new yes for adults | None. Stopping takes back a request that has not been sent. After an answer that came later than the next check, a followed work is due for one |
+
+The list the page asks for from time to time comes from the database, never from the site.
+
+## Trying it without the site
+
+`src/server/tests/by_hand.rs` runs the real server and page with an invented AO3: new chapters, a possible correction, a removed chapter, a question, works for adults and for registered users, a vanished work, a damaged page. It exists only in the tests, so the program itself cannot be started with it, and it can reach no site.
+
+```sh
+cargo test --locked --lib invented_site -- --ignored --nocapture
+```
+
+`BOOKWEAVE_SITE=busy`, `full` or `offline` before it chooses another state of the site.
 
 ## What is kept
 

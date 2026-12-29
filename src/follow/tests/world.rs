@@ -25,6 +25,11 @@ pub fn text(word: &str) -> String {
 /// A work on the invented site.
 #[derive(Clone)]
 pub struct There {
+    /// As text: the page escapes it, as AO3 does.
+    pub title: String,
+    pub author: &'static str,
+    /// Asks visitors first, see [`adult_page`].
+    pub adult: bool,
     pub stamp: u64,
     pub complete: bool,
     /// Planned with one chapter: no heading, no ID.
@@ -38,6 +43,9 @@ impl There {
             .iter()
             .map(|(id, title, word)| (*id, *title, text(word)));
         Self {
+            title: String::new(),
+            author: "ink_otter",
+            adult: false,
             stamp: 1000,
             complete: false,
             single: false,
@@ -69,10 +77,15 @@ impl There {
             let title = if title.is_empty() { String::new() } else { format!(": {title}") };
             format!("<div class=\"chapter\"><div class=\"chapter preface group\"><h3 class=\"title\"><a href=\"/works/{id}/chapters/{chapter}\">Chapter {}</a>{title}</h3></div><div class=\"userstuff module\">{text}</div></div>", i + 1)
         }).collect();
+        let title = match self.title.as_str() {
+            "" => format!("Lamp {id}"),
+            title => title.replace('&', "&amp;").replace('<', "&lt;"),
+        };
+        let author = self.author;
         outer(&format!(
             r##"<div class="work"><ul class="work navigation actions">{menu}<li class="download"><a href="/downloads/{id}/Lamp.html?updated_at={}">HTML</a></li></ul>
 <div class="wrapper"><dl class="work meta group"><dt class="stats">Stats:</dt><dd class="stats"><dl class="stats"><dt class="published">Published:</dt><dd class="published">2026-01-31</dd><dt class="words">Words:</dt><dd class="words">1,234</dd><dt class="chapters">Chapters:</dt><dd class="chapters">{count}/{planned}</dd></dl></dd></dl></div>
-<div id="work-skin"><div id="workskin"><div class="preface group"><h2 class="title heading">Lamp {id}</h2><h3 class="byline heading"><a rel="author" href="/users/a/pseuds/a">ink_otter</a></h3></div><div id="chapters">{chapters}</div></div></div></div>
+<div id="work-skin"><div id="workskin"><div class="preface group"><h2 class="title heading">{title}</h2><h3 class="byline heading"><a rel="author" href="/users/a/pseuds/a">{author}</a></h3></div><div id="chapters">{chapters}</div></div></div></div>
 <div id="feedback"><p>A comment.</p></div>"##,
             self.stamp
         ))
@@ -101,6 +114,8 @@ pub fn adult_page() -> Page {
 #[derive(Default)]
 pub struct Site {
     pub works: BTreeMap<String, There>,
+    /// These works answer with something else.
+    pub instead: BTreeMap<String, Page>,
     /// These answers come first.
     pub first: VecDeque<Page>,
     /// And as long as there is one, this.
@@ -117,9 +132,15 @@ impl Site {
         let (path, query) = path.split_once('?').unwrap_or((path, ""));
         let parts: Vec<&str> = path.split('/').skip(2).collect();
         let id = parts[0];
+        if let Some(page) = self.instead.get(id) {
+            return page.clone();
+        }
         let Some(work) = self.works.get(id) else {
             return html(404, "");
         };
+        if work.adult && !query.contains("view_adult=true") {
+            return adult_page();
+        }
         let all: Vec<usize> = (0..work.chapters.len()).collect();
         let first = work.chapters[0].0;
         match parts[1..] {
@@ -172,7 +193,7 @@ pub fn at(ms: u64) -> SystemTime {
 /// The program while it runs.
 struct Running {
     library: Arc<Mutex<Library>>,
-    follower: Follower,
+    follower: Arc<Follower>,
     worker: Worker,
     queue: ByHand,
 }
@@ -196,10 +217,14 @@ impl Test {
         let n = NUMBER.fetch_add(1, SeqCst);
         let name = format!("bookweave-follow-{}-{n}", std::process::id());
         let folder = std::env::temp_dir().join(name);
+        Self::within(folder, START)
+    }
+    /// The folder is emptied now and removed at the end.
+    pub fn within(folder: PathBuf, start: u64) -> Self {
         let _ = std::fs::remove_dir_all(&folder);
         let site = Arc::new(Mutex::new(Site::default()));
         let answers = site.clone();
-        let world = World::new(START, move |path| answers.lock().unwrap().answer(path));
+        let world = World::new(start, move |path| answers.lock().unwrap().answer(path));
         let mut test = Self {
             site,
             world,
@@ -229,7 +254,11 @@ impl Test {
         let library = Arc::new(Mutex::new(Library::open(&self.folder).unwrap()));
         let queue = ByHand::open(&self.world);
         let clock = Box::new(Time(self.world.clone()));
-        let follower = Follower::idle(library.clone(), Box::new(queue.clone()), clock);
+        let follower = Arc::new(Follower::idle(
+            library.clone(),
+            Box::new(queue.clone()),
+            clock,
+        ));
         self.running = Some(Running {
             worker: Worker::new(follower.core.clone()),
             library,
@@ -240,6 +269,20 @@ impl Test {
     pub fn restart(&mut self) {
         self.close();
         self.open();
+    }
+
+    /// What the server needs.
+    pub fn parts(&self) -> (Arc<Mutex<Library>>, Arc<Follower>) {
+        let running = self.running.as_ref().unwrap();
+        (running.library.clone(), running.follower.clone())
+    }
+    /// Does one thing. Until when there is nothing more to do; 0: look again.
+    pub fn step(&mut self) -> u64 {
+        let running = self.running.as_mut().unwrap();
+        let follower = running.worker.step().map_or(u64::MAX, |t| {
+            t.duration_since(UNIX_EPOCH).unwrap().as_millis() as u64
+        });
+        running.queue.step().map_or(0, |queue| queue.min(follower))
     }
 
     pub fn follower(&self) -> &Follower {
@@ -281,17 +324,10 @@ impl Test {
     /// Lets the program run for so long.
     pub fn run(&mut self, time: u64) {
         let end = self.now() + time;
-        let running = self.running.as_mut().unwrap();
         loop {
-            let now = self.world.now.load(SeqCst);
-            let follower = running.worker.step().map_or(u64::MAX, |t| {
-                t.duration_since(UNIX_EPOCH).unwrap().as_millis() as u64
-            });
-            let Some(queue) = running.queue.step() else {
-                continue;
-            };
-            // Another look after a request that was just handed over.
-            let next = follower.min(queue).max(now + 1);
+            let now = self.now();
+            // Another look after a request that was just handed over or sent.
+            let next = self.step().max(now + 1);
             if next > end {
                 self.world.now.store(end, SeqCst);
                 return;
@@ -328,6 +364,8 @@ impl Test {
 
     /// Saves a work as a downloaded file gives it: without IDs of the site.
     pub fn save_file(&self, id: &str, chapters: &[(&str, &str)]) {
+        let there = self.site.lock().unwrap().works.get(id).cloned();
+        let there = there.filter(|w| !w.title.is_empty());
         let mut library = self.library();
         let chapters = chapters
             .iter()
@@ -344,8 +382,10 @@ impl Test {
             site: "ao3".into(),
             id: id.into(),
             link: format!("https://archiveofourown.org/works/{id}"),
-            title: format!("Lamp {id}"),
-            authors: vec!["ink_otter".into()],
+            title: there
+                .as_ref()
+                .map_or(format!("Lamp {id}"), |w| w.title.clone()),
+            authors: vec![there.map_or("ink_otter", |w| w.author).into()],
             status: Status::InProgress,
             published: "2026-01-31".into(),
             chapters: chapters.collect(),

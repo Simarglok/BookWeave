@@ -1,13 +1,16 @@
-// The list of works: add a file, see what is new, download the book.
+// The list of works: add a link or a file, see what is new, update and download
+// the book. What is asked of a site only gives an order there (docs/following.md);
+// the list then tells what has become of it.
 
 import { TEXTS } from "./texts.js";
-import { askChapters, askOlder, el } from "./questions.js";
+import { askAdult, askChapters, askOlder, askSettings, el } from "./questions.js";
 
 const byId = (id) => document.getElementById(id);
 const KINDS = ["added", "corrected", "removed", "returned"];
 
 let lang, t;
-let works = null; // null until the first answer
+// Null until the first answer: { works, links, site, loads_adult }.
+let list = null;
 let trouble = ""; // why there is no list
 const open = new Set(); // rows that are open
 const running = new Map(); // row → what is being done with it
@@ -17,8 +20,13 @@ const key = (work) => `${work.site}/${work.id}`;
 
 // Language
 
+const chosenLanguage = () => {
+  const chosen = localStorage.getItem("language");
+  return chosen in TEXTS ? chosen : "";
+};
+
 function chooseLanguage() {
-  const chosen = localStorage.getItem("language") ?? "";
+  const chosen = chosenLanguage();
   const system = navigator.languages.map((l) => l.slice(0, 2).toLowerCase());
   lang = chosen in TEXTS ? chosen : (system.find((l) => l in TEXTS) ?? "en");
   t = TEXTS[lang];
@@ -26,8 +34,7 @@ function chooseLanguage() {
   for (const place of document.querySelectorAll("[data-text]")) {
     place.textContent = t[place.dataset.text];
   }
-  byId("language").value = chosen in TEXTS ? chosen : "";
-  byId("language").setAttribute("aria-label", t.language);
+  byId("link").placeholder = t.link;
 }
 
 /** A site's date for the user; one that does not exist as it is. */
@@ -35,6 +42,22 @@ function day(date) {
   const time = new Date(date);
   if (isNaN(time)) return date;
   return new Intl.DateTimeFormat(lang, { dateStyle: "long", timeZone: "UTC" }).format(time);
+}
+
+/** Days from today, by the calendar here. */
+function daysTo(time) {
+  const midnight = (date) => new Date(date).setHours(0, 0, 0, 0);
+  return Math.round((midnight(time) - midnight(Date.now())) / 86_400_000);
+}
+
+/** "tomorrow at 9:40 PM", "2 January at ...". */
+function moment(iso) {
+  const time = new Date(iso);
+  const clock = new Intl.DateTimeFormat(lang, { timeStyle: "short" }).format(time);
+  const near = t.at[daysTo(time)];
+  if (near) return `${near} ${clock}`;
+  const date = new Intl.DateTimeFormat(lang, { day: "numeric", month: "long" }).format(time);
+  return `${date} ${t.at.other} ${clock}`;
 }
 
 // The server
@@ -66,15 +89,63 @@ async function whole(reading) {
   }
 }
 
+let asked = 0;
+
 async function load() {
+  asked += 1;
+  const mine = asked;
+  let answer = null;
+  let why = "";
   try {
-    ({ works } = await whole((await call("/api/works")).json()));
-    trouble = "";
+    answer = await whole((await call("/api/works")).json());
   } catch (error) {
-    works = null;
-    trouble = error.message;
+    why = error.message;
   }
+  // A later call knows more.
+  if (mine !== asked) return;
+  if (answer && list) announce(list, answer);
+  list = answer;
+  trouble = why;
   show();
+  lookAgain();
+}
+
+let timer;
+
+/** Orders are carried out without this page, so it looks from time to time:
+ * often only while something may arrive soon, and never when nobody sees it. */
+function lookAgain() {
+  clearTimeout(timer);
+  if (document.hidden) return;
+  const all = list ? [...list.works, ...list.links].map((work) => work.follow) : [];
+  let wait = 60_000;
+  if (list && !all.some((f) => f.followed || f.wanted)) return;
+  if (list?.site.state === "free" && all.some((f) => f.wanted && !f.next)) wait = 5_000;
+  if (list?.site.until) {
+    const rest = new Date(list.site.until) - Date.now() + 2_000;
+    wait = Math.max(5_000, Math.min(wait, rest));
+  }
+  timer = setTimeout(() => (running.size ? lookAgain() : load()), wait);
+}
+
+const withdrawn = new Set(); // rows whose order the user has just taken back
+
+/** Tells screen readers which orders are done. Everybody else sees the row. */
+function announce(before, now) {
+  const wanted = new Map([...before.works, ...before.links].map((w) => [key(w), w.follow.wanted]));
+  const done = [...now.works, ...now.links].filter(
+    (w) => wanted.get(key(w)) && !w.follow.wanted && !withdrawn.has(key(w)),
+  );
+  withdrawn.clear();
+  if (done.length) byId("said").textContent = done.map((w) => `${name(w)}: ${outcome(w, wanted.get(key(w)))}.`).join(" ");
+}
+
+function outcome(work, wanted) {
+  const { question, problem } = work.follow;
+  if (question) return t.needsAnswer;
+  if (problem) return problem.message.replace(/\.$/, "");
+  if (wanted === "check") return found(work).join(", ") || t.nothingOnSite;
+  return counts(work.news).join(", ") || t.noNews;
 }
 
 // Messages
@@ -94,6 +165,35 @@ function tell(text, { warn = false, more = [] } = {}) {
   };
   byId("notices").append(notice);
   return notice;
+}
+
+// Adding a link
+
+/** An empty text takes the error away. */
+function linkError(text) {
+  byId("link-error").textContent = text;
+  if (text) byId("link").setAttribute("aria-invalid", "true");
+  else byId("link").removeAttribute("aria-invalid");
+}
+
+let sending = false;
+
+async function addLink() {
+  if (sending) return;
+  sending = true;
+  linkError("");
+  clear();
+  try {
+    const sent = await call("/api/links", [], { method: "POST", body: byId("link").value });
+    const answer = await whole(sent.json());
+    byId("link").value = "";
+    tell(answer.known ? t.linkKnown : answer.saved ? t.linkFollowed : t.linkNew);
+  } catch (error) {
+    linkError(error.message);
+    byId("link").focus();
+  }
+  sending = false;
+  await load();
 }
 
 // Adding files, one after another
@@ -178,6 +278,7 @@ function report(answer) {
 /** One thing at a time with a row. */
 async function withRow(work, doing, task) {
   if (running.has(key(work))) return;
+  const focused = document.activeElement?.dataset.focus;
   clear();
   running.set(key(work), doing);
   show();
@@ -188,6 +289,8 @@ async function withRow(work, doing, task) {
   }
   running.delete(key(work));
   await load();
+  // A question returns the focus to a button that is not there any more.
+  if (focused && document.activeElement === document.body) focusOn(focused);
 }
 
 const address = (work) => `/api/works/${encodeURIComponent(work.site)}/${encodeURIComponent(work.id)}`;
@@ -212,7 +315,45 @@ const build = (work) =>
     tell(t.built(work.title));
   });
 
+/** An order about the work on its site. The server only takes it. */
+const order = (work, action, path = action, method = "POST") =>
+  withRow(work, action, async () => {
+    await call(`${address(work)}/${path}`, [], { method });
+    if (method === "DELETE") withdrawn.add(key(work));
+  });
+
+const answer = (work) =>
+  withRow(work, "answer", async () => {
+    let question = await whole((await call(`${address(work)}/question`)).json());
+    for (;;) {
+      // Without chapters nothing is unclear any more, and the answer saves the work.
+      const chosen = question.chapters.length ? await askChapters(t, question, t.inLoaded) : [];
+      if (!chosen) return;
+      try {
+        await call(`${address(work)}/question`, chosen.map((c) => ["chapter", c]), { method: "POST" });
+        return tell(t.answered(question.title));
+      } catch (error) {
+        if (error.code !== "unclear_chapters") throw error;
+        question = error.more;
+      }
+    }
+  });
+
+/** With a work: loads it too, in the same call, so that nothing else is asked for it. */
+const setAdult = async (yes, work) => {
+  const load = work ? [["load", key(work)]] : [];
+  await call("/api/settings", [["adult", yes ? "yes" : "no"], ...load], { method: "POST" });
+  tell(yes ? t.adultOn : t.adultOff);
+};
+
+const allowAdult = (work) =>
+  withRow(work, "allow", async () => {
+    if (await askAdult(t)) await setAdult(true, work);
+  });
+
 // The list
+
+const name = (work) => work.title ?? t.unloaded(work.id);
 
 const chapterLine = (c) => el("li", { dir: "auto" }, c.title || t.chapter(c.number));
 
@@ -223,7 +364,8 @@ function news(work) {
   const tags = fresh ? [t.newBook, ...counts({ ...lists, added: [] })] : counts(lists);
   if (!tags.length) {
     // Beside "The book is not up to date" this would only confuse.
-    return t.states[work.book.state] ? null : el("p", { className: "muted quiet" }, t.noNews);
+    const more = found(work).length || work.follow.question || problemOf(work);
+    return t.states[work.book.state] || more ? null : el("p", { className: "muted quiet" }, t.noNews);
   }
   const details = el(
     "details",
@@ -250,30 +392,147 @@ function news(work) {
   return details;
 }
 
+const ACTIONS = {
+  download,
+  build,
+  answer,
+  allow: allowAdult,
+  update: (work) => order(work, "update", "load"),
+  check: (work) => order(work, "check"),
+  follow: (work) => order(work, "follow"),
+  unfollow: (work) => order(work, "unfollow", "follow", "DELETE"),
+};
+
+function button(work, action, text, { look = "", off = false } = {}) {
+  const doing = running.get(key(work));
+  const label = (doing === action && { download: t.downloading, build: t.building }[action]) || text;
+  const disabled = off || Boolean(doing);
+  return el(
+    "button",
+    {
+      type: "button",
+      className: look,
+      "aria-label": t.of(label, name(work)),
+      "aria-disabled": String(disabled),
+      "data-focus": `${key(work)} ${action}`,
+      onclick: () => disabled || ACTIONS[action](work),
+    },
+    label,
+  );
+}
+
+const muted = (text) => el("p", { className: "muted" }, text);
+
+/** What the site has and the book does not. */
+function found(work) {
+  const { found: there } = work.follow;
+  if (!there) return [];
+  const lines = ["new", "gone", "returned"].filter((k) => there[k]).map((k) => t.onSite[k](there[k]));
+  return there.possible_correction ? [...lines, t.onSite.possible_correction] : lines;
+}
+
+/** The problem of the work itself. That of the site is told once for all. */
+function problemOf(work) {
+  const { problem } = work.follow;
+  if (!problem) return null;
+  // Allowed since then, and not asked for again.
+  if (problem.code === "adult" && list.loads_adult) return { ...problem, message: t.adultAgain };
+  return problem.of_the_site && goesOn(work) ? null : problem;
+}
+
+/** BookWeave tries again on its own. */
+const goesOn = ({ follow, title }) => Boolean(follow.wanted || (follow.followed && title !== undefined));
+
+/** What is known of the work on its site: found, waiting, failed. */
+function onSite(work) {
+  const { follow } = work;
+  const there = found(work);
+  const problem = problemOf(work);
+  const parts = [];
+  const tag = (text, look) => el("span", { className: `tag ${look}` }, text);
+  if (there.length) {
+    parts.push(el("span", { className: "tags" }, ...there.map((text) => tag(text, "there"))));
+    const { gone } = follow.found;
+    const more = there.length > (gone ? 1 : 0);
+    const updates = !follow.wanted && !follow.question && problem?.code !== "adult";
+    if (more && updates) parts.push(muted(t.notInBook));
+    if (gone) parts.push(muted(t.keepsGone(gone)));
+  }
+  if (follow.question) parts.push(el("div", {}, tag(t.needsAnswer, "warn"), muted(t.needsAnswerWhy)));
+  if (follow.wanted) {
+    // A time that has passed: the site itself makes it wait, see the line above the list.
+    const failed = follow.problem && new Date(follow.next ?? 0) > Date.now();
+    const next = failed ? muted(`${t.lastFailed} ${t.nextTry(moment(follow.next))}`) : null;
+    parts.push(el("div", {}, tag(t.waits[follow.wanted], ""), next));
+  } else if (problem) {
+    const needs = problem.code === "adult" && !list.loads_adult ? t.needsAdult : t.failed;
+    parts.push(el("div", {}, tag(needs, "warn"), muted(problem.message)));
+  } else if (follow.problem?.of_the_site) {
+    parts.push(muted(t.lastFailed));
+  }
+  if (follow.damaged) {
+    const { details, chapters } = follow.damaged;
+    const places = [details && t.details, chapters.length && t.lostChapters(chapters)].filter(Boolean);
+    parts.push(muted(t.lostEmail(places.join(", "))));
+  }
+  return parts.length ? el("div", { className: "on-site" }, ...parts) : null;
+}
+
+/** Quiet: whether BookWeave looks for new chapters, and when it did. */
+function following(work) {
+  const { follow } = work;
+  const quiet = (action, text, off) => button(work, action, text, { look: "quiet", off });
+  if (!follow.followed) {
+    const cancel = follow.wanted ? quiet("unfollow", t.cancelOrder) : null;
+    return el("div", { className: "following" }, muted(t.notFollowed), quiet("follow", t.follow), cancel);
+  }
+  const says = [follow.checked ? t.checked(moment(follow.checked)) : t.followed];
+  if (follow.checked && !follow.compared && !follow.question) says.push(t.fromFile);
+  return el(
+    "div",
+    { className: "following" },
+    muted(says.join(" ")),
+    quiet("check", t.check, Boolean(follow.wanted)),
+    quiet("unfollow", t.unfollow),
+  );
+}
+
+/** A link whose work has not been loaded yet. */
+function linkRow(work) {
+  const { follow } = work;
+  const actions = [];
+  if (follow.problem?.code === "adult" && !list.loads_adult) actions.push(button(work, "allow", t.allowAdult, { look: "primary" }));
+  else if (follow.question) actions.push(button(work, "answer", t.answer, { look: "primary" }));
+  else if (!follow.wanted) actions.push(button(work, "update", t.tryAgain));
+  actions.push(button(work, "unfollow", t.remove));
+  return el(
+    "li",
+    { className: "row" },
+    el("div", {}, el("h2", {}, name(work)), muted(t.unloadedAbout), onSite(work)),
+    el("div", { className: "actions" }, ...actions),
+  );
+}
+
+/** What to do with the work on its site. */
+function siteButton(work) {
+  const { follow } = work;
+  if (follow.question) return button(work, "answer", t.answer, { look: "primary" });
+  if (follow.wanted === "load") return button(work, "update", t.queued, { off: true });
+  if (follow.problem?.code === "adult" && !list.loads_adult) return button(work, "allow", t.allowAdult);
+  return button(work, "update", t.update, { look: found(work).length ? "primary" : "" });
+}
+
 function row(work) {
   const { state, message } = work.book;
-  const doing = running.get(key(work));
-  const button = (action, text, primary) => {
-    const label = doing === action ? { download: t.downloading, build: t.building }[action] : text;
-    return el(
-      "button",
-      {
-        type: "button",
-        className: primary ? "primary" : "",
-        "aria-label": t.of(label, work.title),
-        "aria-disabled": String(Boolean(doing)),
-        "data-focus": `${key(work)} ${action}`,
-        onclick: () => (action === "build" ? build(work) : download(work)),
-      },
-      label,
-    );
-  };
+  // One button stands out: what brings the user on.
+  const there = work.follow.question || (found(work).length && work.follow.wanted !== "load");
+  const main = (action, text, primary) => button(work, action, text, { look: primary && !there ? "primary" : "" });
   const buttons = {
-    ready: () => [button("download", t.download, true)],
-    waiting: () => [button("download", t.download, true)],
-    outdated: () => [button("build", t.build, true), button("download", t.downloadOld)],
-    missing: () => [button("build", t.build, true)],
-    unreadable: () => [button("build", t.build, true)],
+    ready: () => [main("download", t.download, true)],
+    waiting: () => [main("download", t.download, true)],
+    outdated: () => [main("build", t.build, true), main("download", t.downloadOld)],
+    missing: () => [main("build", t.build, true)],
+    unreadable: () => [main("build", t.build, true)],
   };
   const says = t.states[state];
   const about = [
@@ -299,8 +558,10 @@ function row(work) {
           // For the others the words above say it all.
           state === "unreadable" ? el("p", { className: "muted" }, message) : null,
         ),
+      onSite(work),
+      following(work),
     ),
-    el("div", { className: "actions" }, ...buttons[state]()),
+    el("div", { className: "actions" }, siteButton(work), ...buttons[state]()),
   );
 }
 
@@ -309,37 +570,74 @@ function content() {
     const retry = el("button", { type: "button", onclick: load, "data-focus": "retry" }, t.retry);
     return el("div", { className: "card empty", role: "alert" }, el("p", {}, trouble), retry);
   }
-  if (works.length) return el("ul", { className: "card", role: "list" }, ...works.map(row));
+  const { works, links } = list;
+  if (works.length || links.length) {
+    return el("ul", { className: "card", role: "list" }, ...links.map(linkRow), ...works.map(row));
+  }
   return el(
     "div",
     { className: "card empty" },
     el("h2", {}, t.emptyTitle),
+    el("p", {}, t.emptyFirst),
     el("p", {}, t.emptyIntro),
     el("ol", {}, ...t.emptySteps.map((step) => el("li", {}, step))),
-    el("p", {}, t.emptyLater),
   );
 }
 
+/** One line for the whole site: why it takes so long, and until when. */
+function siteLine() {
+  const place = byId("site");
+  const says = [];
+  if (list) {
+    const { state, until, message } = list.site;
+    const all = [...list.works, ...list.links].map((work) => work.follow);
+    const waits = all.filter((f) => f.wanted);
+    // Some messages end with a detail of the system.
+    if (message) says.push(/[.!?]$/.test(message) ? message : `${message}.`);
+    // Without a wait of the site itself, each order has its own next attempt.
+    const next = waits.filter((f) => f.problem?.of_the_site && new Date(f.next ?? 0) > Date.now()).map((f) => f.next).sort()[0];
+    if (message && !until && next) says.push(t.nextTry(moment(next)));
+    if (until) says.push((state === "given_up" ? t.notBefore : t.nextTry)(moment(until)));
+    if (waits.length && state !== "stopped") says.push(message ? t.hours : t.asking, t.mayClose);
+    place.classList.toggle("warn", Boolean(message));
+  }
+  // A screen reader reads every change aloud.
+  const text = says.join(" ");
+  if (place.textContent !== text) place.textContent = text;
+}
+
 function show() {
-  if (!works && !trouble) return;
-  const now = JSON.stringify([lang, works, trouble, [...running]]);
+  if (!list && !trouble) return;
+  siteLine();
+  // With the day, for "today", and with the attempts whose time has passed.
+  const passed = list?.works.concat(list.links).map((w) => new Date(w.follow.next ?? 0) <= Date.now());
+  const now = JSON.stringify([lang, list, trouble, [...running], new Date().toDateString(), passed]);
   if (now === shown) return;
   shown = now;
   const books = byId("books");
   const focused = books.contains(document.activeElement) ? document.activeElement.dataset.focus : null;
   books.replaceChildren(content());
-  if (focused) {
-    const all = [...books.querySelectorAll("[data-focus]")];
-    const [row] = focused.split(" ");
-    const same = all.find((e) => e.dataset.focus === focused);
-    // The button may have become another one, such as "Download" after "Build".
-    const near = all.findLast((e) => e.dataset.focus.startsWith(`${row} `));
-    (same ?? near ?? byId("add")).focus();
-  }
+  if (focused) focusOn(focused);
+}
+
+function focusOn(focused) {
+  const all = [...byId("books").querySelectorAll("[data-focus]")];
+  const [row, action] = focused.split(" ");
+  // The button may have become another one.
+  const next = { follow: "unfollow", unfollow: "follow", answer: "update", allow: "update", build: "download" };
+  const find = (name) => all.find((e) => e.dataset.focus === `${row} ${name}`);
+  const same = find(action) ?? find(next[action]);
+  const near = all.findLast((e) => e.dataset.focus.startsWith(`${row} `));
+  (same ?? near ?? byId("add")).focus();
 }
 
 // What the user does
 
+byId("link-form").onsubmit = (event) => {
+  event.preventDefault();
+  addLink();
+};
+byId("link").oninput = () => linkError("");
 byId("add").onclick = () => {
   if (byId("add").getAttribute("aria-disabled") !== "true") byId("file").click();
 };
@@ -364,15 +662,34 @@ addEventListener("drop", (event) => {
   mark(false);
   add([...event.dataTransfer.files]);
 });
-byId("language").onchange = () => {
-  localStorage.setItem("language", byId("language").value);
-  chooseLanguage();
+byId("settings").onclick = async () => {
+  let adult = null;
+  try {
+    adult = (await whole((await call("/api/settings")).json())).loads_adult;
+  } catch {
+    // The language can be chosen all the same.
+  }
+  const before = chosenLanguage();
+  const chosen = await askSettings(t, { language: before, adult });
+  if (!chosen) return;
   clear();
+  if (chosen.language !== before) {
+    localStorage.setItem("language", chosen.language);
+    chooseLanguage();
+    linkError("");
+  }
+  try {
+    if (chosen.adult !== adult) await setAdult(chosen.adult);
+  } catch (error) {
+    tell(error.message, { warn: true });
+  }
   load();
 };
 // A book may have become free, or another window has changed the list.
 document.addEventListener("visibilitychange", () => {
-  if (!document.hidden && !running.size) load();
+  if (document.hidden) clearTimeout(timer);
+  else if (running.size) lookAgain();
+  else load();
 });
 
 chooseLanguage();

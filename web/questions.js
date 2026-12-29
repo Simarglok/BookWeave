@@ -1,5 +1,4 @@
-// The two questions about a file (docs/api.md, Errors). Leaving one in any way
-// means: do not add the file.
+// The questions of the page. Leaving one in any way means: change nothing.
 
 const dialog = document.getElementById("question");
 
@@ -14,8 +13,18 @@ export function el(tag, set = {}, ...children) {
   return made;
 }
 
-/** Shows the form and resolves with what `answer` gives at the end, or null. */
-function ask(title, content, buttons, answer = () => true) {
+let last = Promise.resolve();
+
+/** Shows the form and resolves with what `answer` gives at the end, or null.
+ * One question at a time: a file that is still being sent may ask while
+ * another question is open, and must not take its place under the finger. */
+function ask(...question) {
+  const answer = last.then(() => askNow(...question));
+  last = answer.catch(() => {});
+  return answer;
+}
+
+function askNow(title, content, buttons, answer = () => true) {
   // The heading gets the focus, so that no answer is chosen in advance.
   const heading = el("h1", { id: "question-title", tabIndex: -1, autofocus: true }, title);
   const form = el("form", { noValidate: true }, heading, ...content, el("div", { className: "actions" }, ...buttons));
@@ -53,7 +62,7 @@ export function askOlder(t, day, { title, saved, file }) {
 }
 
 /** Which saved chapters these are: ["3:17", "4:new"], or null. */
-export function askChapters(t, { title, chapters }) {
+export function askChapters(t, { title, chapters }, words = t.inFile) {
   const choice = (chapter, value, text, more) =>
     el(
       "label",
@@ -65,7 +74,7 @@ export function askChapters(t, { title, chapters }) {
     el(
       "fieldset",
       {},
-      el("legend", {}, t.unclearChapter(chapter.number, chapter.title)),
+      el("legend", {}, words.chapter(chapter.number, chapter.title)),
       el("p", { className: "begins", dir: "auto" }, chapter.begins),
       ...chapter.candidates.map((c) =>
         choice(chapter, String(c.key), t.isSaved(c.number, c.title) + (c.removed ? t.isGone : ""), c.begins),
@@ -74,8 +83,8 @@ export function askChapters(t, { title, chapters }) {
     ),
   );
   const error = el("p", { className: "error", role: "alert" });
-  const buttons = [cancel(t.cancel), el("button", { type: "submit", className: "primary" }, t.save)];
-  return ask(t.unclearTitle, [el("p", {}, t.unclear(title)), ...fields, error], buttons, (form) => {
+  const buttons = [cancel(words.cancel), el("button", { type: "submit", className: "primary" }, t.save)];
+  return ask(t.unclearTitle, [el("p", {}, words.unclear(title)), ...fields, error], buttons, (form) => {
     const chosen = new Map();
     const wrong = (chapter, text) => {
       error.textContent = text;
@@ -91,4 +100,39 @@ export function askChapters(t, { title, chapters }) {
     }
     return [...chosen].map(([number, value]) => `${number}:${value}`);
   });
+}
+
+/** Whether to confirm to the site that the user wants works for adults. */
+export function askAdult(t) {
+  const content = t.adultWhat.map((text) => el("p", {}, text));
+  return ask(t.adultTitle, content, [
+    cancel(t.adultLater),
+    el("button", { type: "submit", className: "primary" }, t.adultYes),
+  ]);
+}
+
+/** The chosen language, "" for the system's, and whether to load works for
+ * adults. `adult` is null when the server did not say what is set. */
+export function askSettings(t, { language, adult }) {
+  const languages = [
+    ["", t.systemLanguage, ""],
+    ["ru", "Русский", "ru"],
+    ["en", "English", "en"],
+  ].map(([value, text, lang]) => el("option", { value, lang, selected: value === language }, text));
+  const content = [
+    el("label", { className: "field" }, t.language, el("select", { name: "language" }, ...languages)),
+    adult === null
+      ? null
+      : el(
+          "label",
+          { className: "choice" },
+          el("input", { type: "checkbox", name: "adult", checked: adult }),
+          el("span", {}, t.adult, el("span", { className: "begins" }, t.adultWhat.join(" "))),
+        ),
+  ].filter(Boolean);
+  const buttons = [cancel(t.cancel), el("button", { type: "submit", className: "primary" }, t.save)];
+  return ask(t.settings, content, buttons, (form) => ({
+    language: form.elements.language.value,
+    adult: adult === null ? null : form.elements.adult.checked,
+  }));
 }

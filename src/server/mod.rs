@@ -16,11 +16,14 @@
 mod add;
 mod api;
 mod body;
+mod following;
 mod guard;
 mod names;
 mod page;
 mod problem;
 mod running;
+#[cfg(test)]
+mod tests;
 
 use crate::book::Lang;
 use crate::follow::Follower;
@@ -73,9 +76,9 @@ pub struct Server {
 struct Shared {
     library: Arc<Mutex<Library>>,
     /// Checks and loads works from their sites, see `docs/following.md`. It
-    /// works on its own as soon as a work is followed.
-    #[expect(dead_code, reason = "the calls for it come with issue 20")]
-    follower: Follower,
+    /// works on its own as soon as a work is followed. Its calls lock the
+    /// library: never call it while holding the lock.
+    follower: Arc<Follower>,
     /// "127.0.0.1:27483"
     host: String,
     /// Made anew at each start.
@@ -103,11 +106,21 @@ pub fn start(folder: &Path, port: u16) -> Result<Start, Error> {
         }
         Err(e) => return Err(Error::Store(e)),
     };
+    let library = Arc::new(Mutex::new(library));
+    let follower = Arc::new(Follower::start(library.clone(), folder)?);
+    Ok(Start::Ready(open(folder, port, library, follower)?))
+}
+
+fn open(
+    folder: &Path,
+    port: u16,
+    library: Arc<Mutex<Library>>,
+    follower: Arc<Follower>,
+) -> io::Result<Server> {
     let listener = TcpListener::bind((Ipv4Addr::LOCALHOST, port))
         .or_else(|_| TcpListener::bind((Ipv4Addr::LOCALHOST, 0)))?;
-    let library = Arc::new(Mutex::new(library));
     let shared = Shared {
-        follower: Follower::start(library.clone(), folder)?,
+        follower,
         library,
         host: listener.local_addr()?.to_string(),
         token: secret()?,
@@ -115,7 +128,7 @@ pub fn start(folder: &Path, port: u16) -> Result<Start, Error> {
     };
     running::write(folder, &shared.host, &shared.token)?;
     let shared = Arc::new(shared);
-    Ok(Start::Ready(Server { listener, shared }))
+    Ok(Server { listener, shared })
 }
 
 impl Server {

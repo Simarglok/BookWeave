@@ -14,7 +14,7 @@ pub mod state;
 mod worker;
 
 #[cfg(test)]
-mod tests;
+pub(crate) mod tests;
 
 use crate::book::Lang;
 use crate::sites::ao3::address::{self, NoLink};
@@ -94,12 +94,12 @@ pub fn site_message(state: State, lang: Lang) -> Option<&'static str> {
             "AO3 is busy. BookWeave will try again later on its own.",
         ),
         State::DayFull(_) => (
-            "На сегодня запросов к AO3 достаточно. BookWeave продолжит завтра.",
-            "That is enough requests to AO3 for today. BookWeave goes on tomorrow.",
+            "Дневной запас запросов к AO3 исчерпан. BookWeave продолжит позже сам.",
+            "The requests to AO3 for one day are used up. BookWeave goes on later on its own.",
         ),
         State::GivenUp(_) => (
-            "AO3 отказывает уже больше недели. BookWeave больше не проверяет работы сам. Нажмите «Проверить» или «Загрузить», чтобы попробовать ещё раз.",
-            "AO3 has refused for more than a week. BookWeave does not check works on its own any more. Press \"Check\" or \"Load\" for another attempt.",
+            "AO3 отказывает уже больше недели. BookWeave больше не проверяет работы сам. Нажмите «Проверить» или «Обновить», чтобы попробовать ещё раз.",
+            "AO3 has refused for more than a week. BookWeave does not check works on its own any more. Press \"Check now\" or \"Update\" for another attempt.",
         ),
         State::Stopped => (
             "Связь с AO3 остановилась из-за ошибки. Перезапустите BookWeave.",
@@ -287,6 +287,11 @@ impl Follower {
             follow.followed = false;
             follow.wanted = None;
             follow.tries = 0;
+            // Nobody waits for the site any more. What it said of the work stays.
+            let of_the_site = |p: &_| Problem::kept(p).of_the_site();
+            if follow.problem.as_ref().is_some_and(of_the_site) {
+                follow.problem = None;
+            }
         })
     }
 
@@ -347,9 +352,28 @@ impl Follower {
     /// The user's choice for all works. After a yes those that were refused
     /// for this reason are tried again.
     pub fn load_adult(&self, yes: bool) -> Result<(), Error> {
+        self.choose_adult(yes, None)
+    }
+
+    /// Yes, and loads the work the user was asked about. In one step: between
+    /// two calls a check of this work could be sent as well.
+    pub fn allow_adult_for(&self, site: &str, id: &str, lang: Lang) -> Result<(), Error> {
+        self.choose_adult(true, Some((site, id, lang)))
+    }
+
+    fn choose_adult(&self, yes: bool, load: Option<(&str, &str, Lang)>) -> Result<(), Error> {
         let mut library = self.core.library();
-        library.load_adult(yes)?;
         let now = self.core.clock.now();
+        let asked = match load {
+            Some((site, id, _)) => Some(library.follow(site, id)?.ok_or(Error::NoWork)?),
+            None => None,
+        };
+        library.load_adult(yes)?;
+        if let (Some(mut follow), Some((_, _, lang))) = (asked, load) {
+            order(&mut follow, Wish::Load, now);
+            follow.lang = lang;
+            library.put_follow(&follow)?;
+        }
         let adult = Problem::Page(NoWork::Adult).keep();
         for mut follow in library.follows()? {
             if yes && follow.followed && follow.problem.as_ref() == Some(&adult) {
@@ -362,7 +386,11 @@ impl Follower {
             }
         }
         drop(library);
-        self.core.signal(|s| s.asked = true);
+        self.core.signal(|s| {
+            s.asked = true;
+            s.ordered
+                .extend(load.map(|(site, id, _)| (site.into(), id.into())));
+        });
         Ok(())
     }
 

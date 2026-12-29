@@ -19,13 +19,13 @@ Messages are in Russian or English: `?lang=ru` or `?lang=en`, else by `Accept-La
 | Call | Does |
 | --- | --- |
 | `GET /api/status` | `{"name": "BookWeave", "version": …}` |
-| `GET /api/works` | `{"works": [WORK, …]}`, by title |
+| `GET /api/works` | `{"works": [WORK, …], "links": […], "site": …, "loads_adult": …}`, works by title. For the last three see [below](#works-on-their-sites) |
 | `POST /api/files` | Adds or updates a work from AO3's HTML download. The body is the file itself, at most 50 MB |
 | `GET /api/works/SITE/ID/book` | The EPUB, with a readable file name. 404 `no_book` when there is none. The header `BookWeave-State` says which saved state the book holds; an outdated book has none |
 | `POST /api/works/SITE/ID/downloaded?state=STATE` | The user has the book with this `BookWeave-State`: `news` becomes empty, unless the work has been saved again since. `{"work": WORK}` |
 | `POST /api/works/SITE/ID/book` | Builds the book anew from what is saved: `{"work": WORK}` |
 
-**WORK:** `site`, `id`, `title`, `authors`, `status` (`unknown`, `in-progress`, `complete`, `on-hold`), `updated` (the site's date, may be empty), `chapters` (all in the book), `removed_chapters` (those of them that are gone from the site), `saved` (UTC), `news` and `book`.
+**WORK:** `site`, `id`, `title`, `authors`, `status` (`unknown`, `in-progress`, `complete`, `on-hold`), `updated` (the site's date, may be empty), `chapters` (all in the book), `removed_chapters` (those of them that are gone from the site), `saved` (UTC), `news`, `book` and [`follow`](#works-on-their-sites).
 
 `news` is what is new since the user last had the book: `added`, `corrected` (not those that are also in `added`), `removed` and `returned`, lists as in the answer to a file below. Several files add up; a chapter that went and came back is in neither of the last two. When all chapters are in `added`, the book was never downloaded. The server clears `news` only by the call `downloaded`, because an answer that was sent may still get lost: call it when the whole book is there.
 
@@ -40,15 +40,39 @@ Messages are in Russian or English: `?lang=ru` or `?lang=en`, else by `Accept-La
 
 **The answer to a file:** `work`, `new_work`, and the lists `added`, `corrected`, `removed` (kept in the book) and `returned`, each of `{"number": place in the book, "title": …}`. If AO3 has lost e-mail addresses in the text, there is also `damaged` with `message`, `details` (true: in the title, summary or notes) and `chapters`. The work is saved also when `book.state` is not `ready`.
 
+## Works on their sites
+
+A call never waits for a site, whose answer can take hours. It takes the order and answers 202 with `{"follow": FOLLOW}`; `GET /api/works` tells later what has become of it. It asks the site for nothing, so it may be repeated, but every few seconds is enough. Which call leads to which request: [Following works](following.md#when-requests-are-made).
+
+| Call | Does |
+| --- | --- |
+| `POST /api/links` | The body is a link to a work, as text. Follows the work, and loads it if it is not saved yet. `{"site", "id", "saved", "known", "follow"}`; `known`: it was in the list already, nothing has changed. BookWeave does not open the link, it only reads the ID in it |
+| `POST /api/works/SITE/ID/load` | "Update": loads the whole work, saves it, builds the book |
+| `POST /api/works/SITE/ID/check` | Looks for changes, loads no text. Does nothing for a work that is not saved yet: load it |
+| `POST /api/works/SITE/ID/follow`, `DELETE …/follow` | Starts and stops checking from time to time. Stopping also drops an order that waits; everything saved stays |
+| `GET /api/works/SITE/ID/question` | When `follow.question` is true: `title` and `chapters` as in `unclear_chapters` below |
+| `POST /api/works/SITE/ID/question?chapter=3:17&chapter=4:new` | Answers it, saves the loaded work and builds the book. 200 with `follow`. With an empty `chapters` the answer has no parameters |
+| `GET /api/settings` | `{"loads_adult": false}` |
+| `POST /api/settings?adult=yes` (or `no`) | Whether to confirm to AO3 that the user is willing to see works for adults. Ask the user first. `&load=SITE/ID` also loads the work that asked |
+
+**FOLLOW:** `followed`, `wanted` (the order that waits or runs: `load`, `check` or null), `question`, and when something is known of the work on its site:
+
+- `next`: not before this time comes the next attempt or check; null: as soon as the site lets us, or never. `checked`: the last answer. `compared`: since then the saved texts are known to be those of the site; null: they came by file.
+- `found`: what the site has and the book lacks, not loaded yet: the numbers `new`, `gone`, `returned`, and `possible_correction`. With `corrections_unseen` the site does not show whether there is a correction.
+- `problem`, if the last attempt brought nothing: `code`, `message`, `of_the_site` (true: the reason is the site or the way to it, not the work).
+- `damaged`, if AO3 has lost e-mail addresses: `details` (in the title, summary or notes) and the numbers of `chapters`.
+
+**`links`** are works that are not loaded yet: `site`, `id`, `follow`, no title.
+
+**`site`** holds for all works: `state` (`free`, `busy`, `day_full`, `given_up`, `stopped`), `until` (the next attempt) and a `message` when there is something to tell, also when the last request found no connection.
+
 ## Errors
 
 `{"error": {"code": …, "message": …}}`. The code is for programs and stays, the message is for the user. Titles, names and texts in answers are plain text from the site: never put them into a page as HTML.
+
+A link that leads to no work gives 422 `unusable_link`, a work that BookWeave does not have 404 `no_work`, an answer without a question 404 `no_question`.
 
 Two errors of `POST /api/files` ask for a decision. Nothing has been saved; send the same file again with the answer in the address.
 
 - **409 `unclear_chapters`:** it is [not clear](chapters.md) which saved chapters these are. `chapters` lists them with `number` (place in the file), `title`, `begins` and `candidates`; each candidate has `key`, `number`, `title`, `begins` and `removed`. Answer for every chapter: `?chapter=3:17` (chapter 3 of the file is the saved one with the key 17) or `?chapter=3:new`, joined by `&`. After a lost answer the same call may be repeated.
 - **409 `older_file`:** the saved state of the work (`title`) is newer (`saved`) than the file (`file`). `?older=yes` takes the file all the same. A saved date that does not exist, or that had not come when the work was saved, does not count.
-
-## Later
-
-The calls for following, checking and loading. What they need is there: [Following works](following.md). A call never waits for a site, whose answer can take hours: it takes the order, answers at once, and another call shows the state.

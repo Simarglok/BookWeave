@@ -4,7 +4,7 @@ use super::add::{self, Wishes};
 use super::body::whole;
 use super::guard::{guard, language, parameter};
 use super::problem::Problem;
-use super::{names, page, Shared};
+use super::{following, names, page, Shared};
 use crate::book::{timestamp, Lang};
 use crate::sites::ao3::download;
 use crate::store::{from_ms, status_name, to_ms, BookState, Library, Listed, News, Place};
@@ -22,12 +22,13 @@ use std::time::SystemTime;
 /// Which saved state of the work a downloaded book holds.
 const STATE: &str = "bookweave-state";
 
-type Answer = Result<Response, Problem>;
-type Of = Result<Path<(String, String)>, PathRejection>;
+pub type Answer = Result<Response, Problem>;
+pub type Of = Result<Path<(String, String)>, PathRejection>;
 
 pub fn routes(shared: Arc<Shared>) -> Router {
     Router::new()
         .merge(page::routes())
+        .merge(following::routes())
         .route("/api/status", get(status))
         .route("/api/works", get(works))
         .route(
@@ -56,14 +57,21 @@ async fn status() -> Response {
 
 async fn works(State(shared): State<Arc<Shared>>, query: RawQuery, headers: HeaderMap) -> Answer {
     let lang = language(query.0.as_deref(), &headers);
+    // Before the works: one that is saved in between is then not left out.
+    let mut sites = following::Sites::read(&shared, lang).await?;
     let list = with_library(shared, move |library| {
         let mut list = vec![];
         for work in library.works()? {
-            list.push(work_json(library, &work, lang)?);
+            let mut line = work_json(library, &work, lang)?;
+            line["follow"] = sites.take(&work.site, &work.id);
+            list.push(line);
         }
-        Ok(list)
+        Ok((list, sites))
     });
-    Ok(json_answer(json!({ "works": list.await? })))
+    let (list, sites) = list.await?;
+    let mut answer = sites.rest();
+    answer["works"] = list.into();
+    Ok(json_answer(answer))
 }
 
 async fn download_book(State(shared): State<Arc<Shared>>, of: Of) -> Answer {
@@ -112,15 +120,13 @@ async fn downloaded(
             "It is not said which book was downloaded.",
         )
     })?;
-    with_library(shared, move |library| {
+    let key = (site.clone(), id.clone());
+    let change = with_library(shared.clone(), move |library| {
         known(library, &site, &id)?;
-        library.downloaded(&site, &id, from_ms(state))?;
-        let work = known(library, &site, &id)?;
-        Ok(json_answer(
-            json!({ "work": work_json(library, &work, lang)? }),
-        ))
-    })
-    .await
+        Ok(library.downloaded(&site, &id, from_ms(state))?)
+    });
+    change.await?;
+    work_answer(shared, key, lang).await
 }
 
 async fn build(
@@ -131,15 +137,13 @@ async fn build(
 ) -> Answer {
     let Path((site, id)) = of.map_err(|_| Problem::not_found())?;
     let lang = language(query.0.as_deref(), &headers);
-    with_library(shared, move |library| {
+    let key = (site.clone(), id.clone());
+    let change = with_library(shared.clone(), move |library| {
         known(library, &site, &id)?;
-        library.build_book(&site, &id, lang)?;
-        let work = known(library, &site, &id)?;
-        Ok(json_answer(
-            json!({ "work": work_json(library, &work, lang)? }),
-        ))
-    })
-    .await
+        Ok(library.build_book(&site, &id, lang)?)
+    });
+    change.await?;
+    work_answer(shared, key, lang).await
 }
 
 async fn add_file(
@@ -153,21 +157,36 @@ async fn add_file(
     let data = whole(body, download::SIZE_LIMIT).await?;
     let wishes = Wishes::read(query.0.as_deref())?;
     let read = blocking(move || download::read(&data).map_err(Problem::from)).await?;
-    let answer = with_library(shared, move |library| {
+    let key = (read.work.site.clone(), read.work.id.clone());
+    let answer = with_library(shared.clone(), move |library| {
         add::add(library, read, &wishes, lang, SystemTime::now())
     });
-    Ok(json_answer(answer.await?))
+    let mut answer = answer.await?;
+    answer["work"]["follow"] = following::of(shared, key, lang).await?;
+    Ok(json_answer(answer))
+}
+
+/// `{"work": WORK}` as it is now.
+async fn work_answer(shared: Arc<Shared>, key: (String, String), lang: Lang) -> Answer {
+    let (site, id) = key.clone();
+    let work = with_library(shared.clone(), move |library| {
+        let work = known(library, &site, &id)?;
+        work_json(library, &work, lang)
+    });
+    let mut work = work.await?;
+    work["follow"] = following::of(shared, key, lang).await?;
+    Ok(json_answer(json!({ "work": work })))
 }
 
 /// Work that takes a while, away from the thread that answers.
-async fn blocking<T: Send + 'static>(
+pub async fn blocking<T: Send + 'static>(
     work: impl FnOnce() -> Result<T, Problem> + Send + 'static,
 ) -> Result<T, Problem> {
     let done = tokio::task::spawn_blocking(work).await;
     done.unwrap_or_else(|_| Err(Problem::internal()))
 }
 
-async fn with_library<T: Send + 'static>(
+pub async fn with_library<T: Send + 'static>(
     shared: Arc<Shared>,
     work: impl FnOnce(&mut Library) -> Result<T, Problem> + Send + 'static,
 ) -> Result<T, Problem> {
@@ -190,7 +209,7 @@ fn known(library: &Library, site: &str, id: &str) -> Result<Listed, Problem> {
     })
 }
 
-/// A work as the list shows it.
+/// A work as the list shows it, without "follow": that locks the library.
 pub fn work_json(library: &Library, work: &Listed, lang: Lang) -> Result<Value, Problem> {
     let (state, message) = match library.book_state(work) {
         Ok(BookState::Ready) => ("ready", None),
@@ -239,7 +258,7 @@ fn news_json(news: &News) -> Value {
     })
 }
 
-fn json_answer(value: Value) -> Response {
+pub fn json_answer(value: Value) -> Response {
     let headers = [(header::CONTENT_TYPE, "application/json")];
     (headers, value.to_string()).into_response()
 }
