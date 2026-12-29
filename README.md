@@ -6,7 +6,7 @@
 
 BookWeave is a macOS and Windows application for fiction that is published chapter by chapter. You follow a work, and BookWeave keeps one EPUB of it up to date: all chapters, a table of contents, a cover and full metadata.
 
-> **Status: early development.** There is no released version yet. This page describes the plan for the first one. What works so far, built from source: add downloaded files from the Archive of Our Own, see what is new, download the EPUB. The first version will have a web interface, served by the application on your own computer. A Docker image is planned for later.
+> **Status: early development.** There is no released version yet. This page describes the plan for the first one. What works so far, built from source: add downloaded files from the Archive of Our Own, see what is new, download the EPUB. The first version will have a web interface, served by the application on your own computer. A Docker image is planned for later. Also planned for later is a browser extension that hands the open page of the Archive of Our Own over to BookWeave with one press.
 
 ## How it will work
 
@@ -50,7 +50,7 @@ cargo run --locked
 
 BookWeave – приложение для macOS и Windows, которое собирает книги, выходящие по главам. Вы подписываетесь на работу, а BookWeave поддерживает один актуальный EPUB: все главы, оглавление, обложка и метаданные.
 
-> **Проект в начале разработки.** Выпущенной версии пока нет, ниже описан план первой. Пока работает сборка из исходного кода: можно добавлять скачанные с Archive of Our Own файлы, видеть, что нового, и скачивать EPUB. У первой версии будет веб-интерфейс, который приложение предоставляет на вашем компьютере. Образ Docker планируется позже.
+> **Проект в начале разработки.** Выпущенной версии пока нет, ниже описан план первой. Пока работает сборка из исходного кода: можно добавлять скачанные с Archive of Our Own файлы, видеть, что нового, и скачивать EPUB. У первой версии будет веб-интерфейс, который приложение предоставляет на вашем компьютере. Образ Docker планируется позже. Также позже планируется расширение для браузера, которое одним нажатием передаёт в BookWeave открытую страницу Archive of Our Own.
 
 ### Как это будет работать
 
