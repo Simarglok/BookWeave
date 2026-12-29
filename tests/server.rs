@@ -1,45 +1,19 @@
 //! The local server as its callers see it: real requests to a free port of
-//! this computer. All texts are invented; all folders are temporary.
+//! this computer. All texts are invented; all folders are temporary. No test
+//! here may start a process, see `program.rs`.
+
+mod common;
 
 use bookweave::server::{start, Start};
 use bookweave::store::Library;
 use bookweave::work::{Chapter, Work};
+use common::{parts, send, Answer, Client, Folder};
 use serde_json::{json, Value};
 use std::fs;
-use std::io::{BufRead, BufReader, Read, Write};
-use std::net::TcpStream;
-use std::path::{Path, PathBuf};
-use std::process::{Child, Command, Stdio};
-use std::sync::atomic::{AtomicU32, Ordering};
+use std::path::Path;
 use std::time::{Duration, UNIX_EPOCH};
 
-/// A new folder, removed at the end.
-struct Folder(PathBuf);
-impl Folder {
-    fn new() -> Self {
-        static NUMBER: AtomicU32 = AtomicU32::new(0);
-        let n = NUMBER.fetch_add(1, Ordering::Relaxed);
-        let name = format!("bookweave-сервер {}-{n}", std::process::id());
-        let path = std::env::temp_dir().join(name);
-        let _ = fs::remove_dir_all(&path);
-        Self(path)
-    }
-}
-impl Drop for Folder {
-    fn drop(&mut self) {
-        let _ = fs::remove_dir_all(&self.0);
-    }
-}
-
-struct Answer {
-    status: u16,
-    head: String,
-    body: Vec<u8>,
-}
 impl Answer {
-    fn json(&self) -> Value {
-        serde_json::from_slice(&self.body).unwrap()
-    }
     fn error(&self) -> (u16, String) {
         let code = self.json()["error"]["code"].as_str().unwrap().to_string();
         (self.status, code)
@@ -52,41 +26,6 @@ impl Answer {
     }
 }
 
-/// Exactly these headers, so that a test can be a foreign page.
-fn send(host: &str, call: &str, headers: &[(&str, &str)], body: &[u8]) -> Answer {
-    let mut stream = TcpStream::connect(host).unwrap();
-    let mut head = format!("{call} HTTP/1.1\r\nConnection: close\r\n");
-    for (name, value) in headers {
-        head.push_str(&format!("{name}: {value}\r\n"));
-    }
-    if !body.is_empty() || call.starts_with("POST") {
-        head.push_str(&format!("Content-Length: {}\r\n", body.len()));
-    }
-    stream.write_all(format!("{head}\r\n").as_bytes()).unwrap();
-    stream.write_all(body).unwrap();
-    let mut answer = vec![];
-    stream.read_to_end(&mut answer).unwrap();
-    let end = answer.windows(4).position(|w| w == b"\r\n\r\n").unwrap();
-    let head = String::from_utf8(answer[..end].to_vec()).unwrap();
-    Answer {
-        status: head[9..12].parse().unwrap(),
-        body: answer[end + 4..].to_vec(),
-        head,
-    }
-}
-
-/// "127.0.0.1:PORT" and the token of the printed address.
-fn parts(address: &str) -> (String, String) {
-    let rest = address.strip_prefix("http://").unwrap();
-    let (host, token) = rest.split_once("/?token=").unwrap();
-    (host.to_string(), token.to_string())
-}
-
-/// A program with the token, as the CLI will be.
-struct Client {
-    host: String,
-    token: String,
-}
 impl Client {
     /// Starts a server in this process. It runs until the tests end.
     fn new(folder: &Path) -> Self {
@@ -96,11 +35,6 @@ impl Client {
         let (host, token) = parts(&server.address());
         std::thread::spawn(move || server.run());
         Self { host, token }
-    }
-    fn send(&self, call: &str, body: &str) -> Answer {
-        let token = format!("Bearer {}", self.token);
-        let headers = [("Host", self.host.as_str()), ("Authorization", &token)];
-        send(&self.host, call, &headers, body.as_bytes())
     }
     fn works(&self) -> Value {
         self.send("GET /api/works", "").json()["works"].clone()
@@ -586,64 +520,4 @@ fn only_the_own_pages_and_programs_with_the_token_may_call() {
     assert_eq!(answer.header("access-control-allow-origin"), None);
     assert_eq!(answer.header("x-content-type-options"), Some("nosniff"));
     assert_eq!(answer.header("cache-control"), Some("no-store"));
-}
-
-/// The program itself, stopped at the end.
-struct Program(Child);
-impl Drop for Program {
-    fn drop(&mut self) {
-        let _ = self.0.kill();
-        let _ = self.0.wait();
-    }
-}
-
-fn program(folder: &Path) -> Command {
-    let mut command = Command::new(env!("CARGO_BIN_EXE_bookweave"));
-    command
-        .env("BOOKWEAVE_DATA", folder)
-        .env("LC_ALL", "ru_RU.UTF-8");
-    command
-}
-
-#[test]
-fn a_second_start_finds_the_first() {
-    let folder = Folder::new();
-    // Left by an earlier start: nobody answers there.
-    fs::create_dir_all(&folder.0).unwrap();
-    let file = folder.0.join("server.json");
-    fs::write(&file, r#"{"address":"http://127.0.0.1:1","token":"00"}"#).unwrap();
-
-    let mut first = program(&folder.0).stdout(Stdio::piped()).spawn().unwrap();
-    let out = first.stdout.take().unwrap();
-    let _first = Program(first);
-    let lines: Vec<String> = BufReader::new(out)
-        .lines()
-        .take(2)
-        .map(Result::unwrap)
-        .collect();
-    assert_eq!(lines[0], "BookWeave запущен. Откройте в браузере:");
-
-    let second = program(&folder.0).output().unwrap();
-    assert!(second.status.success());
-    let said = String::from_utf8(second.stdout).unwrap();
-    assert_eq!(
-        said,
-        format!(
-            "BookWeave уже запущен. Откройте в браузере:\n{}\n",
-            lines[1]
-        )
-    );
-
-    let (host, token) = parts(&lines[1]);
-    let client = Client { host, token };
-    assert_eq!(
-        client.send("GET /api/status", "").json()["name"],
-        "BookWeave"
-    );
-    #[cfg(unix)]
-    {
-        use std::os::unix::fs::PermissionsExt;
-        let mode = fs::metadata(&file).unwrap().permissions().mode();
-        assert_eq!(mode & 0o777, 0o600);
-    }
 }
