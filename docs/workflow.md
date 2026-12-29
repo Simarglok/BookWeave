@@ -58,6 +58,13 @@ Every change is reviewed before its pull request by an agent that did not write 
 - Effort `medium` for a diff over about 800 lines, and for anything that can lose data or let something in: the database format, replacing books, writing to Calibre, access to sites, sign-in, and HTML from outside.
 - The reviewer gets the diff and the issue, not the author's opinion of them.
 
+## When GitHub has no Mac
+
+When GitHub has twice given no macOS machine for a commit ("not acquired by Runner"), a check on the owner's Mac stands in for the macOS check of a merge: Clippy, the tests and the release build of exactly that commit, from a clean checkout and with the compiler of the workflow. All three must pass, and the pull request gets a comment with the commit, the commands and the results. How: [task-finish](../.claude/skills/task-finish/SKILL.md#no-macos-machine).
+
+- It does not apply when the macOS job started and failed, and never to Linux or Windows.
+- It is only for merges. A beta or a stable release needs the green macOS check on GitHub of exactly its commit.
+
 ## Saving context
 
 - One session, one task. The next one starts fresh.
