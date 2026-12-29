@@ -37,12 +37,12 @@ What a button of the page asks for, when AO3 lets it:
 
 | Button | Requests |
 | --- | --- |
-| "Add" with a link | Loads the work, as above. A saved work that was not followed is checked instead when a check is due; one already in the list: none |
+| "Add" with a link | Loads the work, as above. A saved work that was not followed is checked instead when a check is due; one already in the list: none, unless it could not be loaded before |
 | "Update", "Try again" | Loads the work |
 | "Check now" | One check |
 | "Follow" | A check, when one is due |
-| "Allow…" for works for adults | Loads that work. All followed works that were refused for this reason are loaded, if not saved yet, or checked |
-| "Stop following", "Cancel", "Remove", "Answer", "Download EPUB", "Build the book", adding a file, the settings without a new yes for adults | None. Stopping takes back a request that has not been sent |
+| "Allow…" for works for adults | Loads that work. All other followed works that were refused for this reason are loaded, if not saved yet, or checked |
+| "Stop following", "Cancel", "Remove", "Answer", "Download EPUB", "Build the book", adding a file, the settings without a new yes for adults | None. Stopping takes back a request that has not been sent. After an answer that came later than the next check, a followed work is due for one |
 
 The list the page asks for from time to time comes from the database, never from the site.
 

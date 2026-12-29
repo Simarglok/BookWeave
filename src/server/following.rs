@@ -317,7 +317,9 @@ fn site_json(state: sites::State, works: &[Followed], lang: Lang) -> Value {
 /// The way to the site is broken, as far as the last request shows. The
 /// problem of an earlier one says nothing any more.
 fn trouble(works: &[Followed]) -> Option<&follow::problem::Problem> {
-    let answered = works.iter().filter(|w| w.problem.is_some());
+    // Of works that will be tried again: the others tell it themselves.
+    let goes_on = |w: &&Followed| w.wanted.is_some() || (w.followed && w.saved);
+    let answered = works.iter().filter(goes_on).filter(|w| w.problem.is_some());
     let last = answered.max_by_key(|w| w.asked)?;
     let since = works.iter().filter_map(|w| w.checked).max();
     let problem = last.problem.as_ref().filter(|p| p.of_the_site())?;

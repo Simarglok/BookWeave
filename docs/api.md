@@ -48,7 +48,7 @@ A call never waits for a site, whose answer can take hours. It takes the order a
 | --- | --- |
 | `POST /api/links` | The body is a link to a work, as text. Follows the work, and loads it if it is not saved yet. `{"site", "id", "saved", "known", "follow"}`; `known`: it was in the list already, nothing has changed. BookWeave does not open the link, it only reads the ID in it |
 | `POST /api/works/SITE/ID/load` | "Update": loads the whole work, saves it, builds the book |
-| `POST /api/works/SITE/ID/check` | Looks for changes, loads no text |
+| `POST /api/works/SITE/ID/check` | Looks for changes, loads no text. Does nothing for a work that is not saved yet: load it |
 | `POST /api/works/SITE/ID/follow`, `DELETE …/follow` | Starts and stops checking from time to time. Stopping also drops an order that waits; everything saved stays |
 | `GET /api/works/SITE/ID/question` | When `follow.question` is true: `title` and `chapters` as in `unclear_chapters` below |
 | `POST /api/works/SITE/ID/question?chapter=3:17&chapter=4:new` | Answers it, saves the loaded work and builds the book. 200 with `follow`. With an empty `chapters` the answer has no parameters |

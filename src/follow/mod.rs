@@ -99,7 +99,7 @@ pub fn site_message(state: State, lang: Lang) -> Option<&'static str> {
         ),
         State::GivenUp(_) => (
             "AO3 отказывает уже больше недели. BookWeave больше не проверяет работы сам. Нажмите «Проверить» или «Обновить», чтобы попробовать ещё раз.",
-            "AO3 has refused for more than a week. BookWeave does not check works on its own any more. Press \"Check\" or \"Update\" for another attempt.",
+            "AO3 has refused for more than a week. BookWeave does not check works on its own any more. Press \"Check now\" or \"Update\" for another attempt.",
         ),
         State::Stopped => (
             "Связь с AO3 остановилась из-за ошибки. Перезапустите BookWeave.",
@@ -287,6 +287,11 @@ impl Follower {
             follow.followed = false;
             follow.wanted = None;
             follow.tries = 0;
+            // Nobody waits for the site any more. What it said of the work stays.
+            let of_the_site = |p: &_| Problem::kept(p).of_the_site();
+            if follow.problem.as_ref().is_some_and(of_the_site) {
+                follow.problem = None;
+            }
         })
     }
 

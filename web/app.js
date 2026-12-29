@@ -128,10 +128,15 @@ function lookAgain() {
   timer = setTimeout(() => (running.size ? lookAgain() : load()), wait);
 }
 
+const withdrawn = new Set(); // rows whose order the user has just taken back
+
 /** Tells screen readers which orders are done. Everybody else sees the row. */
 function announce(before, now) {
   const wanted = new Map([...before.works, ...before.links].map((w) => [key(w), w.follow.wanted]));
-  const done = [...now.works, ...now.links].filter((w) => wanted.get(key(w)) && !w.follow.wanted);
+  const done = [...now.works, ...now.links].filter(
+    (w) => wanted.get(key(w)) && !w.follow.wanted && !withdrawn.has(key(w)),
+  );
+  withdrawn.clear();
   if (done.length) byId("said").textContent = done.map((w) => `${name(w)}: ${outcome(w, wanted.get(key(w)))}.`).join(" ");
 }
 
@@ -312,7 +317,10 @@ const build = (work) =>
 
 /** An order about the work on its site. The server only takes it. */
 const order = (work, action, path = action, method = "POST") =>
-  withRow(work, action, () => call(`${address(work)}/${path}`, [], { method }));
+  withRow(work, action, async () => {
+    await call(`${address(work)}/${path}`, [], { method });
+    if (method === "DELETE") withdrawn.add(key(work));
+  });
 
 const answer = (work) =>
   withRow(work, "answer", async () => {
@@ -340,8 +348,8 @@ const allowAdult = (work) =>
   withRow(work, "allow", async () => {
     if (!(await askAdult(t))) return;
     await setAdult(true);
-    // The setting brings back only the works that are followed.
-    if (!work.follow.followed) await call(`${address(work)}/load`, [], { method: "POST" });
+    // The setting alone would only check a saved work.
+    await call(`${address(work)}/load`, [], { method: "POST" });
   });
 
 // The list
@@ -427,10 +435,14 @@ function found(work) {
 /** The problem of the work itself. That of the site is told once for all. */
 function problemOf(work) {
   const { problem } = work.follow;
-  // Allowed since then, but this one was not asked for again.
-  if (!problem || (problem.code === "adult" && list.loads_adult)) return null;
-  return problem.of_the_site && problem.code !== "gave_up" ? null : problem;
+  if (!problem) return null;
+  // Allowed since then, and not asked for again.
+  if (problem.code === "adult" && list.loads_adult) return { ...problem, message: t.adultAgain };
+  return problem.of_the_site && goesOn(work) ? null : problem;
 }
+
+/** BookWeave tries again on its own. */
+const goesOn = ({ follow, title }) => Boolean(follow.wanted || (follow.followed && title !== undefined));
 
 /** What is known of the work on its site: found, waiting, failed. */
 function onSite(work) {
@@ -443,16 +455,18 @@ function onSite(work) {
     parts.push(el("span", { className: "tags" }, ...there.map((text) => tag(text, "there"))));
     const { gone } = follow.found;
     const more = there.length > (gone ? 1 : 0);
-    if (more && !follow.wanted && !follow.question) parts.push(muted(t.notInBook));
+    const updates = !follow.wanted && !follow.question && problem?.code !== "adult";
+    if (more && updates) parts.push(muted(t.notInBook));
     if (gone) parts.push(muted(t.keepsGone(gone)));
   }
   if (follow.question) parts.push(el("div", {}, tag(t.needsAnswer, "warn"), muted(t.needsAnswerWhy)));
   if (follow.wanted) {
-    const failed = follow.problem && follow.next;
+    // A time that has passed: the site itself makes it wait, see the line above the list.
+    const failed = follow.problem && new Date(follow.next ?? 0) > Date.now();
     const next = failed ? muted(`${t.lastFailed} ${t.nextTry(moment(follow.next))}`) : null;
     parts.push(el("div", {}, tag(t.waits[follow.wanted], ""), next));
   } else if (problem) {
-    const needs = problem.code === "adult" ? t.needsAdult : t.failed;
+    const needs = problem.code === "adult" && !list.loads_adult ? t.needsAdult : t.failed;
     parts.push(el("div", {}, tag(needs, "warn"), muted(problem.message)));
   } else if (follow.problem?.of_the_site) {
     parts.push(muted(t.lastFailed));
@@ -582,7 +596,7 @@ function siteLine() {
     // Some messages end with a detail of the system.
     if (message) says.push(/[.!?]$/.test(message) ? message : `${message}.`);
     // Without a wait of the site itself, each order has its own next attempt.
-    const next = waits.filter((f) => f.problem?.of_the_site && f.next).map((f) => f.next).sort()[0];
+    const next = waits.filter((f) => f.problem?.of_the_site && new Date(f.next ?? 0) > Date.now()).map((f) => f.next).sort()[0];
     if (message && !until && next) says.push(t.nextTry(moment(next)));
     if (until) says.push((state === "given_up" ? t.notBefore : t.nextTry)(moment(until)));
     if (waits.length && state !== "stopped") says.push(message ? t.hours : t.asking, t.mayClose);
@@ -608,9 +622,11 @@ function show() {
 
 function focusOn(focused) {
   const all = [...byId("books").querySelectorAll("[data-focus]")];
-  const [row] = focused.split(" ");
-  const same = all.find((e) => e.dataset.focus === focused);
-  // The button may have become another one, such as "Download" after "Build".
+  const [row, action] = focused.split(" ");
+  // The button may have become another one.
+  const next = { follow: "unfollow", unfollow: "follow", answer: "update", allow: "update", build: "download" };
+  const find = (name) => all.find((e) => e.dataset.focus === `${row} ${name}`);
+  const same = find(action) ?? find(next[action]);
   const near = all.findLast((e) => e.dataset.focus.startsWith(`${row} `));
   (same ?? near ?? byId("add")).focus();
 }

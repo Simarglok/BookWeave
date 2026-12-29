@@ -188,14 +188,19 @@ fn past(folder: PathBuf) -> Test {
 #[test]
 #[ignore = "runs until it is stopped, for trying the page by hand"]
 fn invented_site() {
-    let state = std::env::var("BOOKWEAVE_SITE").unwrap_or("free".into());
-    let name = format!("invented-site-{state}");
+    // The names stand here and nowhere else: the folder is emptied.
+    let wish = std::env::var("BOOKWEAVE_SITE").unwrap_or("free".into());
+    let state = ["free", "busy", "full", "offline"]
+        .into_iter()
+        .find(|name| *name == wish)
+        .expect("BOOKWEAVE_SITE is free, busy, full or offline");
     let folder = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
         .join("target/scratch")
-        .join(name);
+        .join(format!("invented-site-{state}"));
+    let used = folder.exists() && matches!(Library::open(&folder), Err(store::Error::InUse));
+    assert!(!used, "it runs already: {}", folder.display());
     let mut t = past(folder);
-    match state.as_str() {
-        "free" => {}
+    match state {
         "busy" => t.always(Some(busy())),
         "offline" => t.always(Some(no_connection())),
         "full" => {
@@ -204,7 +209,7 @@ fn invented_site() {
                 t.run(2 * MIN);
             }
         }
-        other => panic!("no such state: {other}"),
+        _ => {}
     }
     let (library, follower) = t.parts();
     let server = open(&t.folder, 0, library, follower).unwrap();

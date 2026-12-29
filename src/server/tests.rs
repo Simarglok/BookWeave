@@ -191,6 +191,14 @@ fn the_state_of_the_site_is_one_line() {
     assert_eq!(site["message"], follow["problem"]["message"]);
     assert_eq!(follow["problem"]["of_the_site"], true);
     assert!(follow["next"].is_string());
+    // Nobody waits any more: nothing to tell.
+    client.send("DELETE /api/works/ao3/1/follow", "");
+    assert_eq!(client.list()["site"], json!({ "state": "free" }));
+    assert!(client.follow().get("problem").is_none());
+    t.first(no_connection());
+    client.send("POST /api/works/ao3/1/load", "");
+    t.run(2 * MIN);
+    assert!(client.list()["site"]["message"].is_string());
     t.put("2", two());
     client.send("POST /api/links", "ao3.org/works/2");
     t.run(3 * MIN);

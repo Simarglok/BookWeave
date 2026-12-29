@@ -13,8 +13,17 @@ export function el(tag, set = {}, ...children) {
   return made;
 }
 
-/** Shows the form and resolves with what `answer` gives at the end, or null. */
-function ask(title, content, buttons, answer = () => true) {
+let last = Promise.resolve();
+
+/** Shows the form and resolves with what `answer` gives at the end, or null.
+ * One question at a time: a file that is still being sent may ask while
+ * another question is open, and must not take its place under the finger. */
+function ask(...question) {
+  last = last.then(() => askNow(...question));
+  return last;
+}
+
+function askNow(title, content, buttons, answer = () => true) {
   // The heading gets the focus, so that no answer is chosen in advance.
   const heading = el("h1", { id: "question-title", tabIndex: -1, autofocus: true }, title);
   const form = el("form", { noValidate: true }, heading, ...content, el("div", { className: "actions" }, ...buttons));
