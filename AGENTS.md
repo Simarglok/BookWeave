@@ -41,7 +41,7 @@ Parts marked *planned* do not exist yet. Whoever builds one updates the page in 
 - Look in BookSplice before writing something new: `src/pack.rs` (new EPUB), `src/epub.rs` (read, edit, verify), `src/check.rs` (EPUB check), `src/html.rs` (messy HTML to XHTML), `src/webpage.rs` (AO3 details), `src/covers.rs`.
 - There is no shared library yet. Copy what is needed and name the source file and commit at the top of the copy. When the same code has to be fixed in both projects, propose moving it to BookCore. The owner decides that.
 - Reading AO3 and Ficbook pages stays in BookWeave. Each site is its own module; the rest of the program does not know about its pages.
-- Put notices for ported code in `notices/`, and one named after the crate for a crate that brings C code. `tools/licences.py` adds them to the licence texts of all dependencies. It stops on a licence outside its list: a worker asks the coordinator before adding one.
+- Notices are in `notices/`: `ported-<name>.txt` for ported code, `<crate>.txt` for a crate that brings C code, `rust-<version>.txt` for the compiler. `tools/licences.py` adds them to the licence texts of all dependencies. It stops on a licence outside its list: a worker asks the coordinator before adding one.
 
 ## Checks
 

@@ -8,6 +8,10 @@ that `rustc` starts. It stops, without a file, when a crate has
 - no text of a licence it may be used under;
 - C code or a compiled library, and no notices/<crate>.txt that says what that is.
 
+The compiler needs notices/rust-<version>.txt with what its own page of licences leaves out: the two
+files named in the present one, from the source of that version. notices/ported-<name>.txt is for code
+copied into BookWeave. Any other notice stops the step, so none outlives its crate.
+
     python3 -B tools/licences.py
     python3 -B tools/licences.py --self-test
 """
@@ -40,6 +44,8 @@ ALLOWED = {
 OTHER_SYSTEMS = {
     "fortanix-sgx-abi": "Intel SGX", "r-efi": "UEFI", "r-efi-alloc": "UEFI", "vex-sdk": "VEX V5",
 }
+# Crates that only help to build, with C code that does not get into the program.
+BUILD_ONLY = {"cc": "a probe of the compiler", "vcpkg": "test data"}
 TEXT_NAME = re.compile(r"(un)?licen[cs]e|copying|copyright|notice", re.I)
 NOT_TEXT = {".rs", ".c", ".h", ".go", ".py", ".sh", ".js", ".json", ".toml", ".yml", ".yaml"}
 FOREIGN = {
@@ -113,13 +119,21 @@ def crate_texts(package, notices):
     named = package.get("license_file")
     texts = [
         (name, clean(path.read_text(encoding="utf-8"))) for name, path in files
-        if name == named or TEXT_NAME.match(path.name) and path.suffix.lower() not in NOT_TEXT
+        if name == named or TEXT_NAME.search(path.name) and path.suffix.lower() not in NOT_TEXT
     ]
     check(package.get("license"), [text for _, text in texts])
-    foreign = [name for name, path in files if path.suffix.lower() in FOREIGN]
+    check_foreign(package, notices)
+    return texts
+
+
+def check_foreign(package, notices):
+    folder = Path(package["manifest_path"]).parent
+    foreign = sorted(
+        path.relative_to(folder).as_posix() for path in folder.rglob("*")
+        if path.suffix.lower() in FOREIGN and path.is_file()
+    )
     if foreign and not (notices / f"{package['name']}.txt").is_file():
         raise Unfit(f"has code that is not Rust ({foreign[0]}), but no notices/{package['name']}.txt")
-    return texts
 
 
 class PlainText(HTMLParser):
@@ -177,31 +191,52 @@ def run(root, *command):
 
 
 def packages(root):
-    """The crates in the program. Those that only help to build it are not in it."""
+    """The crates in the program, and those that only help to build it."""
     known = json.loads(run(root, "cargo", "metadata", "--locked", "--format-version", "1"))
     by_name = {(package["name"], package["version"]): package for package in known["packages"]}
     targets = [word for target in TARGETS for word in ("--target", target)]
+
+    def used(edges):
+        tree = run(root, "cargo", "tree", "--locked", "-e", edges, "--prefix", "none", "-f", "{p}", *targets)
+        return {tuple(line.split()[:2]) for line in tree.splitlines() if line.strip()}
+
+    def named(names):
+        found = [by_name[name, version.removeprefix("v")] for name, version in sorted(names)]
+        return [package for package in found if package["id"] != known["resolve"]["root"]]
+
     # With macros: what they write into the program may hold parts of them.
-    tree = run(root, "cargo", "tree", "--locked", "-e", "normal", "--prefix", "none", "-f", "{p}", *targets)
-    used = {tuple(line.split()[:2]) for line in tree.splitlines() if line.strip()}
-    found = [by_name[name, version.removeprefix("v")] for name, version in sorted(used)]
-    own = known["resolve"]["root"]
-    return [package for package in found if package["id"] != own]
+    inside = used("normal")
+    return named(inside), named(used("normal,build") - inside)
 
 
 def write(root):
     goal = root / "target" / "licences.txt"
     goal.unlink(missing_ok=True)
     problems, crates, texts = [], [], {}
-    for package in packages(root):
+    notices = root / "notices"
+    inside, helpers = packages(root)
+    for package in inside:
         title = f"{package['name']} {package['version']}"
         try:
-            for name, text in crate_texts(package, root / "notices"):
+            for name, text in crate_texts(package, notices):
                 texts.setdefault(text, []).append(f"{title}: {name}")
             crates.append(f"{title} ({package['license']})")
         except (Unfit, UnicodeDecodeError) as problem:
             problems.append(f"{title}: {problem}")
+    for package in helpers:
+        try:
+            if package["name"] not in BUILD_ONLY:
+                check_foreign(package, notices)
+        except Unfit as problem:
+            problems.append(f"{package['name']} {package['version']}, used to build: {problem}")
     compiler = run(root, "rustc", "--version").strip()
+    rust = f"rust-{compiler.split()[1]}"
+    if not (notices / f"{rust}.txt").is_file():
+        problems.append(f"standard library of {compiler}: no notices/{rust}.txt")
+    known = {rust} | {package["name"] for package in inside + helpers}
+    for path in sorted(notices.glob("*.txt")):
+        if path.stem not in known and not path.stem.startswith("ported-"):
+            problems.append(f"notices/{path.name} belongs to nothing in the program")
     library = []
     try:
         library = standard_library(Path(run(root, "rustc", "--print", "sysroot").strip()) / "share/doc/rust")
@@ -214,7 +249,7 @@ def write(root):
         "BookWeave contains the software listed here. Each part stays under its own licence.\n\n"
         + "\n".join(crates) + f"\nThe Rust standard library ({compiler})"
     ]
-    parts += [clean(path.read_text(encoding="utf-8")) for path in sorted((root / "notices").glob("*.txt"))]
+    parts += [clean(path.read_text(encoding="utf-8")) for path in sorted(notices.glob("*.txt"))]
     parts += ["\n".join(names) + "\n\n" + text for text, names in texts.items()]
     parts += ["The Rust standard library\n\n" + library[0]] + library[1:]
     data = (f"\n\n{LINE}\n".join(parts) + "\n").encode()
