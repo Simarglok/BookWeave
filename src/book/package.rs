@@ -5,7 +5,7 @@
 
 use super::entities::{escape, squash};
 use super::pages::{self, word};
-use super::{chapter_name, clean, identifier, Error, Options};
+use super::{chapter_name, clean, identifier, Error, Lang, Options};
 use crate::work::Work;
 use std::fmt::Write as _;
 use std::time::{SystemTime, UNIX_EPOCH};
@@ -27,8 +27,64 @@ pub fn picture(d: &[u8]) -> Option<(&'static str, &'static str)> {
     }
 }
 
+/// The most that the texts of a book may have in bytes with copies of
+/// formatting. The largest file that is read for a work has 50 MB, so only a
+/// book made to do harm comes near.
+const BOOK: usize = 1 << 27;
+
+struct Texts {
+    about: String,
+    chapters: Vec<String>,
+    end_notes: Option<String>,
+}
+/// The pages with text. None as soon as they pass the limit together, before
+/// they fill the memory.
+fn texts(work: &Work, lang: Lang, copies: bool, limit: usize) -> Result<Option<Texts>, Error> {
+    let mut left = limit;
+    let mut fits = |page: &str| {
+        let rest = left.checked_sub(page.len());
+        left = rest.unwrap_or(0);
+        rest.is_some()
+    };
+    let about = pages::about(work, lang, copies);
+    if !fits(&about) {
+        return Ok(None);
+    }
+    let mut chapters = vec![];
+    for (i, c) in work.chapters.iter().enumerate() {
+        let name = chapter_name(c).ok_or_else(|| Error::Work("a chapter ID".into()))?;
+        let page = pages::chapter(work, c, &name, lang, copies)
+            .ok_or_else(|| Error::Work(format!("chapter {} has no text", i + 1)))?;
+        if !fits(&page) {
+            return Ok(None);
+        }
+        chapters.push(page);
+    }
+    let end_notes = pages::end_notes(work, lang, copies);
+    Ok(end_notes.as_deref().is_none_or(fits).then_some(Texts {
+        about,
+        chapters,
+        end_notes,
+    }))
+}
+
 /// All files of the book, except "mimetype", with their paths.
 pub fn files(work: &Work, options: &Options) -> Result<Vec<(String, Vec<u8>)>, Error> {
+    files_within(work, options, BOOK)
+}
+/// The same with another limit. A book that passes it has no copies of
+/// formatting at all, but its whole text. Only a single file of more than 256 MB is
+/// refused, by `zip`.
+pub fn files_within(
+    work: &Work,
+    options: &Options,
+    limit: usize,
+) -> Result<Vec<(String, Vec<u8>)>, Error> {
+    let texts = match texts(work, options.lang, true, limit)? {
+        Some(texts) => Some(texts),
+        None => texts(work, options.lang, false, usize::MAX)?,
+    };
+    let texts = texts.ok_or(Error::TooLarge)?;
     let lang = options.lang;
     // Name, manifest ID, media type, properties, content.
     let mut files: Vec<(String, String, &str, &str, Vec<u8>)> = vec![];
@@ -55,14 +111,12 @@ pub fn files(work: &Work, options: &Options) -> Result<Vec<(String, Vec<u8>)>, E
         ));
         spine.push("cover".into());
     }
-    let about = pages::about(work, lang).into_bytes();
+    let about = texts.about.into_bytes();
     files.push(("about.xhtml".into(), "about".into(), XHTML, "", about));
     spine.push("about".into());
     toc.push(("about.xhtml".into(), pages::about_title(lang).to_string()));
-    for (i, c) in work.chapters.iter().enumerate() {
+    for (i, (c, page)) in work.chapters.iter().zip(texts.chapters).enumerate() {
         let name = chapter_name(c).ok_or_else(|| Error::Work("a chapter ID".into()))?;
-        let page = pages::chapter(work, c, &name, lang)
-            .ok_or_else(|| Error::Work(format!("chapter {} has no text", i + 1)))?;
         let file = format!("{name}.xhtml");
         let title = if !c.title.is_empty() {
             c.title.clone()
@@ -75,7 +129,7 @@ pub fn files(work: &Work, options: &Options) -> Result<Vec<(String, Vec<u8>)>, E
         toc.push((file, title));
         spine.push(name);
     }
-    if let Some(page) = pages::end_notes(work, lang) {
+    if let Some(page) = texts.end_notes {
         let (name, title) = (pages::END_NOTES, pages::end_notes_title(lang));
         let file = format!("{name}.xhtml");
         files.push((file.clone(), name.into(), XHTML, "", page.into_bytes()));

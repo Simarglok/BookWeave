@@ -8,7 +8,7 @@ use std::time::{Duration, UNIX_EPOCH};
 const LINK: &str = "https://site.example/works/7";
 
 fn clean(html: &str) -> String {
-    let [out] = Cleaner::new(LINK, Lang::En).page([html]);
+    let [out] = Cleaner::new(LINK, Lang::En, true).page([html]);
     out
 }
 
@@ -339,7 +339,138 @@ fn huge_and_deep_html() {
             out.matches('x').count() - out.matches("example").count(),
             3000
         );
-        assert!(out.len() < 5_000_000, "{}", out.len());
+        assert!(out.len() < 200_000, "{}", out.len());
+    }
+}
+
+#[test]
+fn a_link_around_blocks_stays_one_link() {
+    for (from, to) in [
+        (
+            "<a id=n href='/x' title=t>One<p>Two</p>Three<p>Four</p>Five</a>",
+            "<p><a id=\"u-n\" href=\"https://site.example/x\" title=\"t\">One</a></p><a href=\"https://site.example/x\"><p>Two</p><p>Three</p><p>Four</p></a><p><a href=\"https://site.example/x\">Five</a></p>",
+        ),
+        (
+            "<i><a id=n href='/x'><p>a</p><ul><li>b</ul></a></i>",
+            "<a id=\"u-n\" href=\"https://site.example/x\"><p><i>a</i></p><ul><li><i>b</i></li></ul></a>",
+        ),
+        (
+            "<h2><a href='/x'><div>a</div><div>b</div></a></h2>",
+            "<h2><a href=\"https://site.example/x\">a<br/>b</a></h2>",
+        ),
+        (
+            "<a id=n href='/x'><hr></a>y",
+            "<hr/><p><span id=\"u-n\"></span>y</p>",
+        ),
+    ] {
+        assert_eq!(clean(from), to, "{from}");
+        with_body(&format!("x{from}")).unwrap();
+    }
+}
+
+// 20 chapters like this took 10 s and 1.5 GB.
+#[test]
+fn a_long_address_around_paragraphs_is_written_once() {
+    let address = format!("http://e.example/{}", "&".repeat(3900));
+    let html = format!("<a href='{address}'>{}</a>", "<p>x</p>".repeat(3000));
+    let mut w = work();
+    w.chapters = (0..20)
+        .map(|i| Chapter {
+            site_id: Some(i.to_string()),
+            body: html.clone(),
+            ..Chapter::default()
+        })
+        .collect();
+    let files = package::files(&w, &options()).unwrap();
+    let size: usize = files.iter().map(|(_, b)| b.len()).sum();
+    assert!(size < 2 * 20 * html.len(), "{size}");
+    let page = file(&files, "chapter-19.xhtml");
+    assert_eq!(page.matches("<p>x</p>").count(), 3000);
+    assert_eq!(page.matches("href=\"http://e").count(), 1);
+    build(&w, &options()).unwrap();
+
+    // Many such links, with text around the blocks.
+    let link = format!("<a href='{address}'>x<p>y</p>z</a>");
+    let out = clean(&link.repeat(50));
+    assert_eq!(out.matches("<p>x</p><p>y</p><p>z</p></a>").count(), 50);
+    assert_eq!(out.matches("href").count(), 50);
+}
+
+#[test]
+fn short_paragraphs_keep_nested_formats() {
+    let n = 5000;
+    for (start, copy) in [
+        ("<i><b><u>", "<p><i><b><u>x</u></b></i></p>"),
+        (
+            "<b><font size=4><strong>",
+            "<p><b><span style=\"font-size:large\"><strong>x</strong></span></b></p>",
+        ),
+    ] {
+        let out = clean(&(start.to_string() + &"<p>x</p>".repeat(n)));
+        assert_eq!(out.matches(copy).count(), n);
+    }
+}
+
+#[test]
+fn a_book_past_the_limit_has_no_copies_of_formatting() {
+    let mut w = work();
+    let long = "The tide came in. ".repeat(100);
+    w.chapters[0].body = format!("<b><p>One</p><p>{long}</p></b><p><i>Two</i></p>");
+    w.chapters[1].body = "<b><p>Three</p></b>".into();
+    let size = |files: &[(String, Vec<u8>)]| -> usize {
+        let text = |n: &str| n.contains("chapter-") || n.contains("about");
+        let pages = files.iter().filter(|(n, _)| text(n));
+        pages.map(|(_, b)| b.len()).sum()
+    };
+    let whole = package::files(&w, &options()).unwrap();
+    let limit = size(&whole);
+    let same = package::files_within(&w, &options(), limit).unwrap();
+    assert!(same == whole);
+    assert!(file(&whole, "chapter-101.xhtml").contains("<p><b>One</b></p>"));
+    // Also when the text alone is above the limit: the book is there.
+    for limit in [limit - 1, 10] {
+        let files = package::files_within(&w, &options(), limit).unwrap();
+        let page = file(&files, "chapter-101.xhtml");
+        assert!(page.contains(&format!("<p>One</p><p>{long}</p><p><i>Two</i></p>")));
+        assert!(file(&files, "chapter-102.xhtml").contains("<p>Three</p>"));
+        // The order of the chapters does not matter.
+        let mut turned = w.clone();
+        turned.chapters.reverse();
+        let turned = package::files_within(&turned, &options(), limit).unwrap();
+        assert_eq!(file(&turned, "chapter-101.xhtml"), page);
+        check(&zip::write(&files).unwrap()).unwrap();
+    }
+}
+
+#[test]
+fn paragraphs_stay_apart_without_copies() {
+    let html = "<p id=a align=center>one<object><div>two</div></object>three</p><p>four<object><div>five</div></object>six</p>";
+    let [out] = Cleaner::new(LINK, Lang::En, false).page([html]);
+    assert_eq!(
+        out,
+        "<p id=\"u-a\">one</p><div>two</div><p>three</p><p>four</p><div>five</div><p>six</p>"
+    );
+}
+
+// The limit grows with the source, so it holds for a book of any chapters.
+#[test]
+fn copies_of_formatting_are_limited_by_the_source() {
+    let style = "text-align:center;text-indent:1.00000000000000000000000000001em";
+    let start = format!("<i style='{style}'>").repeat(12);
+    for n in [1000, 4000] {
+        let html = start.clone() + &"<p>x".repeat(n);
+        let out = clean(&html);
+        assert_eq!(out.matches("x<").count(), n);
+        assert!(out.len() < 151 * html.len(), "{}", out.len());
+        // The formats farthest out go first, at most one of them in the middle
+        // of the page.
+        let kept: Vec<usize> = out.split("</p>").map(|p| p.matches("<i").count()).collect();
+        let (first, last) = (kept[0], kept[n - 1]);
+        assert!(kept[..n].is_sorted_by(|a, b| a >= b), "{kept:?}");
+        assert!(
+            first < 12 && last >= 1 && first - last <= 1,
+            "{first} {last}"
+        );
     }
 }
 
