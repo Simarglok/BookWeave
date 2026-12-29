@@ -234,7 +234,13 @@ async fn settings(State(shared): State<Arc<Shared>>) -> Answer {
     Ok(json_answer(json!({ "loads_adult": adult })))
 }
 
-async fn change_settings(State(shared): State<Arc<Shared>>, query: RawQuery) -> Answer {
+async fn change_settings(
+    State(shared): State<Arc<Shared>>,
+    query: RawQuery,
+    headers: HeaderMap,
+) -> Answer {
+    let lang = language(query.0.as_deref(), &headers);
+    let load = parameter(query.0.as_deref(), "load");
     let yes = match parameter(query.0.as_deref(), "adult").as_deref() {
         Some("yes") => true,
         Some("no") => false,
@@ -248,7 +254,13 @@ async fn change_settings(State(shared): State<Arc<Shared>>, query: RawQuery) -> 
         }
     };
     let adult = ask(shared, move |follower| {
-        follower.load_adult(yes)?;
+        match load.filter(|_| yes) {
+            Some(work) => {
+                let (site, id) = work.split_once('/').ok_or(follow::Error::NoWork)?;
+                follower.allow_adult_for(site, id, lang)?;
+            }
+            None => follower.load_adult(yes)?,
+        }
         follower.loads_adult()
     });
     Ok(json_answer(json!({ "loads_adult": adult.await? })))
@@ -317,11 +329,14 @@ fn site_json(state: sites::State, works: &[Followed], lang: Lang) -> Value {
 /// The way to the site is broken, as far as the last request shows. The
 /// problem of an earlier one says nothing any more.
 fn trouble(works: &[Followed]) -> Option<&follow::problem::Problem> {
-    // Of works that will be tried again: the others tell it themselves.
-    let goes_on = |w: &&Followed| w.wanted.is_some() || (w.followed && w.saved);
-    let answered = works.iter().filter(goes_on).filter(|w| w.problem.is_some());
+    let answered = works.iter().filter(|w| w.problem.is_some());
     let last = answered.max_by_key(|w| w.asked)?;
     let since = works.iter().filter_map(|w| w.checked).max();
-    let problem = last.problem.as_ref().filter(|p| p.of_the_site())?;
+    // A work that will not be tried again tells it itself.
+    let goes_on = last.wanted.is_some() || (last.followed && last.saved);
+    let problem = last
+        .problem
+        .as_ref()
+        .filter(|p| goes_on && p.of_the_site())?;
     (last.asked >= since).then_some(problem)
 }

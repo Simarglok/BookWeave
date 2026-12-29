@@ -19,8 +19,9 @@ let last = Promise.resolve();
  * One question at a time: a file that is still being sent may ask while
  * another question is open, and must not take its place under the finger. */
 function ask(...question) {
-  last = last.then(() => askNow(...question));
-  return last;
+  const answer = last.then(() => askNow(...question));
+  last = answer.catch(() => {});
+  return answer;
 }
 
 function askNow(title, content, buttons, answer = () => true) {

@@ -53,7 +53,7 @@ A call never waits for a site, whose answer can take hours. It takes the order a
 | `GET /api/works/SITE/ID/question` | When `follow.question` is true: `title` and `chapters` as in `unclear_chapters` below |
 | `POST /api/works/SITE/ID/question?chapter=3:17&chapter=4:new` | Answers it, saves the loaded work and builds the book. 200 with `follow`. With an empty `chapters` the answer has no parameters |
 | `GET /api/settings` | `{"loads_adult": false}` |
-| `POST /api/settings?adult=yes` (or `no`) | Whether to confirm to AO3 that the user is willing to see works for adults. Ask the user first |
+| `POST /api/settings?adult=yes` (or `no`) | Whether to confirm to AO3 that the user is willing to see works for adults. Ask the user first. `&load=SITE/ID` also loads the work that asked |
 
 **FOLLOW:** `followed`, `wanted` (the order that waits or runs: `load`, `check` or null), `question`, and when something is known of the work on its site:
 

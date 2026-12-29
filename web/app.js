@@ -339,17 +339,16 @@ const answer = (work) =>
     }
   });
 
-const setAdult = async (yes) => {
-  await call("/api/settings", [["adult", yes ? "yes" : "no"]], { method: "POST" });
+/** With a work: loads it too, in the same call, so that nothing else is asked for it. */
+const setAdult = async (yes, work) => {
+  const load = work ? [["load", key(work)]] : [];
+  await call("/api/settings", [["adult", yes ? "yes" : "no"], ...load], { method: "POST" });
   tell(yes ? t.adultOn : t.adultOff);
 };
 
 const allowAdult = (work) =>
   withRow(work, "allow", async () => {
-    if (!(await askAdult(t))) return;
-    await setAdult(true);
-    // The setting alone would only check a saved work.
-    await call(`${address(work)}/load`, [], { method: "POST" });
+    if (await askAdult(t)) await setAdult(true, work);
   });
 
 // The list
@@ -610,8 +609,9 @@ function siteLine() {
 function show() {
   if (!list && !trouble) return;
   siteLine();
-  // With the day, for "today".
-  const now = JSON.stringify([lang, list, trouble, [...running], new Date().toDateString()]);
+  // With the day, for "today", and with the attempts whose time has passed.
+  const passed = list?.works.concat(list.links).map((w) => new Date(w.follow.next ?? 0) <= Date.now());
+  const now = JSON.stringify([lang, list, trouble, [...running], new Date().toDateString(), passed]);
   if (now === shown) return;
   shown = now;
   const books = byId("books");

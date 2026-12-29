@@ -352,9 +352,28 @@ impl Follower {
     /// The user's choice for all works. After a yes those that were refused
     /// for this reason are tried again.
     pub fn load_adult(&self, yes: bool) -> Result<(), Error> {
+        self.choose_adult(yes, None)
+    }
+
+    /// Yes, and loads the work the user was asked about. In one step: between
+    /// two calls a check of this work could be sent as well.
+    pub fn allow_adult_for(&self, site: &str, id: &str, lang: Lang) -> Result<(), Error> {
+        self.choose_adult(true, Some((site, id, lang)))
+    }
+
+    fn choose_adult(&self, yes: bool, load: Option<(&str, &str, Lang)>) -> Result<(), Error> {
         let mut library = self.core.library();
-        library.load_adult(yes)?;
         let now = self.core.clock.now();
+        let asked = match load {
+            Some((site, id, _)) => Some(library.follow(site, id)?.ok_or(Error::NoWork)?),
+            None => None,
+        };
+        library.load_adult(yes)?;
+        if let (Some(mut follow), Some((_, _, lang))) = (asked, load) {
+            order(&mut follow, Wish::Load, now);
+            follow.lang = lang;
+            library.put_follow(&follow)?;
+        }
         let adult = Problem::Page(NoWork::Adult).keep();
         for mut follow in library.follows()? {
             if yes && follow.followed && follow.problem.as_ref() == Some(&adult) {
@@ -367,7 +386,11 @@ impl Follower {
             }
         }
         drop(library);
-        self.core.signal(|s| s.asked = true);
+        self.core.signal(|s| {
+            s.asked = true;
+            s.ordered
+                .extend(load.map(|(site, id, _)| (site.into(), id.into())));
+        });
         Ok(())
     }
 

@@ -242,6 +242,19 @@ fn works_for_adults_wait_for_the_setting() {
     );
     client.send("POST /api/settings?adult=no", "");
     assert_eq!(client.list()["loads_adult"], false);
+
+    // A saved work asks again, and the user allows it there: one request.
+    client.send("POST /api/works/ao3/1/load", "");
+    t.run(HOUR);
+    assert_eq!(client.follow()["problem"]["code"], "adult");
+    t.forget();
+    let wrong = client.send("POST /api/settings?adult=yes&load=ao3/9", "");
+    assert_eq!(wrong.0, 404);
+    assert_eq!(client.list()["loads_adult"], false);
+    client.send("POST /api/settings?adult=yes&load=ao3/1", "");
+    assert_eq!(client.follow()["wanted"], "load");
+    t.run(HOUR);
+    assert_eq!(t.paths(), [format!("{WHOLE}&view_adult=true")]);
 }
 
 #[test]
