@@ -16,19 +16,34 @@
         <path d="M7 13c7-1 13 7 20 6M7 19c7 1 13-7 20-6" />
       </svg>
       <strong>BookWeave</strong>
-      <select id="language">
-        <option value="" data-text="systemLanguage"></option>
-        <option value="ru" lang="ru">Русский</option>
-        <option value="en" lang="en">English</option>
-      </select>
+      <button type="button" id="settings" data-text="settings"></button>
     </header>
     <main>
       <h1 data-text="books"></h1>
       <div class="add">
-        <button type="button" class="primary" id="add" aria-describedby="hint" data-text="addFile"></button>
-        <p class="muted" id="hint" data-text="addHint"></p>
+        <form id="link-form" novalidate>
+          <label class="visually-hidden" for="link" data-text="link"></label>
+          <input
+            type="text"
+            id="link"
+            name="link"
+            inputmode="url"
+            enterkeyhint="go"
+            autocomplete="off"
+            autocapitalize="none"
+            autocorrect="off"
+            spellcheck="false"
+            aria-describedby="link-error"
+          />
+          <button type="submit" class="primary" id="add-link" data-text="addLink"></button>
+        </form>
+        <button type="button" id="add" aria-describedby="hint" data-text="addFile"></button>
         <input type="file" id="file" accept=".html,.htm,text/html" multiple hidden />
       </div>
+      <p class="error" id="link-error" role="alert"></p>
+      <p class="muted" id="hint" data-text="addHint"></p>
+      <div id="site" role="status"></div>
+      <p id="said" class="visually-hidden" role="status"></p>
       <div id="notices" role="status" aria-atomic="false"></div>
       <div id="books"></div>
       <noscript>Для BookWeave нужен JavaScript. BookWeave needs JavaScript.</noscript>

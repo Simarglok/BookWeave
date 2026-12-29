@@ -1,6 +1,6 @@
 //! The whole course with invented pages: no network and no waiting.
 
-mod world;
+pub(crate) mod world;
 
 use super::state::Found;
 use super::*;

@@ -74,7 +74,8 @@ h2 {
   line-height: 1.25;
 }
 button,
-select {
+select,
+input[type="text"] {
   font: inherit;
   font-size: 14px;
   font-weight: 550;
@@ -102,8 +103,37 @@ button[aria-disabled="true"] {
   opacity: 0.6;
   cursor: default;
 }
-select {
-  max-width: 46vw;
+button.quiet {
+  color: var(--violet);
+  background: none;
+  border-color: transparent;
+  padding: 0 10px;
+}
+button.quiet:hover {
+  background: var(--soft);
+}
+input[type="text"] {
+  /* Smaller, and a phone enlarges the page. */
+  font-size: 16px;
+  font-weight: 400;
+  border-color: var(--edge);
+  cursor: text;
+}
+input::placeholder {
+  color: var(--muted);
+  opacity: 1;
+}
+input[aria-invalid="true"] {
+  border-color: var(--warn);
+}
+.visually-hidden {
+  position: absolute;
+  clip-path: inset(50%);
+  overflow: hidden;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  white-space: nowrap;
 }
 :focus-visible {
   outline: 3px solid var(--focus);
@@ -143,12 +173,31 @@ main {
 }
 .add {
   display: flex;
-  align-items: center;
-  gap: 8px 14px;
-  margin: 16px 0 20px;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 16px 0 8px;
 }
-.add button {
-  flex-shrink: 0;
+.add form {
+  display: contents;
+}
+.add input[type="text"] {
+  flex: 1;
+  min-width: 0;
+}
+#hint {
+  margin-bottom: 20px;
+}
+#link-error:not(:empty) {
+  margin-bottom: 8px;
+}
+#site:not(:empty) {
+  padding: 13px 18px;
+  margin-bottom: 14px;
+  border-radius: 16px;
+  background: var(--soft);
+}
+#site.warn {
+  background: var(--warn-soft);
 }
 .dragging main {
   outline: 3px dashed var(--violet);
@@ -232,8 +281,30 @@ ul.card {
   background: var(--warn-soft);
   color: var(--warn);
 }
-.quiet {
+p.quiet {
   padding: 6px 0;
+}
+/* On the site, but not in the book yet. */
+.tag.there {
+  background: none;
+  box-shadow: inset 0 0 0 1px var(--violet);
+}
+.there + p,
+.tags + p {
+  margin-top: 5px;
+}
+.on-site {
+  margin-top: 6px;
+}
+.following {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0 4px;
+  margin-top: 4px;
+}
+.following p {
+  margin-right: 6px;
 }
 .trouble {
   margin-top: 6px;
@@ -324,6 +395,17 @@ dialog p {
 dialog .actions {
   margin-top: 20px;
 }
+dialog label.field {
+  display: block;
+  margin-top: 18px;
+  font-weight: 650;
+}
+dialog label.field select {
+  display: block;
+  width: 100%;
+  margin-top: 6px;
+  border-color: var(--edge);
+}
 fieldset {
   border: 0;
   border-top: 1px solid var(--line);
@@ -383,9 +465,14 @@ legend + * {
   h1 {
     font-size: 28px;
   }
-  .add {
-    flex-direction: column;
-    align-items: stretch;
+  .add input[type="text"] {
+    flex-basis: 100%;
+  }
+  .add button {
+    flex: 1;
+  }
+  .following button:first-of-type {
+    margin-left: -10px;
   }
   .row {
     flex-direction: column;

@@ -1,6 +1,7 @@
 //! Everything that goes wrong, as the caller gets it.
 
 use crate::book::Lang;
+use crate::follow;
 use crate::follow::settle::{Question, Unsettled};
 use crate::sites::ao3::download;
 use crate::store;
@@ -104,6 +105,26 @@ impl From<download::Error> for Problem {
     }
 }
 
+impl From<follow::Error> for Problem {
+    fn from(e: follow::Error) -> Self {
+        let (status, code) = match e {
+            follow::Error::Link(_) => (StatusCode::UNPROCESSABLE_ENTITY, "unusable_link"),
+            follow::Error::NoWork => (StatusCode::NOT_FOUND, "no_work"),
+            follow::Error::NoQuestion => (StatusCode::NOT_FOUND, "no_question"),
+            follow::Error::Store(e) | follow::Error::Answer(Unsettled::Store(e)) => {
+                return e.into()
+            }
+            follow::Error::Answer(Unsettled::Open(ref question)) => {
+                let (ru, en) = (e.message(Lang::Ru), e.message(Lang::En));
+                let more = question_json(question);
+                return Self::new(StatusCode::CONFLICT, "unclear_chapters", ru, en).with(more);
+            }
+            follow::Error::Answer(_) => (StatusCode::BAD_REQUEST, "wrong_decision"),
+        };
+        Self::new(status, code, e.message(Lang::Ru), e.message(Lang::En))
+    }
+}
+
 impl From<Unsettled> for Problem {
     fn from(e: Unsettled) -> Self {
         match e {
@@ -131,7 +152,7 @@ impl From<Unsettled> for Problem {
     }
 }
 
-fn question_json(question: &Question) -> Value {
+pub fn question_json(question: &Question) -> Value {
     let chapters = question.chapters.iter().map(|c| {
         let candidates = c.candidates.iter().map(|s| {
             json!({

@@ -30,14 +30,35 @@ async fn next(body: &mut Body) -> Result<Option<Bytes>, Problem> {
     }
 }
 
-/// A body that is not larger than `limit`.
-pub async fn whole(mut body: Body, limit: usize) -> Result<Vec<u8>, Problem> {
+/// A file that is not larger than `limit`.
+pub async fn whole(body: Body, limit: usize) -> Result<Vec<u8>, Problem> {
+    read(body, limit, || download::Error::TooLarge.into()).await
+}
+
+/// A line of text that is not larger than `limit`.
+pub async fn small(body: Body, limit: usize) -> Result<Vec<u8>, Problem> {
+    let too_long = || {
+        Problem::new(
+            StatusCode::PAYLOAD_TOO_LARGE,
+            "too_large",
+            "Текст слишком длинный.",
+            "The text is too long.",
+        )
+    };
+    read(body, limit, too_long).await
+}
+
+async fn read(
+    mut body: Body,
+    limit: usize,
+    too_large: impl FnOnce() -> Problem,
+) -> Result<Vec<u8>, Problem> {
     let mut data = vec![];
     while let Some(part) = next(&mut body).await? {
         if data.len() + part.len() > limit {
             drop(data);
             while next(&mut body).await?.is_some() {}
-            return Err(download::Error::TooLarge.into());
+            return Err(too_large());
         }
         data.extend_from_slice(&part);
     }

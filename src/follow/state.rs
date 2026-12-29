@@ -23,6 +23,8 @@ pub struct Followed {
     /// check. None: as soon as the site lets us, or never. While the site is
     /// busy, [`super::Follower::site`] says until when.
     pub next: Option<SystemTime>,
+    /// When the site was last asked for it.
+    pub asked: Option<SystemTime>,
     /// The last check or loading that brought an answer.
     pub checked: Option<SystemTime>,
     /// Since then the saved texts are known to be those of the site. None:
@@ -133,6 +135,7 @@ pub(super) fn followed(
         saved: saved.is_some(),
         wanted: follow.wanted,
         next,
+        asked: follow.asked_at,
         checked: follow.checked_at,
         compared: follow.compared_at,
         found: saved.map(|s| found(&follow, s)).unwrap_or_default(),

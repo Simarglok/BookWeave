@@ -14,7 +14,7 @@ pub mod state;
 mod worker;
 
 #[cfg(test)]
-mod tests;
+pub(crate) mod tests;
 
 use crate::book::Lang;
 use crate::sites::ao3::address::{self, NoLink};
@@ -94,12 +94,12 @@ pub fn site_message(state: State, lang: Lang) -> Option<&'static str> {
             "AO3 is busy. BookWeave will try again later on its own.",
         ),
         State::DayFull(_) => (
-            "На сегодня запросов к AO3 достаточно. BookWeave продолжит завтра.",
-            "That is enough requests to AO3 for today. BookWeave goes on tomorrow.",
+            "Дневной запас запросов к AO3 исчерпан. BookWeave продолжит позже сам.",
+            "The requests to AO3 for one day are used up. BookWeave goes on later on its own.",
         ),
         State::GivenUp(_) => (
-            "AO3 отказывает уже больше недели. BookWeave больше не проверяет работы сам. Нажмите «Проверить» или «Загрузить», чтобы попробовать ещё раз.",
-            "AO3 has refused for more than a week. BookWeave does not check works on its own any more. Press \"Check\" or \"Load\" for another attempt.",
+            "AO3 отказывает уже больше недели. BookWeave больше не проверяет работы сам. Нажмите «Проверить» или «Обновить», чтобы попробовать ещё раз.",
+            "AO3 has refused for more than a week. BookWeave does not check works on its own any more. Press \"Check\" or \"Update\" for another attempt.",
         ),
         State::Stopped => (
             "Связь с AO3 остановилась из-за ошибки. Перезапустите BookWeave.",
