@@ -89,7 +89,12 @@ impl Follow {
     }
 
     /// The same when the saved texts are those of `loaded`.
-    pub(super) fn compared(&self, loaded: &Loaded, damaged_chapters: Vec<i64>) -> Self {
+    pub(super) fn compared(
+        &self,
+        loaded: &Loaded,
+        damaged_chapters: Vec<i64>,
+        now: SystemTime,
+    ) -> Self {
         let mut new = Self {
             compared_at: Some(loaded.at),
             stamp: loaded.stamp,
@@ -99,7 +104,9 @@ impl Follow {
             ..self.clone()
         };
         // While a loaded work waited for an answer, a check may have seen more.
-        if self.checked_at.is_none_or(|at| at <= loaded.at) {
+        // One in the future is from a wrong clock.
+        let newer = |at: SystemTime| at > loaded.at && at <= now;
+        if !self.checked_at.is_some_and(newer) {
             let ids = loaded.work.chapters.iter().map(|c| c.site_id.clone());
             new.checked_at = Some(loaded.at);
             new.seen = Seen {

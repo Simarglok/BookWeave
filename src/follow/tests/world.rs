@@ -300,6 +300,14 @@ impl Test {
         }
     }
 
+    /// Hands over the first request and lets the site answer. The program has
+    /// not looked at the answer yet.
+    pub fn answer_only(&mut self) {
+        let running = self.running.as_mut().unwrap();
+        running.worker.step();
+        assert_eq!(running.queue.step(), None);
+    }
+
     /// The requests since the last call of [`Test::forget`].
     pub fn paths(&self) -> Vec<String> {
         let seen = self.world.seen.lock().unwrap();

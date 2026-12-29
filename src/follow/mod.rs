@@ -426,7 +426,8 @@ impl Follower {
         let follow = library.follow(site, id)?;
         let state = Follow {
             lang,
-            next_check: now + period(loaded.work.status),
+            // The loaded text may be old by now.
+            next_check: now.max(loaded.at + period(loaded.work.status)),
             ..follow.unwrap_or_else(|| Follow::new(site, id))
         };
         let done = worker::save(&mut library, &state, loaded, decisions, now);
@@ -449,7 +450,8 @@ impl Drop for Follower {
 fn shown(library: &Library, follow: Follow) -> Result<Followed, store::Error> {
     let saved = library.outline(&follow.site, &follow.id)?;
     let question = library.is_waiting(&follow.site, &follow.id)?;
-    Ok(state::followed(follow, saved.as_ref(), question))
+    let adult = library.loads_adult()?;
+    Ok(state::followed(follow, saved.as_ref(), question, adult))
 }
 
 fn begin(follow: &mut Follow, saved: Option<&Outline>, now: SystemTime) {

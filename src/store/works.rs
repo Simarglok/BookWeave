@@ -136,7 +136,7 @@ impl Library {
         };
         let saved = chapters(&change, key)?;
         let damaged = saved.iter().filter(|c| damaged(c)).map(|c| c.key).collect();
-        follow::put(&change, &follow.compared(loaded, damaged))?;
+        follow::put(&change, &follow.compared(loaded, damaged, now))?;
         waiting::remove(&change, &work.site, &work.id)?;
         change.commit()?;
         Ok(changes)

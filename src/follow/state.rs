@@ -1,6 +1,7 @@
 //! What is known of a work, for the user.
 
 use super::problem::Problem;
+use crate::sites::ao3::answer::NoWork;
 use crate::store::{Follow, Outline, Wish};
 use crate::work::Status;
 use std::time::{Duration, SystemTime};
@@ -109,10 +110,17 @@ pub(super) fn found(follow: &Follow, saved: &Outline) -> Found {
     out
 }
 
-pub(super) fn followed(follow: Follow, saved: Option<&Outline>, question: bool) -> Followed {
+pub(super) fn followed(
+    follow: Follow,
+    saved: Option<&Outline>,
+    question: bool,
+    adult: bool,
+) -> Followed {
+    let problem = follow.problem.as_ref().map(Problem::kept);
+    let asks = problem == Some(Problem::Page(NoWork::Adult)) && !adult;
     let next = match (follow.wanted, saved) {
         (Some(_), _) => (follow.tries > 0).then_some(follow.retry_at),
-        (None, Some(_)) if follow.followed && !question => Some(follow.next_check),
+        (None, Some(_)) if follow.followed && !question && !asks => Some(follow.next_check),
         _ => None,
     };
     let chapters = saved.map_or(&[][..], |s| &s.chapters);
@@ -128,7 +136,7 @@ pub(super) fn followed(follow: Follow, saved: Option<&Outline>, question: bool) 
         checked: follow.checked_at,
         compared: follow.compared_at,
         found: saved.map(|s| found(&follow, s)).unwrap_or_default(),
-        problem: follow.problem.as_ref().map(Problem::kept),
+        problem,
         question,
         damaged_details: follow.damaged_details,
         damaged_chapters: damaged.map(|(i, _)| i + 1).collect(),

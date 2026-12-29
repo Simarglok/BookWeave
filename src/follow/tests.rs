@@ -228,6 +228,16 @@ fn chapters_of_a_file_get_the_ids_of_the_site() {
     assert_eq!(news(&t, "1"), <[Vec<usize>; 4]>::default());
     // It says nothing about the site: only loading compares again.
     assert_eq!(t.work("1").compared, None);
+
+    // An unclear one is a question here too.
+    let before = t.saved("1");
+    let mut read = before.work();
+    for chapter in &mut read.chapters {
+        (chapter.site_id, chapter.own_id) = (None, None);
+    }
+    read.chapters[1].body = text("calm");
+    let open = settle(&t.library(), &before.chapters, &mut read, &Decisions::new());
+    assert!(matches!(open, Err(Unsettled::Open(q)) if q.chapters[0].number == 2));
 }
 
 #[test]
@@ -402,6 +412,46 @@ fn works_for_adults_wait_for_the_choice_of_the_user() {
     t.run(HOUR);
     assert_eq!(t.paths()[1..], [format!("{WHOLE}&view_adult=true")]);
     assert!(t.work("1").saved);
+}
+
+#[test]
+fn the_choice_for_adults_reaches_an_order_that_waits() {
+    let allowed = format!("{WHOLE}&view_adult=true");
+    let mut t = Test::new();
+    t.put("1", two());
+    t.first(busy());
+    t.follower().follow_link(LINK, Lang::Ru).unwrap();
+    t.run(MIN);
+    t.follower().load_adult(true).unwrap();
+    t.run(HOUR);
+    assert_eq!(t.paths(), [WHOLE, &allowed]);
+    assert!(t.work("1").saved);
+    // And back.
+    t.first(busy());
+    t.load("1");
+    t.run(5 * MIN);
+    t.follower().load_adult(false).unwrap();
+    t.forget();
+    t.run(HOUR);
+    assert_eq!(t.paths(), [WHOLE]);
+
+    // The question had already come when the user allowed it.
+    let mut t = Test::new();
+    t.put("1", two());
+    t.first(adult_page());
+    t.follower().follow_link(LINK, Lang::Ru).unwrap();
+    t.answer_only();
+    t.follower().load_adult(true).unwrap();
+    t.run(HOUR);
+    assert_eq!(t.paths(), [WHOLE, &allowed]);
+    assert!(t.work("1").saved);
+
+    // A saved work that asks is not checked, and says so.
+    t.follower().load_adult(false).unwrap();
+    t.first(adult_page());
+    t.run(DAY);
+    assert_eq!(t.work("1").problem.unwrap().code(), "adult");
+    assert_eq!(t.work("1").next, None);
 }
 
 #[test]

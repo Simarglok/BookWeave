@@ -14,6 +14,7 @@ use crate::sites::{Failure, Order, Reply, Request, State};
 use crate::store::{self, Follow, Library, Loaded, Outline, Wish};
 use crate::work::Status;
 use std::collections::HashSet;
+use std::panic::{catch_unwind, AssertUnwindSafe};
 use std::sync::mpsc::{Receiver, TryRecvError};
 use std::sync::Arc;
 use std::time::{Duration, SystemTime};
@@ -44,6 +45,13 @@ struct Job {
     stage: Stage,
     request: Request,
     reply: Receiver<Reply>,
+}
+
+impl Job {
+    /// Would the same page be asked for differently now?
+    fn outdated(&self, adult: bool) -> bool {
+        self.stage.request(&self.key.1, adult).as_ref() != Ok(&self.request)
+    }
 }
 
 /// Is the result of a job with this order still asked for?
@@ -93,10 +101,13 @@ impl Worker {
         now: SystemTime,
     ) -> Result<Option<SystemTime>, store::Error> {
         let mut follows = library.follows()?;
+        let adult = library.loads_adult()?;
         let core = self.core.clone();
         self.jobs.retain(|job| {
             let follow = follows.iter().find(|f| key(f) == job.key);
-            let wanted = follow.is_some_and(|f| wanted(job.order, f));
+            // The user may have decided about works for adults meanwhile: then
+            // the order starts again with the other address.
+            let wanted = follow.is_some_and(|f| wanted(job.order, f)) && !job.outdated(adult);
             if !wanted {
                 core.pages.withdraw(&job.request);
             }
@@ -130,7 +141,6 @@ impl Worker {
             let last = last.filter(|at| *at <= now).max();
             let gap_ends = last.map_or(now, |at| at + GAP);
             let mut best: Option<(SystemTime, &Follow)> = None;
-            let adult = library.loads_adult()?;
             for follow in follows.iter().filter(|f| f.followed && f.wanted.is_none()) {
                 let Some(at) = self.check_at(library, follow, adult, now)? else {
                     continue;
@@ -257,6 +267,7 @@ impl Worker {
 
     fn answered(&mut self, job: Job, reply: Reply) {
         let core = self.core.clone();
+        let outdated = job.outdated(core.library().loads_adult().unwrap_or(false));
         let Job {
             key, order, stage, ..
         } = job;
@@ -307,6 +318,8 @@ impl Worker {
                 self.record(&mut library, &follow);
             }
             Step::Loaded(loaded) => self.loaded(&mut library, follow, *loaded, now),
+            // Asked before the user has allowed it: it is asked again.
+            Step::Failed(Problem::Page(NoWork::Adult)) if outdated => {}
             Step::Failed(problem) => self.failed(&mut library, follow, problem, now),
         }
     }
@@ -314,17 +327,28 @@ impl Worker {
     fn loaded(&mut self, library: &mut Library, follow: Follow, loaded: Loaded, now: SystemTime) {
         let mut state = done(follow.clone(), None, now);
         state.next_check = now + period(loaded.work.status);
-        let problem = match save(library, &state, loaded.clone(), &Decisions::new(), now) {
-            Ok(()) => return,
-            Err(Unsettled::Store(store::Error::Work(why))) => Problem::Unusable(why),
-            Err(Unsettled::Store(error)) => Problem::Storage(error.to_string()),
+        let all = || match save(library, &state, loaded.clone(), &Decisions::new(), now) {
+            Ok(()) => None,
+            Err(Unsettled::Store(store::Error::Work(why))) => Some(Problem::Unusable(why)),
+            Err(Unsettled::Store(error)) => Some(Problem::Storage(error.to_string())),
             // The question. Without decisions there is nothing else.
             Err(_) => match library.keep_waiting(&loaded, &state) {
-                Ok(()) => return,
-                Err(error) => Problem::Storage(error.to_string()),
+                Ok(()) => None,
+                Err(error) => Some(Problem::Storage(error.to_string())),
             },
         };
-        self.failed(library, follow, problem, now);
+        // A work that brings BookWeave down must not end the following of all,
+        // nor be loaded again at each start.
+        match catch_unwind(AssertUnwindSafe(all)) {
+            Ok(None) => {}
+            Ok(Some(problem)) => self.failed(library, follow, problem, now),
+            Err(_) => {
+                // It may have been saved already, and only the book failed.
+                let kept = library.follow(&follow.site, &follow.id).ok().flatten();
+                let problem = Problem::Unusable("BookWeave broke down".into());
+                self.failed(library, kept.unwrap_or(follow), problem, now);
+            }
+        }
     }
 
     fn failed(&mut self, library: &mut Library, follow: Follow, problem: Problem, now: SystemTime) {
