@@ -35,11 +35,12 @@ const INLINE_DEPTH: usize = 12;
 /// More attributes than any honest element has.
 const ATTRS: usize = 40;
 /// The most elements, texts and attributes, counted together, of the tree of
-/// a whole file and of one page of a book. Each takes about 100 bytes of
-/// memory but as little as 2 bytes of the source. An honest one stands for 20
-/// bytes or more, so a file of 50 MB stays below the first limit, and a page
-/// below the second up to 20 MB. After it, the rest is one text: tags are
-/// dropped, blocks leave a line end.
+/// a whole file and of one text of a page, such as the chapter or its notes.
+/// Each takes about 100 bytes of memory but as little as 2 bytes of the
+/// source. In honest texts they stand for 20 bytes or more on average, so a
+/// file of 50 MB stays below the first limit, and a text below the second up
+/// to 20 MB. After it, the rest is one text: tags are dropped, also those of
+/// pictures, and blocks leave a line end.
 const FILE: usize = 5_000_000;
 pub const PAGE: usize = 1_000_000;
 
@@ -91,6 +92,10 @@ const BLOCK: &[&str] = &[
     "xmp",
 ];
 const HEADINGS: &[&str] = &["h1", "h2", "h3", "h4", "h5", "h6"];
+/// Tables and ruby with their parts, which may also stand alone.
+const PARTS: &[&str] = &[
+    "caption", "rp", "rt", "ruby", "table", "tbody", "td", "tfoot", "th", "thead", "tr",
+];
 /// Dropped with their content, which is not text of the work.
 const SKIP: &[&str] = &[
     "head", "iframe", "script", "select", "style", "template", "textarea", "title",
@@ -202,12 +207,24 @@ impl Builder {
             self.put(Node::Text(t));
         }
     }
-    // Whether the tree is full; then a tag leaves only its line end.
+    // Whether the tree is full; then a tag leaves only its line end. The
+    // rest goes into the element that is open, but not into a table or ruby,
+    // where loose text is moved or left out, nor into formatting.
     fn full(&mut self, name: &str) -> bool {
-        if self.left == 0 && !INLINE.contains(&name) {
+        if self.left > 0 {
+            return false;
+        }
+        let open = |e: &El| PARTS.contains(&e.name.as_str());
+        if let Some(k) = self.stack.iter().position(open) {
+            self.close_to(k);
+        }
+        let inline = |e: &&El| INLINE.contains(&e.name.as_str());
+        let formats = self.stack.iter().rev().take_while(inline).count();
+        self.close_to(self.stack.len() - formats);
+        if !INLINE.contains(&name) {
             self.text("\n".into());
         }
-        self.left == 0
+        true
     }
     // Leaves k elements open, the document included.
     fn close_to(&mut self, k: usize) {

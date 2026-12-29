@@ -31,6 +31,8 @@ pub struct Cleaner<'a> {
     /// The address of the work, for links that leave out the site.
     pub base: &'a str,
     pub lang: Lang,
+    /// The most parts of one text, see [`soup::PAGE`].
+    pub limit: usize,
     /// Whether formatting around blocks is copied into them.
     copies: bool,
     ids: HashSet<String>,
@@ -60,6 +62,7 @@ impl<'a> Cleaner<'a> {
         Cleaner {
             base,
             lang,
+            limit: soup::PAGE,
             copies,
             ids: HashSet::new(),
             budget: 0,
@@ -74,7 +77,7 @@ impl<'a> Cleaner<'a> {
             self.budget = source.saturating_mul(COPIES).min(PAGE_COPIES);
         }
         let trees = sources.map(|s| {
-            let nodes = self.flow(soup::parse_within(s, soup::PAGE), false);
+            let nodes = self.flow(soup::parse_within(s, self.limit), false);
             if nodes.iter().any(visible) {
                 paragraphs(nodes)
             } else {
