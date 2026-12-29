@@ -103,6 +103,12 @@ impl Queue {
         self.core.load(request, order)
     }
 
+    /// Takes back a request that nobody wants any more, for all who wait for it: their receivers are
+    /// disconnected. One that is being sent is finished, but not sent again after a refusal.
+    pub fn withdraw(&self, request: &Request) {
+        self.core.withdraw(request);
+    }
+
     pub fn state(&self) -> State {
         self.core.state()
     }
@@ -206,6 +212,15 @@ impl Core {
             self.changed.notify_all();
         }
         Ok(receiver)
+    }
+
+    fn withdraw(&self, request: &Request) {
+        let mut inner = self.lock();
+        inner.jobs.retain(|job| job.request != *request);
+        let running = inner.running.as_mut();
+        if let Some(job) = running.filter(|job| job.request == *request) {
+            job.waiting.clear();
+        }
     }
 
     fn state(&self) -> State {
@@ -363,7 +378,8 @@ impl Core {
                     rest = rest.max(pace.waits.last().copied().map_or(DAY, millis));
                 }
                 saved.until = now + rest;
-                if let Some(job) = job.filter(|_| !inner.stopped) {
+                let wanted = |job: &Job| !inner.stopped && !job.waiting.is_empty();
+                if let Some(job) = job.filter(wanted) {
                     // If only this page is refused, another one has to get a turn.
                     match by_page {
                         true => inner.add(job),
