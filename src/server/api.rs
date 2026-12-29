@@ -5,9 +5,9 @@ use super::body::whole;
 use super::guard::{guard, language, parameter};
 use super::problem::Problem;
 use super::{names, page, Shared};
-use crate::book::{self, timestamp, Lang, Options};
+use crate::book::{timestamp, Lang};
 use crate::sites::ao3::download;
-use crate::store::{self, from_ms, status_name, to_ms, BookState, Library, Listed, News, Place};
+use crate::store::{from_ms, status_name, to_ms, BookState, Library, Listed, News, Place};
 use axum::body::Body;
 use axum::extract::rejection::PathRejection;
 use axum::extract::{Path, RawQuery, State};
@@ -133,7 +133,7 @@ async fn build(
     let lang = language(query.0.as_deref(), &headers);
     with_library(shared, move |library| {
         known(library, &site, &id)?;
-        make_book(library, &site, &id, lang)?;
+        library.build_book(&site, &id, lang)?;
         let work = known(library, &site, &id)?;
         Ok(json_answer(
             json!({ "work": work_json(library, &work, lang)? }),
@@ -188,21 +188,6 @@ fn known(library: &Library, site: &str, id: &str) -> Result<Listed, Problem> {
             "BookWeave has no such work.",
         )
     })
-}
-
-/// Builds the book of a saved work and puts it in place.
-pub fn make_book(library: &Library, site: &str, id: &str, lang: Lang) -> Result<(), store::Error> {
-    let Some(saved) = library.load(site, id)? else {
-        return Ok(());
-    };
-    let work = saved.work();
-    let options = Options {
-        lang,
-        modified: SystemTime::now(),
-        cover: None,
-    };
-    let epub = book::build(&work, &options)?;
-    library.put_book(&work, saved.saved, &epub).map(|_| ())
 }
 
 /// A work as the list shows it.
