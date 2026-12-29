@@ -199,6 +199,18 @@ fn the_whole_course() {
     assert_eq!(answer["work"]["removed_chapters"], 1);
 }
 
+/// The queue notes each request in `ao3.queue` before it is sent.
+#[test]
+fn no_site_is_asked_on_its_own() {
+    let folder = Folder::new();
+    let client = Client::new(&folder.0);
+    let new = file("2026-12-01", &[("Chapter 1", &text("pier"))]);
+    assert_eq!(client.send("POST /api/files", &new).status, 200);
+    std::thread::sleep(Duration::from_millis(500));
+    assert!(folder.0.join("sites/ao3.lock").exists());
+    assert!(!folder.0.join("sites/ao3.queue").exists());
+}
+
 #[test]
 fn an_impossible_saved_date_is_not_newer() {
     let pier = text("pier");

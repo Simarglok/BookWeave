@@ -550,3 +550,28 @@ fn a_wait_that_could_not_be_saved_is_saved_later() {
     t.restart();
     assert_eq!(t.core.state(), State::Busy(at(START + 15 * MIN)));
 }
+
+#[test]
+fn what_is_taken_back_is_not_sent() {
+    let t = Test::new();
+    let request = |path| Request::parse(&format!("https://site.example{path}")).unwrap();
+    let gone = t.load("/1", Check);
+    let stays = t.load("/2", Check);
+    t.core.withdraw(&request("/1"));
+    assert!(gone.recv().is_err());
+    t.run_until(START + HOUR);
+    assert_eq!(t.paths(), ["/2"]);
+    assert!(stays.try_recv().unwrap().is_ok());
+
+    // While it is being sent, and then it is refused: no second attempt.
+    let gone = t.load("/3", User);
+    let Next::Send(sent) = t.core.next(&mut t.core.lock()) else {
+        panic!("not sent");
+    };
+    t.core.withdraw(&sent);
+    t.answer(page(429, &[], ""));
+    t.core.send(sent);
+    assert!(gone.recv().is_err());
+    t.run_until(START + DAY);
+    assert_eq!(t.paths(), ["/2", "/3"]);
+}

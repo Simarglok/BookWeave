@@ -9,9 +9,9 @@
 //! packages, but its last release is from 2022.
 //!
 //! The library is one, behind a lock, and used on threads that may wait.
-//! Whoever connects the queue of a site: a call to the API must not wait for
-//! its answer, which can take hours, nor hold the lock meanwhile. Take the
-//! order, answer 202, and let the caller ask for the state.
+//! A call to the API must not wait for the answer of a site, which can take
+//! hours, nor hold the lock meanwhile: [`Follower`] takes the order, the call
+//! answers 202, and the caller asks for the state.
 
 mod add;
 mod api;
@@ -23,6 +23,7 @@ mod problem;
 mod running;
 
 use crate::book::Lang;
+use crate::follow::Follower;
 use crate::store::{self, Library};
 use std::io;
 use std::net::{Ipv4Addr, TcpListener};
@@ -70,7 +71,11 @@ pub struct Server {
 
 /// What all requests use.
 struct Shared {
-    library: Mutex<Library>,
+    library: Arc<Mutex<Library>>,
+    /// Checks and loads works from their sites, see `docs/following.md`. It
+    /// works on its own as soon as a work is followed.
+    #[expect(dead_code, reason = "the calls for it come with issue 20")]
+    follower: Follower,
     /// "127.0.0.1:27483"
     host: String,
     /// Made anew at each start.
@@ -100,8 +105,10 @@ pub fn start(folder: &Path, port: u16) -> Result<Start, Error> {
     };
     let listener = TcpListener::bind((Ipv4Addr::LOCALHOST, port))
         .or_else(|_| TcpListener::bind((Ipv4Addr::LOCALHOST, 0)))?;
+    let library = Arc::new(Mutex::new(library));
     let shared = Shared {
-        library: Mutex::new(library),
+        follower: Follower::start(library.clone(), folder)?,
+        library,
         host: listener.local_addr()?.to_string(),
         token: secret()?,
         cookie: secret()?,

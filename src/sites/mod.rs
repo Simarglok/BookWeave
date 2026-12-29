@@ -14,6 +14,8 @@ mod transport;
 use std::fmt;
 use std::time::Duration;
 
+#[cfg(test)]
+pub(crate) use queue::by_hand;
 pub use queue::{Order, Queue, Reply, State};
 pub use rules::NotAllowed;
 pub use saved::{FileStore, Saved, Store};

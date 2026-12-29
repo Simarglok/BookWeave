@@ -1,6 +1,7 @@
 //! Everything that goes wrong, as the caller gets it.
 
 use crate::book::Lang;
+use crate::follow::settle::{Question, Unsettled};
 use crate::sites::ao3::download;
 use crate::store;
 use axum::http::StatusCode;
@@ -39,6 +40,10 @@ impl Problem {
     /// With more fields beside "error". `more` is an object.
     pub fn with(self, more: Value) -> Self {
         Self { more, ..self }
+    }
+
+    pub fn wrong_decision(ru: impl Into<String>, en: impl Into<String>) -> Self {
+        Self::new(StatusCode::BAD_REQUEST, "wrong_decision", ru, en)
     }
 
     pub fn not_found() -> Self {
@@ -97,4 +102,47 @@ impl From<download::Error> for Problem {
         };
         Self::new(status, code, e.message(Lang::Ru), e.message(Lang::En))
     }
+}
+
+impl From<Unsettled> for Problem {
+    fn from(e: Unsettled) -> Self {
+        match e {
+            Unsettled::Open(question) => Self::new(
+                StatusCode::CONFLICT,
+                "unclear_chapters",
+                "Не ясно, какие это главы: уже сохранённые или новые. Ничего не сохранено. Выберите и передайте файл ещё раз.",
+                "It is not clear whether these chapters are saved ones or new. Nothing was saved. Choose, and hand over the file again.",
+            )
+            .with(question_json(&question)),
+            Unsettled::NoChapter(n) => Self::wrong_decision(
+                format!("В файле нет главы {n}."),
+                format!("The file has no chapter {n}."),
+            ),
+            Unsettled::NoCandidate(n, key) => Self::wrong_decision(
+                format!("Глава {n} файла не может быть сохранённой главой {key}."),
+                format!("Chapter {n} of the file cannot be the saved chapter {key}."),
+            ),
+            Unsettled::NothingToDecide(n) => Self::wrong_decision(
+                format!("О главе {n} нечего решать. Передайте файл без решения о ней."),
+                format!("There is nothing to decide about chapter {n}. Hand over the file without a decision about it."),
+            ),
+            Unsettled::Store(e) => e.into(),
+        }
+    }
+}
+
+fn question_json(question: &Question) -> Value {
+    let chapters = question.chapters.iter().map(|c| {
+        let candidates = c.candidates.iter().map(|s| {
+            json!({
+                "key": s.key, "number": s.number, "title": s.title, "begins": s.begins,
+                "removed": s.removed,
+            })
+        });
+        json!({
+            "number": c.number, "title": c.title, "begins": c.begins,
+            "candidates": candidates.collect::<Vec<_>>(),
+        })
+    });
+    json!({ "title": question.title, "chapters": chapters.collect::<Vec<_>>() })
 }

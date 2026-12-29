@@ -626,6 +626,72 @@ fn works_from_before_the_news_have_none() {
 }
 
 #[test]
+fn works_from_before_following_are_not_followed() {
+    let folder = Folder::new();
+    // As the version with the news had it.
+    let library = open_with(&folder, &schema::STEPS[..3]).unwrap();
+    let sql = "INSERT INTO works VALUES (1, 'ao3', '7', 'https://site.example/works/7',
+            'The Lamp', 'en', '', '', '', 'complete', '2026-01-31', '', 1798329600000, '');
+        INSERT INTO chapters VALUES (1, 1, NULL, 'abc', 0, 'Chapter 1', '', '', '<p>One</p>', '',
+            1798329600000, NULL);
+        INSERT INTO news VALUES (1, 'added');";
+    library.db.execute_batch(sql).unwrap();
+    drop(library);
+
+    let mut library = folder.open();
+    assert_eq!(library.follows().unwrap(), []);
+    assert!(!library.loads_adult().unwrap());
+    assert_eq!(news(&library), [vec![1], vec![], vec![], vec![]]);
+    let outline = library.outline("ao3", "7").unwrap().unwrap();
+    assert_eq!(outline.status, Status::Complete);
+    assert_eq!(outline.chapters[0].site_id, None);
+    let mut next = work(&[("1", "One")]);
+    next.chapters[0].own_id = Some("abc".into());
+    library.save(&next, day(1)).unwrap();
+    assert_eq!(ids(&load(&library)), ["1"]);
+    assert_eq!(library.follows().unwrap(), []);
+}
+
+#[test]
+fn a_loaded_work_waits_as_it_is() {
+    let folder = Folder::new();
+    let mut library = folder.open();
+    let mut read = work(&[("1", "One \"\\ \u{1f4d6}\u{0}"), ("2", "Two")]);
+    read.chapters[1].own_id = Some("abc".into());
+    let loaded = Loaded {
+        work: read,
+        at: day(3),
+        stamp: Some(1_798_300_000),
+        words: None,
+        damaged_details: true,
+        damaged_chapters: vec![1],
+    };
+    let mut state = Follow::new("ao3", "7");
+    state.followed = true;
+    state.wanted = Some(Wish::Check);
+    state.asked_at = Some(day(2));
+    state.seen.chapters = Some(vec!["1".into(), "2".into()]);
+    state.seen.stamp = Some(5);
+    state.damaged_chapters = vec![3, 4];
+    state.problem = Some(("site_error".into(), "502".into()));
+    library.keep_waiting(&loaded, &state).unwrap();
+    drop(library);
+
+    let mut library = folder.open();
+    assert_eq!(library.waiting("ao3", "7").unwrap(), Some(loaded.clone()));
+    assert_eq!(library.follow("ao3", "7").unwrap(), Some(state.clone()));
+    // Saved together with its state; the damaged chapter by its key.
+    let changes = library.save_loaded(&loaded, &state, day(4)).unwrap();
+    assert!(!library.is_waiting("ao3", "7").unwrap());
+    let state = library.follow("ao3", "7").unwrap().unwrap();
+    assert_eq!(state.damaged_chapters, changes.added[1..]);
+    assert_eq!(
+        (state.stamp, state.compared_at),
+        (loaded.stamp, Some(day(3)))
+    );
+}
+
+#[test]
 fn a_foreign_or_damaged_file_is_left_alone() {
     let folder = Folder::new();
     fs::create_dir_all(&folder.0).unwrap();
