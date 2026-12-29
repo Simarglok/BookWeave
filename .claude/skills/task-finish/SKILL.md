@@ -21,16 +21,16 @@ Rules: [workflow](../../../docs/workflow.md).
 
 The rule and its limits: [workflow](../../../docs/workflow.md#when-github-has-no-mac).
 
-1. `gh run view ID` (`gh run list --commit SHA` gives the ID). Only the annotation "The job was not acquired by Runner" at `Tests (macos)` counts, with no steps run. Anything else is a real failure: repair it.
-2. `gh run rerun ID --failed`, then wait with `gh pr checks P --watch`. Green: merge as usual. Look at the second attempt in the same way: `gh run view ID --attempt 2`.
-3. No machine again: `main` must be merged into your branch (step 5), because GitHub tests the two together. In your worktree, with SHA the pushed head:
+1. `gh run view ID` (`gh run list --commit SHA` gives the ID). It counts only when `Tests (macos)` has the error "The job was not acquired by Runner ..." and ran no steps; a notice about capacity may stand beside it. Anything else is a real failure: repair it.
+2. `gh run rerun ID --failed`, then wait with `gh run watch ID --exit-status`. Green: merge as usual. Look at the second attempt in the same way: `gh run view ID --attempt 2`.
+3. No machine again: your branch must already contain the current `main` (step 5), because GitHub tests the two together. If you have to merge it now, that is a new commit: push it and start again at 1. Otherwise, in your worktree, with SHA the pushed head:
 
    ```sh
    git worktree add --detach target/scratch/mac-check SHA
    (cd target/scratch/mac-check &&
      export RUSTUP_TOOLCHAIN=$(sed -n 's/^ *RUSTUP_TOOLCHAIN: *//p' .github/workflows/checks.yml) &&
      export CARGO_TARGET_DIR="$PWD/target" &&
-     git rev-parse HEAD && git status --short && rustc --version &&
+     git rev-parse HEAD && test -z "$(git status --porcelain)" && rustc --version &&
      cargo clippy --all-targets --locked -- -D warnings &&
      cargo test --locked --no-fail-fast &&
      cargo build --release --locked)
