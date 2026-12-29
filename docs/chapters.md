@@ -29,5 +29,6 @@ A chapter with another title **and** another text in the same place is new, and 
 - **Corrected** means other words or pictures in the text, the summary or the notes. A change of the look alone, such as italics, is not reported. The newly read HTML and title are always the ones to take.
 - **IDs.** A known chapter keeps its `own_id`, also when its `site_id` becomes known, and a file does not take the `site_id` away. A new chapter without a `site_id` gets an `own_id` from the caller. An unclear one gets nothing until somebody has decided.
 - **A file of a work planned with one chapter has no notes of the chapter.** When the saved chapter has some, for example from a page of the site, the result says "corrected" and the new notes are empty. Do not take them for deleted.
+- **Who asks.** For a file the answer of the API holds the question, and the file is sent again. A work [loaded from its site](following.md) waits in the database until the user has answered. In both cases nothing is saved before.
 - **Cut or joined in unequal parts:** the larger part goes on as the old chapter, and the smaller one is new or missing. After joining, the text of the missing chapter also stands in the other one.
 - Moved chapters are recognised. The new order is the order of the newly read list.

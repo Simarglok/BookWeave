@@ -106,7 +106,7 @@ Proposed check of a work:
 - Changing only the order of chapters may leave the time stamp as it was (assumed from `update_positions`). The order of the ID list shows it.
 - Without download links on the page there is no time stamp. Then the IDs and the number of words must do, and the user should know that corrections may be missed.
 
-Steps 1 to 4 are the caller's; the reader gives stamp, IDs and number of words of one page ([below](#pages-of-a-work)).
+Steps 1 to 4 are built in [`src/follow/`](../following.md), without the series page; the reader gives stamp, IDs and number of words of one page ([below](#pages-of-a-work)).
 
 ## Login and age
 
@@ -293,7 +293,7 @@ Built in `src/sites/`: the queue in `queue.rs`, the numbers in `ao3.rs`. The num
 | --- | --- | --- |
 | Requests at the same time | 1 for the whole site | [AGENTS.md](../../AGENTS.md#sites) |
 | Pause between requests | 60 seconds, plus up to 30 at random | Far below AO3's counter. A book costs one request, so the user waits little |
-| Check of a subscription | Once a day, spread over the day; finished works once a month | Works seldom change more often |
+| Check of a subscription | Once a day, at least 20 minutes between two; finished works once in 30 days. [Details](../following.md#when-requests-are-made) | Works seldom change more often |
 | Requests a day (UTC) | At most 100 | A mistake in the program cannot become a load |
 | Time limit for an answer | 3 minutes | The one page from the bot servers took 57 seconds |
 | Order | What the user asked for first, then checks | |

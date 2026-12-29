@@ -1,0 +1,42 @@
+# Following works
+
+How `src/follow/` checks and loads works. For the calls of the page ([issue 20](https://github.com/Simarglok/BookWeave/issues/20)) there is one interface, `Follower`, in the server as `Shared::follower`. Nothing calls it yet, so today's program sends no request to a site.
+
+## The interface
+
+No call waits for a site: it takes the order and returns. Ask for the state afterwards. The library is locked for a moment, so use a thread that may wait, as `with_library` does, and do not hold the library's lock while calling.
+
+| Call | Does |
+| --- | --- |
+| `follow_link(text, lang)` | Follows the work of a link and gives its site and ID. A work that is not saved is loaded, a saved one only checked |
+| `follow(site, id)`, `stop_following(site, id)` | For a saved work. Stopping drops an order that waits and deletes nothing |
+| `check_now(site, id)` | Looks for changes, loads no text |
+| `load(site, id, lang)` | Loads the whole work, saves it, builds the book |
+| `works()`, `work(site, id)` | `Followed`: what is ordered, the next attempt, `found`, `problem`, `question`. Also works that are not saved yet, which `Library::works` does not have |
+| `site()` with `site_message` | Whether AO3 can be asked now, and if not, when again. One line for all works, never an error of a work |
+| `question(site, id)`, `answer(site, id, decisions, lang)` | [Which chapter is which](chapters.md), with the same `Decisions` as for a file |
+| `loads_adult()`, `load_adult(yes)` | The one setting for works for adults, at first no |
+
+- `found` is what the site has and the saved work lacks: `new`, `gone`, `returned` and `possible_correction`. The last is never called a correction before loading. `news` of the [API](api.md) says what was saved since the last download, by file or from the site.
+- `compared` is empty when the saved texts came by file: only loading shows whether they are those of the site.
+- `problem` has a `code`, a `message`, and `of_the_site()` for reasons that say nothing about the work, such as no connection.
+
+## When requests are made
+
+| What | When |
+| --- | --- |
+| Check of a followed work | A day after the last one, 30 days when it is finished, has vanished or is only for registered users. One request; two or more only when the ID of the last chapter is unknown or that chapter was deleted, at most five |
+| Between two such checks | At least 20 minutes, over a restart too, the longest overdue first. So after days of absence they do not come at once, and at most 72 a day are begun |
+| Loading | Only by order: one request, two for a work planned with one chapter, four if it grows in between |
+| No check at all | Not followed, not saved yet, a question waits, or a work for adults without the setting. None is begun while the site is busy |
+| After a lost connection, an error of the server or half a page | Again after 15 minutes, 1, 4, 12 and 24 hours; then an order is dropped and a check waits for its next day |
+
+An order of the user goes before checks. The [pace](sites/ao3.md#pace) of the queue holds for all.
+
+## What is kept
+
+- The table `follows` has one row for each work; `src/store/follow.rs` describes it. An order is deleted only together with its result, so it goes on after a restart. A page that was on its way is asked for again.
+- A loaded work with unclear chapters is kept whole in `waiting_works`. Any other saving of the work, such as a file, drops it: its question was about the chapters saved until then.
+- The time stamp of the site is saved only together with the texts. A file removes it.
+- If a result cannot be saved, the work is not asked for again before a new order or the next start.
+- The state of the queue is in `sites/ao3.queue` in the data folder.
