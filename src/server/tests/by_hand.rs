@@ -6,7 +6,7 @@
 //! ```
 //!
 //! It exists only in the tests, so the program cannot be started with it. Its
-//! data are always in `target/scratch/invented-site`, emptied at each start.
+//! data are always in `target/scratch/invented-site-STATE`, emptied at each start.
 //! Links to add: archiveofourown.org/works/20 (loads), /21 (for adults), /22
 //! (registered users), any other number (not there).
 
@@ -188,35 +188,38 @@ fn past(folder: PathBuf) -> Test {
 #[test]
 #[ignore = "runs until it is stopped, for trying the page by hand"]
 fn invented_site() {
-    let folder = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("target/scratch/invented-site");
+    let state = std::env::var("BOOKWEAVE_SITE").unwrap_or("free".into());
+    let name = format!("invented-site-{state}");
+    let folder = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+        .join("target/scratch")
+        .join(name);
     let mut t = past(folder);
-    match std::env::var("BOOKWEAVE_SITE").as_deref() {
-        Err(_) => {}
-        Ok("busy") => t.always(Some(busy())),
-        Ok("offline") => t.always(Some(no_connection())),
-        Ok("full") => {
+    match state.as_str() {
+        "free" => {}
+        "busy" => t.always(Some(busy())),
+        "offline" => t.always(Some(no_connection())),
+        "full" => {
             while !matches!(t.follower().site(), crate::sites::State::DayFull(_)) {
                 t.load("4");
                 t.run(2 * MIN);
             }
         }
-        Ok(other) => panic!("no such state: {other}"),
+        other => panic!("no such state: {other}"),
     }
     let (library, follower) = t.parts();
     let server = open(&t.folder, 0, library, follower).unwrap();
     println!("\nBookWeave with an invented site:\n{}", server.address());
     std::thread::spawn(move || server.run());
-    // The clock goes with the real one, but jumps over the pauses of the
-    // queue between two requests: four seconds are enough to see them.
+    // The clock goes with the real one, and faster while an order waits for
+    // its turn: the pause between two requests then takes a few seconds.
     let mut ahead = t.now().saturating_sub(now());
     loop {
         t.world.now.store(now() + ahead, SeqCst);
-        let rest = t.step().saturating_sub(t.now());
-        if (4001..=2 * MIN).contains(&rest) {
-            let queue_waits = t.follower().works().unwrap();
-            if queue_waits.iter().any(|w| w.wanted.is_some()) {
-                ahead += rest - 4000;
-            }
+        t.step();
+        let waits = t.follower().works().unwrap();
+        let free = t.follower().site() == crate::sites::State::Free;
+        if free && waits.iter().any(|w| w.wanted.is_some() && w.next.is_none()) {
+            ahead += 3000;
         }
         std::thread::sleep(Duration::from_millis(200));
     }

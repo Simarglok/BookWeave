@@ -273,6 +273,7 @@ function report(answer) {
 /** One thing at a time with a row. */
 async function withRow(work, doing, task) {
   if (running.has(key(work))) return;
+  const focused = document.activeElement?.dataset.focus;
   clear();
   running.set(key(work), doing);
   show();
@@ -283,6 +284,8 @@ async function withRow(work, doing, task) {
   }
   running.delete(key(work));
   await load();
+  // A question returns the focus to a button that is not there any more.
+  if (focused && document.activeElement === document.body) focusOn(focused);
 }
 
 const address = (work) => `/api/works/${encodeURIComponent(work.site)}/${encodeURIComponent(work.id)}`;
@@ -354,7 +357,8 @@ function news(work) {
   const tags = fresh ? [t.newBook, ...counts({ ...lists, added: [] })] : counts(lists);
   if (!tags.length) {
     // Beside "The book is not up to date" this would only confuse.
-    return t.states[work.book.state] || found(work).length || work.follow.question ? null : el("p", { className: "muted quiet" }, t.noNews);
+    const more = found(work).length || work.follow.question || problemOf(work);
+    return t.states[work.book.state] || more ? null : el("p", { className: "muted quiet" }, t.noNews);
   }
   const details = el(
     "details",
@@ -437,8 +441,10 @@ function onSite(work) {
   const tag = (text, look) => el("span", { className: `tag ${look}` }, text);
   if (there.length) {
     parts.push(el("span", { className: "tags" }, ...there.map((text) => tag(text, "there"))));
-    if (!follow.wanted && !follow.question) parts.push(muted(t.notInBook));
-    if (follow.found.gone) parts.push(muted(t.keepsGone));
+    const { gone } = follow.found;
+    const more = there.length > (gone ? 1 : 0);
+    if (more && !follow.wanted && !follow.question) parts.push(muted(t.notInBook));
+    if (gone) parts.push(muted(t.keepsGone(gone)));
   }
   if (follow.question) parts.push(el("div", {}, tag(t.needsAnswer, "warn"), muted(t.needsAnswerWhy)));
   if (follow.wanted) {
@@ -446,7 +452,8 @@ function onSite(work) {
     const next = failed ? muted(`${t.lastFailed} ${t.nextTry(moment(follow.next))}`) : null;
     parts.push(el("div", {}, tag(t.waits[follow.wanted], ""), next));
   } else if (problem) {
-    parts.push(el("div", {}, tag(t.failed, "warn"), muted(problem.message)));
+    const needs = problem.code === "adult" ? t.needsAdult : t.failed;
+    parts.push(el("div", {}, tag(needs, "warn"), muted(problem.message)));
   } else if (follow.problem?.of_the_site) {
     parts.push(muted(t.lastFailed));
   }
@@ -466,12 +473,7 @@ function following(work) {
     const cancel = follow.wanted ? quiet("unfollow", t.cancelOrder) : null;
     return el("div", { className: "following" }, muted(t.notFollowed), quiet("follow", t.follow), cancel);
   }
-  const says = [t.followed];
-  if (follow.checked) says.push(t.checked(moment(follow.checked)));
-  if (follow.next && !follow.wanted && !["given_up", "stopped"].includes(list.site.state)) {
-    const soon = new Date(follow.next) <= Date.now();
-    says.push(t.nextCheck(soon ? t.soon : moment(follow.next)));
-  }
+  const says = [follow.checked ? t.checked(moment(follow.checked)) : t.followed];
   if (follow.checked && !follow.compared && !follow.question) says.push(t.fromFile);
   return el(
     "div",
@@ -577,7 +579,11 @@ function siteLine() {
     const { state, until, message } = list.site;
     const all = [...list.works, ...list.links].map((work) => work.follow);
     const waits = all.filter((f) => f.wanted);
-    if (message) says.push(message);
+    // Some messages end with a detail of the system.
+    if (message) says.push(/[.!?]$/.test(message) ? message : `${message}.`);
+    // Without a wait of the site itself, each order has its own next attempt.
+    const next = waits.filter((f) => f.problem?.of_the_site && f.next).map((f) => f.next).sort()[0];
+    if (message && !until && next) says.push(t.nextTry(moment(next)));
     if (until) says.push((state === "given_up" ? t.notBefore : t.nextTry)(moment(until)));
     if (waits.length && state !== "stopped") says.push(message ? t.hours : t.asking, t.mayClose);
     place.classList.toggle("warn", Boolean(message));
@@ -590,22 +596,23 @@ function siteLine() {
 function show() {
   if (!list && !trouble) return;
   siteLine();
-  // With the day, for "today", and with the checks that have become due.
-  const due = list?.works.map((w) => new Date(w.follow.next ?? 0) <= Date.now());
-  const now = JSON.stringify([lang, list, trouble, [...running], new Date().toDateString(), due]);
+  // With the day, for "today".
+  const now = JSON.stringify([lang, list, trouble, [...running], new Date().toDateString()]);
   if (now === shown) return;
   shown = now;
   const books = byId("books");
   const focused = books.contains(document.activeElement) ? document.activeElement.dataset.focus : null;
   books.replaceChildren(content());
-  if (focused) {
-    const all = [...books.querySelectorAll("[data-focus]")];
-    const [row] = focused.split(" ");
-    const same = all.find((e) => e.dataset.focus === focused);
-    // The button may have become another one, such as "Download" after "Build".
-    const near = all.findLast((e) => e.dataset.focus.startsWith(`${row} `));
-    (same ?? near ?? byId("add")).focus();
-  }
+  if (focused) focusOn(focused);
+}
+
+function focusOn(focused) {
+  const all = [...byId("books").querySelectorAll("[data-focus]")];
+  const [row] = focused.split(" ");
+  const same = all.find((e) => e.dataset.focus === focused);
+  // The button may have become another one, such as "Download" after "Build".
+  const near = all.findLast((e) => e.dataset.focus.startsWith(`${row} `));
+  (same ?? near ?? byId("add")).focus();
 }
 
 // What the user does
