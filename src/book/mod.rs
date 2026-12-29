@@ -111,7 +111,7 @@ pub fn chapter_name(chapter: &Chapter) -> Option<String> {
 /// What a reader sees of a chapter. Two texts with the same page differ only
 /// in what the book leaves out. None when nothing of the text is left to read.
 pub(crate) fn page(work: &Work, chapter: &Chapter) -> Option<String> {
-    pages::chapter(work, chapter, "", Lang::En)
+    pages::chapter(work, chapter, "", Lang::En, true)
 }
 
 /// An ID as a file name for every system: other characters than small

@@ -5,7 +5,7 @@
 //! From BookSplice, commit 6f810c7: `legacy` and `font_size` of
 //! `src/html.rs`, `declarations` of `src/webpage.rs`.
 
-use super::entities::{escape, squash};
+use super::entities::{escape, escape_into, squash};
 use super::soup::{self, El, Node};
 use super::{media, safe_name, Lang};
 use std::collections::HashSet;
@@ -31,32 +31,53 @@ pub struct Cleaner<'a> {
     /// The address of the work, for links that leave out the site.
     pub base: &'a str,
     pub lang: Lang,
+    /// The most parts of one text, see [`soup::PAGE`].
+    pub limit: usize,
+    /// Whether formatting around blocks is copied into them.
+    copies: bool,
     ids: HashSet<String>,
     /// What copies of formatting may still cost, see [`split`].
     budget: usize,
 }
-/// Bytes per page. An honest page needs a small part of it; without a limit
-/// a few long attributes around many paragraphs would fill the memory.
-const COPIES: usize = 4_000_000;
+/// Bytes that copies of formatting may cost for each byte of the page's
+/// source. So all copies of a book together are limited by its size, but a
+/// page does not depend on the other pages. Three formats around paragraphs
+/// of one letter need about 105.
+const COPIES: usize = 150;
+/// The most for one page, however long: 100,000 such paragraphs.
+const PAGE_COPIES: usize = 100_000_000;
+/// The name of a link around blocks while the tree is built; it is written
+/// as "a". No element of a source has it, because their names are in small
+/// letters.
+const BLOCK_LINK: &str = "LINK";
 /// Longer addresses are no links; longer explanations are cut.
 const ADDRESS: usize = 4000;
 const TITLE: usize = 1000;
+/// The longest address, as it is written, that stands in a book more often
+/// than in the source.
+const COPIED: usize = 300;
 
 impl<'a> Cleaner<'a> {
-    pub fn new(base: &'a str, lang: Lang) -> Self {
+    pub fn new(base: &'a str, lang: Lang, copies: bool) -> Self {
         Cleaner {
             base,
             lang,
+            limit: soup::PAGE,
+            copies,
             ids: HashSet::new(),
-            budget: COPIES,
+            budget: 0,
         }
     }
 
     /// The fragments as XHTML that may stand in a `div`; empty where there
     /// is nothing to read.
     pub fn page<const N: usize>(mut self, sources: [&str; N]) -> [String; N] {
+        if self.copies {
+            let source: usize = sources.iter().map(|s| s.len()).sum();
+            self.budget = source.saturating_mul(COPIES).min(PAGE_COPIES);
+        }
         let trees = sources.map(|s| {
-            let nodes = self.flow(soup::parse(s), false);
+            let nodes = self.flow(soup::parse_within(s, self.limit), false);
             if nodes.iter().any(visible) {
                 paragraphs(nodes)
             } else {
@@ -68,7 +89,8 @@ impl<'a> Cleaner<'a> {
         trees.iter().flatten().for_each(|n| anchors(n, &mut ids));
         trees.map(|t| {
             let mut out = String::new();
-            t.iter().for_each(|n| write(n, &ids, &mut out));
+            // Each part of the tree goes as soon as it is written.
+            t.into_iter().for_each(|n| write(&n, &ids, &mut out));
             out
         })
     }
@@ -80,7 +102,7 @@ impl<'a> Cleaner<'a> {
 
     // The same, but parts of lists, tables and ruby stay for the parent.
     fn nodes(&mut self, nodes: Vec<Node>, in_link: bool) -> Vec<Node> {
-        let mut out = vec![];
+        let mut out = Vec::with_capacity(nodes.len());
         for node in nodes {
             match node {
                 Node::Text(_) => out.push(node),
@@ -94,7 +116,7 @@ impl<'a> Cleaner<'a> {
         if let Some(shown) = media::replace(&el, self.base, self.lang, in_link) {
             out.extend(shown);
             // What a player shows when it cannot play.
-            out.extend(self.flow(el.kids, in_link));
+            append(out, self.flow(el.kids, in_link));
             return;
         }
         let css = legacy(&mut el);
@@ -123,7 +145,7 @@ impl<'a> Cleaner<'a> {
             || TABLE_PARTS.contains(&name.as_str())
             || matches!(name.as_str(), "li" | "dt" | "dd");
         if !known {
-            out.extend(self.flow(el.kids, in_link));
+            append(out, self.flow(el.kids, in_link));
             return;
         }
         let attrs = self.attrs(&name, &el, &css);
@@ -185,6 +207,7 @@ impl<'a> Cleaner<'a> {
             }
             "table" => return out.extend(table_of(el)),
             "ruby" => ruby(&mut el),
+            "a" => return block_link(el, out, &mut self.budget),
             n if soup::INLINE.contains(&n) => return split(el, out, true, &mut self.budget),
             _ => {}
         }
@@ -243,6 +266,7 @@ impl<'a> Cleaner<'a> {
         if !style.is_empty() {
             push("style", style);
         }
+        out.shrink_to_fit();
         out
     }
 }
@@ -258,6 +282,15 @@ fn element(name: &str, kids: Vec<Node>) -> Node {
         attrs: vec![],
         kids,
     })
+}
+/// Adds a list to another. An empty one is replaced, not filled: formatting
+/// inside formatting hands on the same list, which may be long, many times.
+fn append(out: &mut Vec<Node>, nodes: Vec<Node>) {
+    if out.is_empty() {
+        *out = nodes;
+    } else {
+        out.extend(nodes);
+    }
 }
 fn is(n: &Node, names: &[&str]) -> bool {
     matches!(n, Node::El(e) if names.contains(&e.name.as_str()))
@@ -321,10 +354,14 @@ fn group(
     member: impl Fn(&Node) -> bool,
     make: impl Fn(Vec<Node>) -> Vec<Node>,
 ) -> Vec<Node> {
+    if !nodes.iter().any(|n| member(n) && !is_blank(n)) {
+        return nodes;
+    }
     let mut out = vec![];
     let mut run: Vec<Node> = vec![];
     let flush = |run: &mut Vec<Node>, out: &mut Vec<Node>| {
-        let nodes = std::mem::take(run);
+        let mut nodes = std::mem::take(run);
+        nodes.shrink_to_fit();
         if nodes.iter().all(is_blank) {
             out.extend(nodes);
         } else {
@@ -351,17 +388,30 @@ fn paragraphs(nodes: Vec<Node>) -> Vec<Node> {
 /// An element that may hold only phrasing, around content with blocks: it is
 /// repeated around each run of phrasing. With `inside` it is also repeated
 /// inside the blocks, as formatting has to be. When the budget for copies is
-/// used up, the rest stays without the element.
+/// used up, the rest of the page stays without copies: the formats farthest out go
+/// first, the text never.
 fn split(mut el: El, out: &mut Vec<Node>, inside: bool, budget: &mut usize) {
     let kids = std::mem::take(&mut el.kids);
     if kids.iter().all(is_phrasing) {
         el.kids = kids;
         return out.push(Node::El(el));
     }
+    let anchored = el.attr("id").is_some() || el.attr("title").is_some();
+    if inside && *budget == 0 && !anchored {
+        return append(out, kids);
+    }
     let flush = |run: &mut Vec<Node>, el: &mut El, out: &mut Vec<Node>, budget: &mut usize| {
-        let kids = std::mem::take(run);
-        if kids.iter().all(is_blank) || !spend(el, budget) {
+        let mut kids = std::mem::take(run);
+        kids.shrink_to_fit();
+        if kids.iter().all(is_blank) {
             return out.extend(kids);
+        }
+        if !spend(el, budget) {
+            if inside {
+                return out.extend(kids);
+            }
+            // A paragraph goes without its look, but stays a paragraph.
+            el.attrs.retain(|(n, _)| n == "id");
         }
         let (name, attrs) = (el.name.clone(), el.attrs.clone());
         out.push(Node::El(El { name, attrs, kids }));
@@ -392,10 +442,43 @@ fn split(mut el: El, out: &mut Vec<Node>, inside: bool, budget: &mut usize) {
     }
     flush(&mut run, &mut el, out, budget);
 }
+/// A link around blocks stays one element around all of them, as HTML allows
+/// for links alone, because its address may be long. The text before and
+/// after the blocks gets a link of its own, so that it stays in the line it
+/// stands in; around a long address it goes into the one link too.
+fn block_link(mut el: El, out: &mut Vec<Node>, budget: &mut usize) {
+    let mut before = std::mem::take(&mut el.kids);
+    let Some(first) = before.iter().position(|k| !is_phrasing(k)) else {
+        el.kids = before;
+        return out.push(Node::El(el));
+    };
+    let mut blocks = before.split_off(first);
+    let last = blocks.iter().rposition(|k| !is_phrasing(k)).unwrap_or(0);
+    let mut after = blocks.split_off(last + 1);
+    let long = el.attr("href").is_some_and(|a| escape(a).len() > COPIED);
+    if long || !spend(&el, budget) || !spend(&el, budget) {
+        before.append(&mut blocks);
+        before.append(&mut after);
+        blocks = std::mem::take(&mut before);
+    }
+    for (name, kids) in [("a", before), (BLOCK_LINK, blocks), ("a", after)] {
+        // Nothing to click on.
+        if !kids.iter().any(|k| visible(k) && !is(k, &["hr"])) {
+            out.extend(kids);
+            continue;
+        }
+        let kids = if name == "a" { kids } else { paragraphs(kids) };
+        let (name, attrs) = (name.to_string(), el.attrs.clone());
+        out.push(Node::El(El { name, attrs, kids }));
+        // An anchor stands once, and so does a long explanation.
+        el.attrs.retain(|(n, _)| n != "id" && n != "title");
+    }
+    out.extend(el.attrs.into_iter().filter(|(n, _)| n == "id").map(mark));
+}
 // Whether one more copy of the element is within the budget.
 fn spend(el: &El, budget: &mut usize) -> bool {
-    let attrs: usize = el.attrs.iter().map(|(n, v)| 60 + n.len() + v.len()).sum();
-    let cost = 200 + attrs;
+    let attr = |(n, v): &(String, String)| 60 + n.len() + escape(v).len();
+    let cost = 200 + el.attrs.iter().map(attr).sum::<usize>();
     let enough = *budget >= cost;
     *budget = if enough { *budget - cost } else { 0 };
     enough
@@ -433,6 +516,7 @@ fn wrap(format: &El, block: Node, budget: &mut usize) -> Node {
         };
         inner.attrs.retain(|(n, _)| n != "id" && n != "title");
         split(inner, &mut b.kids, true, budget);
+        b.kids.shrink_to_fit();
     }
     Node::El(b)
 }
@@ -460,6 +544,11 @@ fn phrasing(nodes: Vec<Node>, spaces: bool) -> Vec<Node> {
         }
         after_block = block;
         match n {
+            Node::El(mut e) if e.name == BLOCK_LINK => {
+                e.name = "a".into();
+                e.kids = phrasing(e.kids, spaces);
+                out.push(Node::El(e));
+            }
             Node::El(e) if block => {
                 out.extend(e.attrs.into_iter().filter(|(n, _)| n == "id").map(mark));
                 out.extend(phrasing(e.kids, spaces));
@@ -585,7 +674,7 @@ pub fn plain(html: &str) -> String {
         }
     }
     let mut out = String::new();
-    add(&soup::parse(html), &mut out);
+    add(&soup::parse_within(html, soup::PAGE), &mut out);
     squash(&out)
 }
 
@@ -762,11 +851,12 @@ fn anchors(n: &Node, ids: &mut HashSet<String>) {
 }
 fn write(n: &Node, ids: &HashSet<String>, out: &mut String) {
     let el = match n {
-        Node::Text(t) => return out.push_str(&escape(t)),
+        Node::Text(t) => return escape_into(t, out),
         Node::El(el) => el,
     };
+    let name = if el.name == BLOCK_LINK { "a" } else { &el.name };
     out.push('<');
-    out.push_str(&el.name);
+    out.push_str(name);
     for (n, v) in &el.attrs {
         // A link to an anchor that is not in the page would lead nowhere.
         if n == "href" && v.strip_prefix('#').is_some_and(|id| !ids.contains(id)) {
@@ -782,6 +872,6 @@ fn write(n: &Node, ids: &HashSet<String>, out: &mut String) {
         write(k, ids, out);
     }
     out.push_str("</");
-    out.push_str(&el.name);
+    out.push_str(name);
     out.push('>');
 }
