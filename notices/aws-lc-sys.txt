@@ -1,0 +1,4 @@
+AWS-LC (https://github.com/aws/aws-lc), compiled into the program from the C and assembly source in
+aws-lc-sys. It holds code from BoringSSL, OpenSSL, mlkem-native, mldsa-native, fiat-crypto, s2n-bignum
+and the Jitter Entropy library, and public-domain code for Keccak and AES. The LICENSE of aws-lc-sys,
+printed in this file, names the authors and has the licence texts.
