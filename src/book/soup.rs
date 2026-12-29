@@ -34,6 +34,14 @@ const DEPTH: usize = 60;
 const INLINE_DEPTH: usize = 12;
 /// More attributes than any honest element has.
 const ATTRS: usize = 40;
+/// The most elements, texts and attributes, counted together, of the tree of
+/// a whole file and of one page of a book. Each takes about 100 bytes of
+/// memory but as little as 2 bytes of the source. An honest one stands for 20
+/// bytes or more, so a file of 50 MB stays below the first limit, and a page
+/// below the second up to 20 MB. After it, the rest is one text: tags are
+/// dropped, blocks leave a line end.
+const FILE: usize = 5_000_000;
+pub const PAGE: usize = 1_000_000;
 
 const VOID: &[&str] = &[
     "area", "base", "basefont", "bgsound", "br", "col", "embed", "frame", "hr", "img", "input",
@@ -174,6 +182,8 @@ fn start_tag(s: &str) -> Option<(Tag, usize)> {
 struct Builder {
     /// The open elements; the first one stands for the document.
     stack: Vec<El>,
+    /// How many elements, texts and attributes there may still be.
+    left: usize,
 }
 impl Builder {
     fn put(&mut self, node: Node) {
@@ -188,13 +198,23 @@ impl Builder {
         if let Some(Node::Text(last)) = self.stack.last_mut().and_then(|e| e.kids.last_mut()) {
             last.push_str(&t);
         } else {
+            self.left = self.left.saturating_sub(1);
             self.put(Node::Text(t));
         }
+    }
+    // Whether the tree is full; then a tag leaves only its line end.
+    fn full(&mut self, name: &str) -> bool {
+        if self.left == 0 && !INLINE.contains(&name) {
+            self.text("\n".into());
+        }
+        self.left == 0
     }
     // Leaves k elements open, the document included.
     fn close_to(&mut self, k: usize) {
         while self.stack.len() > k.max(1) {
-            if let Some(el) = self.stack.pop() {
+            if let Some(mut el) = self.stack.pop() {
+                // A list grows to four places at once; most need one.
+                el.kids.shrink_to_fit();
                 self.put(Node::El(el));
             }
         }
@@ -213,7 +233,10 @@ impl Builder {
             }
         }
     }
-    fn start(&mut self, tag: Tag) {
+    fn start(&mut self, mut tag: Tag) {
+        if self.full(&tag.name) {
+            return;
+        }
         let n = tag.name.as_str();
         if BLOCK.contains(&n) {
             self.implied(&["p"], &[INLINE]);
@@ -242,6 +265,8 @@ impl Builder {
         if too_deep && !empty {
             return;
         }
+        self.left = self.left.saturating_sub(1 + tag.attrs.len());
+        tag.attrs.shrink_to_fit();
         let el = El {
             name: tag.name,
             attrs: tag.attrs,
@@ -254,7 +279,11 @@ impl Builder {
         }
     }
     fn end(&mut self, name: &str) {
+        if self.full(name) {
+            return;
+        }
         if name == "br" {
+            self.left = self.left.saturating_sub(1);
             return self.put(Node::El(El {
                 name: "br".into(),
                 ..El::default()
@@ -269,8 +298,13 @@ impl Builder {
 /// The tree of an HTML fragment. Comments, scripts, styles and menus are
 /// left out; everything else is there under the name the source gives it.
 pub fn parse(src: &str) -> Vec<Node> {
+    parse_within(src, FILE)
+}
+/// The same with another limit, see [`FILE`].
+pub fn parse_within(src: &str, limit: usize) -> Vec<Node> {
     let mut w = Builder {
         stack: vec![El::default()],
+        left: limit,
     };
     let b = src.as_bytes();
     let mut i = 0;

@@ -5,7 +5,7 @@
 //! From BookSplice, commit 6f810c7: `legacy` and `font_size` of
 //! `src/html.rs`, `declarations` of `src/webpage.rs`.
 
-use super::entities::{escape, squash};
+use super::entities::{escape, escape_into, squash};
 use super::soup::{self, El, Node};
 use super::{media, safe_name, Lang};
 use std::collections::HashSet;
@@ -74,7 +74,7 @@ impl<'a> Cleaner<'a> {
             self.budget = source.saturating_mul(COPIES).min(PAGE_COPIES);
         }
         let trees = sources.map(|s| {
-            let nodes = self.flow(soup::parse(s), false);
+            let nodes = self.flow(soup::parse_within(s, soup::PAGE), false);
             if nodes.iter().any(visible) {
                 paragraphs(nodes)
             } else {
@@ -86,7 +86,8 @@ impl<'a> Cleaner<'a> {
         trees.iter().flatten().for_each(|n| anchors(n, &mut ids));
         trees.map(|t| {
             let mut out = String::new();
-            t.iter().for_each(|n| write(n, &ids, &mut out));
+            // Each part of the tree goes as soon as it is written.
+            t.into_iter().for_each(|n| write(&n, &ids, &mut out));
             out
         })
     }
@@ -98,7 +99,7 @@ impl<'a> Cleaner<'a> {
 
     // The same, but parts of lists, tables and ruby stay for the parent.
     fn nodes(&mut self, nodes: Vec<Node>, in_link: bool) -> Vec<Node> {
-        let mut out = vec![];
+        let mut out = Vec::with_capacity(nodes.len());
         for node in nodes {
             match node {
                 Node::Text(_) => out.push(node),
@@ -112,7 +113,7 @@ impl<'a> Cleaner<'a> {
         if let Some(shown) = media::replace(&el, self.base, self.lang, in_link) {
             out.extend(shown);
             // What a player shows when it cannot play.
-            out.extend(self.flow(el.kids, in_link));
+            append(out, self.flow(el.kids, in_link));
             return;
         }
         let css = legacy(&mut el);
@@ -141,7 +142,7 @@ impl<'a> Cleaner<'a> {
             || TABLE_PARTS.contains(&name.as_str())
             || matches!(name.as_str(), "li" | "dt" | "dd");
         if !known {
-            out.extend(self.flow(el.kids, in_link));
+            append(out, self.flow(el.kids, in_link));
             return;
         }
         let attrs = self.attrs(&name, &el, &css);
@@ -262,6 +263,7 @@ impl<'a> Cleaner<'a> {
         if !style.is_empty() {
             push("style", style);
         }
+        out.shrink_to_fit();
         out
     }
 }
@@ -277,6 +279,15 @@ fn element(name: &str, kids: Vec<Node>) -> Node {
         attrs: vec![],
         kids,
     })
+}
+/// Adds a list to another. An empty one is replaced, not filled: formatting
+/// inside formatting hands on the same list, which may be long, many times.
+fn append(out: &mut Vec<Node>, nodes: Vec<Node>) {
+    if out.is_empty() {
+        *out = nodes;
+    } else {
+        out.extend(nodes);
+    }
 }
 fn is(n: &Node, names: &[&str]) -> bool {
     matches!(n, Node::El(e) if names.contains(&e.name.as_str()))
@@ -340,10 +351,14 @@ fn group(
     member: impl Fn(&Node) -> bool,
     make: impl Fn(Vec<Node>) -> Vec<Node>,
 ) -> Vec<Node> {
+    if !nodes.iter().any(|n| member(n) && !is_blank(n)) {
+        return nodes;
+    }
     let mut out = vec![];
     let mut run: Vec<Node> = vec![];
     let flush = |run: &mut Vec<Node>, out: &mut Vec<Node>| {
-        let nodes = std::mem::take(run);
+        let mut nodes = std::mem::take(run);
+        nodes.shrink_to_fit();
         if nodes.iter().all(is_blank) {
             out.extend(nodes);
         } else {
@@ -378,8 +393,13 @@ fn split(mut el: El, out: &mut Vec<Node>, inside: bool, budget: &mut usize) {
         el.kids = kids;
         return out.push(Node::El(el));
     }
+    let anchored = el.attr("id").is_some() || el.attr("title").is_some();
+    if inside && *budget == 0 && !anchored {
+        return append(out, kids);
+    }
     let flush = |run: &mut Vec<Node>, el: &mut El, out: &mut Vec<Node>, budget: &mut usize| {
-        let kids = std::mem::take(run);
+        let mut kids = std::mem::take(run);
+        kids.shrink_to_fit();
         if kids.iter().all(is_blank) {
             return out.extend(kids);
         }
@@ -493,6 +513,7 @@ fn wrap(format: &El, block: Node, budget: &mut usize) -> Node {
         };
         inner.attrs.retain(|(n, _)| n != "id" && n != "title");
         split(inner, &mut b.kids, true, budget);
+        b.kids.shrink_to_fit();
     }
     Node::El(b)
 }
@@ -650,7 +671,7 @@ pub fn plain(html: &str) -> String {
         }
     }
     let mut out = String::new();
-    add(&soup::parse(html), &mut out);
+    add(&soup::parse_within(html, soup::PAGE), &mut out);
     squash(&out)
 }
 
@@ -827,7 +848,7 @@ fn anchors(n: &Node, ids: &mut HashSet<String>) {
 }
 fn write(n: &Node, ids: &HashSet<String>, out: &mut String) {
     let el = match n {
-        Node::Text(t) => return out.push_str(&escape(t)),
+        Node::Text(t) => return escape_into(t, out),
         Node::El(el) => el,
     };
     let name = if el.name == BLOCK_LINK { "a" } else { &el.name };

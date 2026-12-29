@@ -1,6 +1,7 @@
 //! Tests of cleaning and building. All texts are invented.
 
 use super::clean::{plain, Cleaner};
+use super::soup::Node;
 use super::*;
 use crate::work::{Series, Status};
 use std::time::{Duration, UNIX_EPOCH};
@@ -748,6 +749,51 @@ fn times() {
     assert_eq!(at(951_868_799), "2000-02-29T23:59:59Z");
     assert_eq!(at(951_868_800), "2000-03-01T00:00:00Z");
     assert_eq!(at(4_107_542_399), "2100-02-28T23:59:59Z");
+}
+
+/// After the limit the rest is one text, with every word and with the blocks
+/// apart, inside the element that was open; before it nothing changes.
+#[test]
+fn a_full_tree_keeps_its_text() {
+    use super::soup::{parse, parse_within};
+    let html = "<div><p>a<b class=c>b</b>c</p><p>d<i>e</i>f<br>g<ul><li>h</ul></div>i<!-- k --><script>l</script>&amp;";
+    let words = |nodes| {
+        let mut out = String::new();
+        let mut rest: Vec<Node> = nodes;
+        rest.reverse();
+        while let Some(n) = rest.pop() {
+            match n {
+                Node::Text(t) => out.push_str(&t),
+                Node::El(e) => rest.extend(e.kids.into_iter().rev()),
+            }
+        }
+        out.retain(|c| c != '\n');
+        out
+    };
+    for limit in 0..40 {
+        assert_eq!(words(parse_within(html, limit)), "abcdefghi&", "{limit}");
+    }
+    assert_eq!(parse_within(html, 40), parse(html));
+    let full = parse_within("<p>a<b>b</b></p>c<p>d<br>e", 0);
+    assert_eq!(full, [Node::Text("\na b\nc\nd\ne".replace(' ', ""))]);
+}
+
+/// A page has the limit, see `soup::PAGE`: it is reached by attributes here.
+#[test]
+fn a_page_of_too_many_parts_keeps_its_text() {
+    let attrs: String = (0..40).map(|i| format!(" a{i}")).collect();
+    let many = format!("<b{attrs}>x</b>").repeat(23_000);
+    let out = clean(&format!("{many}<p>one<p><i>two</i>"));
+    assert_eq!(out.matches("<b>x</b>").count(), 23_000);
+    assert!(out.ends_with("<p>one</p><p><i>two</i></p>"));
+    let out = clean(&format!("{many}{many}<p>one<p><i>two</i>"));
+    assert!((23_000..24_000).contains(&out.matches("<b>x</b>").count()));
+    assert_eq!(out.matches('x').count(), 46_000);
+    assert!(
+        out.ends_with("x\none\ntwo</p>"),
+        "{}",
+        &out[out.len() - 60..]
+    );
 }
 
 /// A book of soup for EPUBCheck: `cargo test write_soup -- --ignored`.
