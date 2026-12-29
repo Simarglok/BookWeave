@@ -28,7 +28,7 @@ Parts marked *planned* do not exist yet. Whoever builds one updates the page in 
 - The session the owner starts is the coordinator, unless the owner gives it a task to do itself. The coordinator starts workers and writes no product code. A worker does one issue and stops.
 - Work only in your own worktree, on a branch `feature/N-slug` from a fresh `origin/main` ([releases](docs/releases.md#stable) have one exception). The main checkout `~/Git/BookWeave` stays clean.
 - Every change goes through a pull request with `Closes #N`. Before it is opened, an agent that did not write the change reviews it.
-- Merge with a merge commit (`gh pr merge --merge`), only when the checks of exactly that commit are green. Never force-push, never push to `main`.
+- Merge with a merge commit (`gh pr merge --merge`), only when the checks of exactly that commit are green ([one exception for macOS](docs/workflow.md#when-github-has-no-mac)). Never force-push, never push to `main`.
 - A real defect found on the way becomes an issue at once. Do not repair it in passing.
 - A check that could not run is a failed check. Say so in the report, together with what was not verified.
 - After merging, delete your own branch. Leave other agents' branches, worktrees and processes alone.
@@ -53,7 +53,7 @@ Before every push:
 4. `cargo clippy --all-targets --locked -- -D warnings`
 5. `cargo test --locked`
 
-For every pull request and for `main`, GitHub runs 1 to 3 once on Linux, and 4, 5 and a release build on Linux, Windows and macOS side by side: four checks, all of them needed for a merge. A change of documentation alone needs only the first one on the Mac.
+For every pull request and for `main`, GitHub runs 1 to 3 once on Linux, and 4, 5 and a release build on Linux, Windows and macOS side by side: four checks, all of them needed for a merge, [except when GitHub has no Mac](docs/workflow.md#when-github-has-no-mac). A change of documentation alone needs only the first one on the Mac.
 
 Tests never use the network. A live check of a site is separate, done by hand, with as few requests as possible.
 

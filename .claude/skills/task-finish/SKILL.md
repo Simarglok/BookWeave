@@ -12,7 +12,29 @@ Rules: [workflow](../../../docs/workflow.md).
 3. **Review** by the `reviewer` agent on the exact base and head ([which effort](../../../docs/workflow.md#review)). Fix the findings and have the fixes reviewed again. A real defect that stays becomes an issue.
 4. **Pull request** into `main`: what changed, criteria with their proof, checks, review result, `Closes #N`. Never write "closes" or "fixes" before the number of an issue that stays open.
 5. **Update.** `git fetch origin`. If `main` has moved, merge it, look at `git diff origin/main...HEAD --stat`, repeat the checks and push. A conflict that changes your own code needs a new review.
-6. **Merge** when all four checks of the last head are green (`Files and format`, `Tests` on ubuntu, windows and macos): `gh pr checks P --watch` ends without an error ("no checks reported" right after a push means: ask again), then as a command of its own `gh pr merge P --merge --match-head-commit SHA`. If the owner asked to look at it first, stop before this step.
+6. **Merge** when all four checks of the last head are green (`Files and format`, `Tests` on ubuntu, windows and macos): `gh pr checks P --watch` ends without an error ("no checks reported" right after a push means: ask again), then as a command of its own `gh pr merge P --merge --match-head-commit SHA`. If only macOS is red, see [below](#no-macos-machine). If the owner asked to look at it first, stop before this step.
 7. **After the merge.** Read back that the pull request is merged and the issue closed. Set issues that waited only for this one to `status:ready`. Delete your branch on GitHub.
 8. **Clean up** your own worktree: move what is still needed out of `target/`, then `cargo clean`. Orca keeps a workspace that has ignored files.
 9. **Report:** done, not done, checks, not verified, new issues. In Orca set the card to `completed`. Then stop: the next task is a new session.
+
+## No macOS machine
+
+The rule and its limits: [workflow](../../../docs/workflow.md#when-github-has-no-mac).
+
+1. `gh run view ID` (`gh run list --commit SHA` gives the ID). Only the annotation "The job was not acquired by Runner" at `Tests (macos)` counts, with no steps run. Anything else is a real failure: repair it.
+2. `gh run rerun ID --failed`, then wait with `gh pr checks P --watch`. Green: merge as usual. Look at the second attempt in the same way: `gh run view ID --attempt 2`.
+3. No machine again: `main` must be merged into your branch (step 5), because GitHub tests the two together. In your worktree, with SHA the pushed head:
+
+   ```sh
+   git worktree add --detach target/scratch/mac-check SHA
+   (cd target/scratch/mac-check &&
+     export RUSTUP_TOOLCHAIN=$(sed -n 's/^ *RUSTUP_TOOLCHAIN: *//p' .github/workflows/checks.yml) &&
+     export CARGO_TARGET_DIR="$PWD/target" &&
+     git rev-parse HEAD && git status --short && rustc --version &&
+     cargo clippy --all-targets --locked -- -D warnings &&
+     cargo test --locked --no-fail-fast &&
+     cargo build --release --locked)
+   ```
+
+4. All passed: `gh pr comment P --body-file FILE` with the links to both attempts, SHA, the compiler, the commands and the result of each, without details of the Mac such as names or paths. Then merge with `--match-head-commit SHA`; the other three checks must be green. Any failure here is a real failure.
+5. `git worktree remove --force target/scratch/mac-check`.

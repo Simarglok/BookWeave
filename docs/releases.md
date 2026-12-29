@@ -11,7 +11,7 @@ Users get tagged versions, not `main`. A release is an issue of its own. Its wor
 
 ## Before any release
 
-1. The [checks](../AGENTS.md#checks), and the green Checks workflow of exactly the commit that gets the tag.
+1. The [checks](../AGENTS.md#checks), and the green Checks workflow of exactly the commit that gets the tag, macOS included: [the check on the owner's Mac](workflow.md#when-github-has-no-mac) does not count here. If GitHub had no machine, run the job again until it is green.
 2. *Planned:* start the application with an empty data folder and with data from the previous release. Both must work.
 3. *Planned:* build a book from the test pages, add a chapter, rebuild. The result is one valid EPUB with all chapters, and one Calibre record.
 4. `python3 -B tools/licences.py` on the commit that gets the tag, with the compiler that builds the release. It writes the licence texts of the crates, the C code in them and Rust's standard library to `target/licences.txt`, and stops when a licence does not fit or a text is missing. Without this file there is no package. *Planned:* the packaging runs this step itself and puts the file into every package for macOS and Windows.
