@@ -27,6 +27,16 @@ pub fn picture(d: &[u8]) -> Option<(&'static str, &'static str)> {
     }
 }
 
+/// All chapters of a book, in bytes. The largest file that is read for a work
+/// has 50 MB, so only a book made to do harm comes near.
+const BOOK: usize = 1 << 27;
+/// The size of the chapters with one more. An error stops the build before a
+/// book made to do harm fills the memory.
+pub fn together(size: usize, page: usize) -> Result<usize, Error> {
+    let size = size + page;
+    (size <= BOOK).then_some(size).ok_or(Error::TooLarge)
+}
+
 /// All files of the book, except "mimetype", with their paths.
 pub fn files(work: &Work, options: &Options) -> Result<Vec<(String, Vec<u8>)>, Error> {
     let lang = options.lang;
@@ -59,10 +69,12 @@ pub fn files(work: &Work, options: &Options) -> Result<Vec<(String, Vec<u8>)>, E
     files.push(("about.xhtml".into(), "about".into(), XHTML, "", about));
     spine.push("about".into());
     toc.push(("about.xhtml".into(), pages::about_title(lang).to_string()));
+    let mut size = 0;
     for (i, c) in work.chapters.iter().enumerate() {
         let name = chapter_name(c).ok_or_else(|| Error::Work("a chapter ID".into()))?;
         let page = pages::chapter(work, c, &name, lang)
             .ok_or_else(|| Error::Work(format!("chapter {} has no text", i + 1)))?;
+        size = together(size, page.len())?;
         let file = format!("{name}.xhtml");
         let title = if !c.title.is_empty() {
             c.title.clone()

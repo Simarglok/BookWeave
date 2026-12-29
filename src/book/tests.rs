@@ -339,7 +339,98 @@ fn huge_and_deep_html() {
             out.matches('x').count() - out.matches("example").count(),
             3000
         );
-        assert!(out.len() < 5_000_000, "{}", out.len());
+        assert!(out.len() < 200_000, "{}", out.len());
+    }
+}
+
+#[test]
+fn a_link_around_blocks_stays_one_link() {
+    for (from, to) in [
+        (
+            "<a id=n href='/x' title=t>One<p>Two</p>Three<p>Four</p>Five</a>",
+            "<p><a id=\"u-n\" href=\"https://site.example/x\" title=\"t\">One</a></p><a href=\"https://site.example/x\"><p>Two</p><p>Three</p><p>Four</p></a><p><a href=\"https://site.example/x\">Five</a></p>",
+        ),
+        (
+            "<i><a id=n href='/x'><p>a</p><ul><li>b</ul></a></i>",
+            "<a id=\"u-n\" href=\"https://site.example/x\"><p><i>a</i></p><ul><li><i>b</i></li></ul></a>",
+        ),
+        (
+            "<h2><a href='/x'><div>a</div><div>b</div></a></h2>",
+            "<h2><a href=\"https://site.example/x\">a<br/>b</a></h2>",
+        ),
+        (
+            "<a id=n href='/x'><hr></a>y",
+            "<hr/><p><span id=\"u-n\"></span>y</p>",
+        ),
+    ] {
+        assert_eq!(clean(from), to, "{from}");
+        with_body(&format!("x{from}")).unwrap();
+    }
+}
+
+// 20 chapters like this took 10 s and 1.5 GB.
+#[test]
+fn a_long_address_around_paragraphs_is_written_once() {
+    let address = format!("http://e.example/{}", "&".repeat(3900));
+    let html = format!("<a href='{address}'>{}</a>", "<p>x</p>".repeat(3000));
+    let mut w = work();
+    w.chapters = (0..20)
+        .map(|i| Chapter {
+            site_id: Some(i.to_string()),
+            body: html.clone(),
+            ..Chapter::default()
+        })
+        .collect();
+    let files = package::files(&w, &options()).unwrap();
+    let size: usize = files.iter().map(|(_, b)| b.len()).sum();
+    assert!(size < 2 * 20 * html.len(), "{size}");
+    let page = file(&files, "chapter-19.xhtml");
+    assert_eq!(page.matches("<p>x</p>").count(), 3000);
+    assert_eq!(page.matches("href=\"http://e").count(), 1);
+    build(&w, &options()).unwrap();
+}
+
+#[test]
+fn short_paragraphs_keep_nested_formats() {
+    let n = 5000;
+    for (start, copy) in [
+        ("<i><b><u>", "<p><i><b><u>x</u></b></i></p>"),
+        (
+            "<b><font size=4><strong>",
+            "<p><b><span style=\"font-size:large\"><strong>x</strong></span></b></p>",
+        ),
+    ] {
+        let out = clean(&(start.to_string() + &"<p>x</p>".repeat(n)));
+        assert_eq!(out.matches(copy).count(), n);
+    }
+}
+
+#[test]
+fn chapters_together_have_a_largest_size() {
+    let most = 128 * 1024 * 1024;
+    assert_eq!(package::together(most - 5, 5), Ok(most));
+    assert_eq!(package::together(most - 5, 6), Err(Error::TooLarge));
+}
+
+// The limit grows with the source, so it holds for a book of any chapters.
+#[test]
+fn copies_of_formatting_are_limited_by_the_source() {
+    let style = "text-align:center;text-indent:1.00000000000000000000000000001em";
+    let start = format!("<i style='{style}'>").repeat(12);
+    for n in [1000, 4000] {
+        let html = start.clone() + &"<p>x".repeat(n);
+        let out = clean(&html);
+        assert_eq!(out.matches("x<").count(), n);
+        assert!(out.len() < 151 * html.len(), "{}", out.len());
+        // The formats farthest out go first, at most one of them in the middle
+        // of the page.
+        let kept: Vec<usize> = out.split("</p>").map(|p| p.matches("<i").count()).collect();
+        let (first, last) = (kept[0], kept[n - 1]);
+        assert!(kept[..n].is_sorted_by(|a, b| a >= b), "{kept:?}");
+        assert!(
+            first < 12 && last >= 1 && first - last <= 1,
+            "{first} {last}"
+        );
     }
 }
 
