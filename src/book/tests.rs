@@ -388,6 +388,12 @@ fn a_long_address_around_paragraphs_is_written_once() {
     assert_eq!(page.matches("<p>x</p>").count(), 3000);
     assert_eq!(page.matches("href=\"http://e").count(), 1);
     build(&w, &options()).unwrap();
+
+    // Many such links, with text around the blocks.
+    let link = format!("<a href='{address}'>x<p>y</p>z</a>");
+    let out = clean(&link.repeat(50));
+    assert_eq!(out.matches("<p>x</p><p>y</p><p>z</p></a>").count(), 50);
+    assert_eq!(out.matches("href").count(), 50);
 }
 
 #[test]

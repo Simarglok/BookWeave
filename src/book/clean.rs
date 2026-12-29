@@ -49,6 +49,9 @@ const BLOCK_LINK: &str = "LINK";
 /// Longer addresses are no links; longer explanations are cut.
 const ADDRESS: usize = 4000;
 const TITLE: usize = 1000;
+/// The longest address, as it is written, that stands in a book more often
+/// than in the source.
+const COPIED: usize = 300;
 
 impl<'a> Cleaner<'a> {
     pub fn new(base: &'a str, lang: Lang) -> Self {
@@ -195,7 +198,7 @@ impl<'a> Cleaner<'a> {
             }
             "table" => return out.extend(table_of(el)),
             "ruby" => ruby(&mut el),
-            "a" => return block_link(el, out),
+            "a" => return block_link(el, out, &mut self.budget),
             n if soup::INLINE.contains(&n) => return split(el, out, true, &mut self.budget),
             _ => {}
         }
@@ -405,9 +408,10 @@ fn split(mut el: El, out: &mut Vec<Node>, inside: bool, budget: &mut usize) {
     flush(&mut run, &mut el, out, budget);
 }
 /// A link around blocks stays one element around all of them, as HTML allows
-/// for links alone, because its address may be long. Only the text before
-/// and after the blocks gets a link of its own.
-fn block_link(mut el: El, out: &mut Vec<Node>) {
+/// for links alone, because its address may be long. The text before and
+/// after the blocks gets a link of its own, so that it stays in the line it
+/// stands in; around a long address it goes into the one link too.
+fn block_link(mut el: El, out: &mut Vec<Node>, budget: &mut usize) {
     let mut before = std::mem::take(&mut el.kids);
     let Some(first) = before.iter().position(|k| !is_phrasing(k)) else {
         el.kids = before;
@@ -415,7 +419,13 @@ fn block_link(mut el: El, out: &mut Vec<Node>) {
     };
     let mut blocks = before.split_off(first);
     let last = blocks.iter().rposition(|k| !is_phrasing(k)).unwrap_or(0);
-    let after = blocks.split_off(last + 1);
+    let mut after = blocks.split_off(last + 1);
+    let long = el.attr("href").is_some_and(|a| escape(a).len() > COPIED);
+    if long || !spend(&el, budget) || !spend(&el, budget) {
+        before.append(&mut blocks);
+        before.append(&mut after);
+        blocks = std::mem::take(&mut before);
+    }
     for (name, kids) in [("a", before), (BLOCK_LINK, blocks), ("a", after)] {
         // Nothing to click on.
         if !kids.iter().any(|k| visible(k) && !is(k, &["hr"])) {
