@@ -185,11 +185,14 @@ fn notice(main: &[Node]) -> Result<(), NoWork> {
         if tree::find(main, &asks).is_none() {
             return Err(unknown("a warning"));
         }
-        // The entry of an unrevealed work below the question.
-        let mystery = tree::find(main, &|e| tree::has_class(e, "mystery"));
-        return Err(match mystery {
-            Some(_) => NoWork::Unrevealed,
-            None => NoWork::Adult,
+        // The entry of an unrevealed work below the question. In the entry
+        // of another work the author's summary stands deeper.
+        let entry = child(main, "index").and_then(|list| child(&list.kids, "blurb"));
+        let head = entry.and_then(|e| child(&e.kids, "header"));
+        return Err(if head.is_some_and(|e| tree::has_class(e, "mystery")) {
+            NoWork::Unrevealed
+        } else {
+            NoWork::Adult
         });
     }
     if let Some(notice) = child(main, "notice") {

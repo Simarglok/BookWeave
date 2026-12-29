@@ -242,10 +242,8 @@ fn content<'a>(nodes: &'a [Node], place: &str) -> Result<Vec<&'a El>, NoWork> {
 
 /// The time stamp in the links for downloads. They are read, not followed.
 fn stamp(page: &Page, parts: &Parts) -> Result<Option<u64>, NoWork> {
-    let Some(links) = child(parts.buttons, "download") else {
-        return Ok(None);
-    };
-    for a in tree::links(&links.kids) {
+    let mut found = None;
+    for a in tree::links(parts.buttons) {
         let Some(url) = a.attr("href").and_then(absolute) else {
             continue;
         };
@@ -254,12 +252,15 @@ fn stamp(page: &Page, parts: &Parts) -> Result<Option<u64>, NoWork> {
         if address::in_path(url.path()).is_some_and(|l| l.work != page.work) {
             return Err(unknown("the page of another work"));
         }
+        if !url.path().starts_with("/downloads/") {
+            continue;
+        }
         let mut query = url.query_pairs();
         if let Some((_, value)) = query.find(|(name, _)| name == "updated_at") {
-            return Ok(value.parse().ok());
+            found = found.or(value.parse().ok());
         }
     }
-    Ok(None)
+    Ok(found)
 }
 
 fn absolute(href: &str) -> Option<Url> {
@@ -269,9 +270,9 @@ fn absolute(href: &str) -> Option<Url> {
 
 /// The chapter IDs in the menu of a page with one chapter; empty without a
 /// menu. The tree does not have it, so it is taken from the source, before
-/// the first text an author has written.
+/// the author's style sheet and texts.
 fn menu(source: &str) -> Result<Vec<String>, NoWork> {
-    let head = source.split("id=\"workskin\"").next().unwrap_or_default();
+    let head = source.split("id=\"work-skin\"").next().unwrap_or_default();
     let Some((_, menu)) = head.split_once("name=\"selected_id\"") else {
         return Ok(vec![]);
     };
@@ -375,13 +376,15 @@ fn details(id: &str, meta: &[Node]) -> Result<(Work, usize), NoWork> {
 
 /// Title, authors, summary and notes of the work.
 fn preface(nodes: &[Node], work: &mut Work) -> Result<(), NoWork> {
+    let mut bylines = 0;
     for e in content(nodes, "the head of the work")? {
         let class = |c| tree::has_class(e, c);
         let taken = if class("title") {
             put(&mut work.title, tree::text(&e.kids))
         } else if class("byline") {
             work.authors = authors(&e.kids);
-            true
+            bylines += 1;
+            bylines == 1
         } else if class("summary") {
             put(&mut work.summary, quote(e)?)
         } else if class("notes") {
@@ -399,14 +402,16 @@ fn preface(nodes: &[Node], work: &mut Work) -> Result<(), NoWork> {
 /// The author's notes on the work after the last chapter.
 fn afterword(nodes: &[Node]) -> Result<String, NoWork> {
     let mut notes = String::new();
+    let mut seen = HashSet::new();
     for e in content(nodes, "the end of the work")? {
-        let known = match e.attr("id") {
-            Some("work_endnotes") => put(&mut notes, quote(e)?),
+        let id = e.attr("id").unwrap_or_default();
+        match id {
+            "work_endnotes" => notes = quote(e)?,
             // Series and works inspired by this one.
-            Some("series" | "children") => true,
-            _ => false,
-        };
-        if !known {
+            "series" | "children" => {}
+            _ => return Err(unknown("text outside its place at the end of the work")),
+        }
+        if !seen.insert(id) {
             return Err(unknown("text outside its place at the end of the work"));
         }
     }
@@ -425,18 +430,32 @@ fn put(place: &mut String, text: String) -> bool {
 /// The author's text in a box of AO3 with a heading: summary or notes. Empty
 /// when the box has only links, such as "See the end of the work".
 fn quote(module: &El) -> Result<String, NoWork> {
+    let to_the_end = |e: &El| {
+        let text = tree::text(&e.kids);
+        let inside = |a: &&El| a.attr("href").is_some_and(|h| h.contains('#'));
+        text.starts_with("(See the end of the ")
+            && text.ends_with(".)")
+            && tree::links(&e.kids).iter().any(inside)
+    };
     let mut out = String::new();
+    // Each part once and in this order: behind a quote that ends too early
+    // the author's text could look like any of them.
+    let mut last = 0;
     for e in content(&module.kids, "the notes")? {
-        let known = match e.name.as_str() {
-            "h3" if tree::has_class(e, "heading") => true,
+        let place = match e.name.as_str() {
+            "h3" if tree::has_class(e, "heading") => 1,
             // For whom, after what, translated by whom.
-            "ul" if tree::has_class(e, "associations") => out.is_empty(),
-            "blockquote" => put(&mut out, tree::html(&e.kids)),
-            "p" => tree::text(&e.kids).starts_with("(See the end of the "),
-            _ => false,
+            "ul" if tree::has_class(e, "associations") => 2,
+            "blockquote" => 3,
+            "p" if to_the_end(e) => 4,
+            _ => 0,
         };
-        if !known {
+        if place <= last {
             return Err(unknown("text outside its place in the notes"));
+        }
+        last = place;
+        if place == 3 {
+            out = tree::html(&e.kids);
         }
     }
     Ok(out)
@@ -454,7 +473,7 @@ fn read_chapters(
         let number = out.len() + 1;
         let chapter = if !one && tree::has_class(e, "chapter") {
             read_chapter(e, work, number)?
-        } else if one && tree::has_class(e, "landmark") {
+        } else if one && tree::has_class(e, "landmark") && out.is_empty() {
             // "Work Text:"
             continue;
         } else if one && tree::has_class(e, "userstuff") && out.is_empty() {
@@ -483,6 +502,7 @@ fn read_chapter(chapter: &El, work: &str, number: usize) -> Result<Chapter, NoWo
         title,
         ..Chapter::default()
     };
+    let (mut titles, mut bylines) = (0, 0);
     for e in content(&chapter.kids, "a chapter")? {
         if tree::has_class(e, "userstuff") {
             if !put(&mut out.body, text(&e.kids, number)?) {
@@ -502,9 +522,13 @@ fn read_chapter(chapter: &El, work: &str, number: usize) -> Result<Chapter, NoWo
                 before && put(&mut out.summary, quote(e)?)
             } else if class("notes") {
                 before && put(&mut out.notes, quote(e)?)
+            } else if class("title") {
+                titles += 1;
+                before && titles == 1
             } else {
                 // "Chapter by" is left out, as with a file.
-                before && (class("title") || class("byline"))
+                bylines += 1;
+                before && class("byline") && bylines == 1
             };
             if !known {
                 return Err(stray());

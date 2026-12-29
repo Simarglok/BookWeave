@@ -219,7 +219,7 @@ fn adult_page(class: &str) -> String {
 <p class="caution notice">This work could have adult content.</p>
 <ul class="actions"><li><a href="/works/123?view_adult=true">Yes, Continue</a></li></ul>
 <p class="message footnote">If you accept cookies</p>
-<ol class="work index group"><li id="work_123" class="{class}work blurb group" role="article"><p>Lamp</p></li></ol>"##
+<ol class="work index group"><li id="work_123" class="{class}work blurb group" role="article"><div class="{class}header module"><h4 class="heading">Lamp</h4></div><blockquote class="userstuff summary"><p class="mystery header">Fog.</p></blockquote></li></ol>"##
         ),
     )
 }
@@ -427,6 +427,11 @@ fn author_imitates_the_page() {
     let trap = "<ul><li class=\"download\"><a href=\"/downloads/123/x?updated_at=5\">x</a></li></ul><p title='name=\"selected_id\"><option value=\"9\"></select'>Second text.</p>";
     let skin = format!("{HEAD}<div id=\"chapters\">{TWO}</div>");
     let page = work_page("", UPDATED, "1/?", &skin).replace("<p>Second text.</p>", trap);
+    // The author's style sheet stands before the work.
+    let style =
+        "#workskin p { content: 'name=\"selected_id\"><option value=\"9\"></option></select' }";
+    let page = page.replace("#workskin p { color: red }", style);
+    assert!(page.contains(style));
     let got = check(&ok(CHAPTER, &page)).unwrap();
     assert_eq!((got.stamp, got.chapters), (None, Some(ids(&["502"]))));
     assert!(read(&page).unwrap().stamp.is_none());
@@ -580,7 +585,27 @@ fn no_text_is_lost_silently() {
         "<p>Bye.</p>",
         "<p>The keeper was Tam.</p>",
     ] {
-        lost(text, &format!("{text}</blockquote><p>More</p>"));
+        for more in [
+            "<p>More</p>",
+            "<h3 class=\"heading\">More</h3>",
+            "<p>(See the end of the story for more.)</p>",
+            "<p>(See the end of the chapter for <a href=\"#x\">more</a>.)</p><p>More</p>",
+            "<blockquote>More</blockquote>",
+            "<ul class=\"associations\"><li>More</li></ul>",
+        ] {
+            lost(text, &format!("{text}</blockquote>{more}"));
+        }
+    }
+    for more in [
+        "<h3 class=\"title\">More</h3>",
+        "<h4 class=\"byline\">More</h4>",
+    ] {
+        let end = "</blockquote></div>";
+        lost("<p>Hello.</p>", &format!("<p>Hello.</p>{end}{more}"));
+        lost(
+            "<p>Thanks to everybody.</p>",
+            &format!("<p>Thanks to everybody.</p>{end}{more}"),
+        );
     }
     for ends in 1..12 {
         for text in ["<p>Hello.</p>", "<p>Second text.</p>", "<p>Bye.</p>"] {
