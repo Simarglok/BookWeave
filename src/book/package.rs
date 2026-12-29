@@ -73,7 +73,8 @@ pub fn files(work: &Work, options: &Options) -> Result<Vec<(String, Vec<u8>)>, E
     files_within(work, options, BOOK)
 }
 /// The same with another limit. A book that passes it has no copies of
-/// formatting at all, but its whole text, however long that is.
+/// formatting at all, but its whole text. Only a single file of more than 256 MB is
+/// refused, by `zip`.
 pub fn files_within(
     work: &Work,
     options: &Options,

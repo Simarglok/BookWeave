@@ -442,6 +442,16 @@ fn a_book_past_the_limit_has_no_copies_of_formatting() {
     }
 }
 
+#[test]
+fn paragraphs_stay_apart_without_copies() {
+    let html = "<p id=a align=center>one<object><div>two</div></object>three</p><p>four<object><div>five</div></object>six</p>";
+    let [out] = Cleaner::new(LINK, Lang::En, false).page([html]);
+    assert_eq!(
+        out,
+        "<p id=\"u-a\">one</p><div>two</div><p>three</p><p>four</p><div>five</div><p>six</p>"
+    );
+}
+
 // The limit grows with the source, so it holds for a book of any chapters.
 #[test]
 fn copies_of_formatting_are_limited_by_the_source() {

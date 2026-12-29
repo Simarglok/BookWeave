@@ -380,8 +380,15 @@ fn split(mut el: El, out: &mut Vec<Node>, inside: bool, budget: &mut usize) {
     }
     let flush = |run: &mut Vec<Node>, el: &mut El, out: &mut Vec<Node>, budget: &mut usize| {
         let kids = std::mem::take(run);
-        if kids.iter().all(is_blank) || !spend(el, budget) {
+        if kids.iter().all(is_blank) {
             return out.extend(kids);
+        }
+        if !spend(el, budget) {
+            if inside {
+                return out.extend(kids);
+            }
+            // A paragraph goes without its look, but stays a paragraph.
+            el.attrs.retain(|(n, _)| n == "id");
         }
         let (name, attrs) = (el.name.clone(), el.attrs.clone());
         out.push(Node::El(El { name, attrs, kids }));
