@@ -410,7 +410,7 @@ fn an_error_in_the_middle_saves_nothing() {
 /// A copy of the files in the middle of saving is what a killed program
 /// leaves. No real one here: a process that a test starts holds the open files
 /// of all tests beside it for a moment, and with them the locks of their
-/// folders. `tests/program.rs` kills the program itself.
+/// folders. `tests/program.rs` kills the program itself, but not while it saves.
 #[test]
 fn a_killed_program_leaves_the_saved_work() {
     let folder = Folder::new();
