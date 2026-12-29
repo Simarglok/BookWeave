@@ -407,24 +407,10 @@ fn an_error_in_the_middle_saves_nothing() {
     assert_eq!(ids(&load(&library)), ["1", "-2", "3", "4"]);
 }
 
-const KILLED: &str = "BOOKWEAVE_TEST_KILLED";
-
-/// Not a test of its own: the process that the next test starts.
-#[test]
-fn killed_while_saving() {
-    let Some(folder) = std::env::var_os(KILLED) else {
-        return;
-    };
-    let library = Library::open(Path::new(&folder)).unwrap();
-    // Without memory for pages the unfinished change is already in the file.
-    let sql = "PRAGMA cache_size = 1; PRAGMA cache_spill = 1; BEGIN IMMEDIATE";
-    library.db.execute_batch(sql).unwrap();
-    let long = "Changed. ".repeat(50_000);
-    let next = work(&[("1", &long), ("3", &long)]);
-    write(&library.db, &next, to_ms(day(1))).unwrap();
-    std::process::abort();
-}
-
+/// A copy of the files in the middle of saving is what a killed program
+/// leaves. No real one here: a process that a test starts holds the open files
+/// of all tests beside it for a moment, and with them the locks of their
+/// folders. `tests/program.rs` kills the program itself, but not while it saves.
 #[test]
 fn a_killed_program_leaves_the_saved_work() {
     let folder = Folder::new();
@@ -433,21 +419,24 @@ fn a_killed_program_leaves_the_saved_work() {
         .save(&work(&[("1", "One"), ("2", "Two")]), day(0))
         .unwrap();
     let before = load(&library);
-    drop(library);
-    let size = || fs::metadata(folder.0.join("bookweave.db")).unwrap().len();
-    let small = size();
-    let status = std::process::Command::new(std::env::current_exe().unwrap())
-        .args(["--exact", "store::tests::killed_while_saving"])
-        .env(KILLED, &folder.0)
-        .stdout(std::process::Stdio::null())
-        .stderr(std::process::Stdio::null())
-        .status()
-        .unwrap();
-    assert!(!status.success());
-    assert!(folder.0.join("bookweave.db-journal").exists());
-    assert!(size() > small, "nothing was written before the stop");
-    let library = folder.open();
-    assert_eq!(load(&library), before);
+    let database = |folder: &Folder| folder.0.join("bookweave.db");
+    let small = fs::metadata(database(&folder)).unwrap().len();
+    // Without memory for pages the unfinished change is already in the file.
+    let sql = "PRAGMA cache_size = 1; PRAGMA cache_spill = 1; BEGIN IMMEDIATE";
+    library.db.execute_batch(sql).unwrap();
+    let long = "Changed. ".repeat(50_000);
+    let next = work(&[("1", &long), ("3", &long)]);
+    write(&library.db, &next, to_ms(day(1))).unwrap();
+
+    let killed = Folder::new();
+    fs::create_dir_all(&killed.0).unwrap();
+    for name in ["bookweave.db", "bookweave.db-journal"] {
+        let bytes = fs::read(folder.0.join(name)).unwrap();
+        fs::write(killed.0.join(name), bytes).unwrap();
+    }
+    let size = fs::metadata(database(&killed)).unwrap().len();
+    assert!(size > small, "nothing was written before the stop");
+    assert_eq!(load(&killed.open()), before);
 }
 
 fn open_with(folder: &Folder, steps: &[&str]) -> Result<Library, Error> {
