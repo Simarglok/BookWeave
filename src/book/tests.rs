@@ -1,6 +1,7 @@
 //! Tests of cleaning and building. All texts are invented.
 
 use super::clean::{plain, Cleaner};
+use super::soup::Node;
 use super::*;
 use crate::work::{Series, Status};
 use std::time::{Duration, UNIX_EPOCH};
@@ -748,6 +749,47 @@ fn times() {
     assert_eq!(at(951_868_799), "2000-02-29T23:59:59Z");
     assert_eq!(at(951_868_800), "2000-03-01T00:00:00Z");
     assert_eq!(at(4_107_542_399), "2100-02-28T23:59:59Z");
+}
+
+/// After the limit the rest is one text, with every word in its place and
+/// the blocks apart; before it nothing changes.
+#[test]
+fn a_full_tree_keeps_its_text() {
+    use super::soup::{parse, parse_within};
+    let html = "<div><p>a1<b class=c>b1</b>c1</p><p>d1<i>e1</i>f1<br>g1<ul><li>h1</ul></div>i1\
+        <!-- k --><script>l</script>&amp;<ruby>j1<rp>(</rp><rt>k1</rt><rp>)</rp></ruby><p>l1</p>\
+        <table><tr><td>m1</td><td>n1</td></tr><tr><td>o1</td></tr></table><p>p1</p>\
+        <dl><dt>q1<dd>r1</dl><tr><td>s1</td></tr><p>t1<a href=\"/w\"><div>u1</div>v1</a><p>w1";
+    let all: String = ('a'..='w').map(|c| format!("{c}1")).collect();
+    let page = |limit| {
+        let mut cleaner = Cleaner::new(LINK, Lang::En, true);
+        cleaner.limit = limit;
+        let [out] = cleaner.page([html]);
+        out
+    };
+    for limit in 0..120 {
+        let text = plain(&page(limit));
+        let words: String = text.chars().filter(char::is_ascii_alphanumeric).collect();
+        assert_eq!(words, all, "{limit}");
+    }
+    assert_eq!(page(120), clean(html));
+    assert_eq!(parse_within(html, 120), parse(html));
+    let full = parse_within("<p>a<b>b</b></p>c<p>d<br>e", 0);
+    assert_eq!(full, [Node::Text("\nab\nc\nd\ne".into())]);
+}
+
+/// A page has the limit, see `soup::PAGE`: it is reached by attributes here.
+#[test]
+fn a_page_of_too_many_parts_keeps_its_text() {
+    let attrs: String = (0..40).map(|i| format!(" a{i}")).collect();
+    let many = format!("<b{attrs}>x</b>").repeat(23_000);
+    let out = clean(&format!("{many}<p>one<p><i>two</i>"));
+    assert_eq!(out.matches("<b>x</b>").count(), 23_000);
+    assert!(out.ends_with("<p>one</p><p><i>two</i></p>"));
+    let out = clean(&format!("{many}{many}<p>one<p><i>two</i>"));
+    assert!((23_000..24_000).contains(&out.matches("<b>x</b>").count()));
+    assert_eq!(out.matches('x').count(), 46_000);
+    assert!(out.ends_with("x\none\ntwo</p>"));
 }
 
 /// A book of soup for EPUBCheck: `cargo test write_soup -- --ignored`.

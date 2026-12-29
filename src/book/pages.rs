@@ -58,10 +58,14 @@ pub fn page(work: &Work, title: &str, class: &str, body: &str) -> String {
     } else {
         format!(" class=\"{class}\"")
     };
-    format!(
+    // In one piece: a text that grows takes twice its size.
+    let mut out = String::with_capacity(body.len() + title.len() + 1000);
+    let _ = write!(
+        out,
         "<?xml version=\"1.0\" encoding=\"utf-8\"?>\n<!DOCTYPE html>\n<html xmlns=\"http://www.w3.org/1999/xhtml\" xmlns:epub=\"http://www.idpf.org/2007/ops\" lang=\"{lang}\" xml:lang=\"{lang}\"{dir}>\n<head><title>{}</title><link rel=\"stylesheet\" type=\"text/css\" href=\"style.css\"/></head>\n<body{class}>\n{body}\n</body>\n</html>\n",
         escape(title)
-    )
+    );
+    out
 }
 
 pub fn cover(work: &Work, picture: &str) -> String {
@@ -95,13 +99,16 @@ pub fn chapter(
     if text.is_empty() {
         return None;
     }
-    let mut body = format!("<section epub:type=\"chapter\" id=\"{name}\">\n");
+    let size = summary.len() + notes.len() + text.len() + end_notes.len();
+    let mut body = String::with_capacity(size + chapter.title.len() + 1000);
+    let _ = writeln!(body, "<section epub:type=\"chapter\" id=\"{name}\">");
     if !chapter.title.is_empty() {
         let _ = writeln!(body, "<h1>{}</h1>", escape(&chapter.title));
     }
     aside(&mut body, word(lang, "Описание", "Summary"), &summary);
     aside(&mut body, word(lang, "Примечания", "Notes"), &notes);
     let _ = writeln!(body, "<div class=\"text\">\n{text}\n</div>");
+    drop(text);
     aside(&mut body, word(lang, "Примечания", "Notes"), &end_notes);
     body.push_str("</section>");
     let title = if chapter.title.is_empty() {

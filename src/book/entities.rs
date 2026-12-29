@@ -251,6 +251,11 @@ pub fn decode(s: &str) -> String {
 /// Text as XML content or as an attribute value in double quotes.
 pub fn escape(s: &str) -> String {
     let mut out = String::with_capacity(s.len());
+    escape_into(s, &mut out);
+    out
+}
+/// The same at the end of `out`, without a second copy of a long text.
+pub fn escape_into(s: &str, out: &mut String) {
     for c in s.chars() {
         match c {
             '&' => out.push_str("&amp;"),
@@ -263,7 +268,6 @@ pub fn escape(s: &str) -> String {
             _ => {}
         }
     }
-    out
 }
 
 /// One line without spaces at its ends.
