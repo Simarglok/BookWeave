@@ -3,9 +3,6 @@
 name: Packages
 
 on:
-  # Until the merge, to test it on the branch.
-  push:
-    branches: [feature/53-packages]
   workflow_dispatch:
 
 permissions:
