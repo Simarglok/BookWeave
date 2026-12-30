@@ -1,0 +1,31 @@
+# Temporary, for issue 56. Goes before the merge.
+name: Startup try
+on:
+  push:
+    branches: [feature/56-start-with-computer]
+permissions:
+  contents: read
+env:
+  RUSTUP_TOOLCHAIN: 1.94.0
+jobs:
+  try:
+    strategy:
+      fail-fast: false
+      matrix:
+        system: [windows, macos]
+    runs-on: ${{ matrix.system }}-latest
+    timeout-minutes: 30
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v7
+      - run: rustup toolchain install $RUSTUP_TOOLCHAIN --profile minimal
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0
+      - run: python3 -B tools/package.py
+      - run: python3 -B tools/startup_check.py
+      - if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: pictures-${{ matrix.system }}
+          path: dist/pictures/
