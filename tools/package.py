@@ -198,6 +198,11 @@ def ask_state(address, version):
         raise RuntimeError(f"wrong state: {state}")
 
 
+def masked(said):
+    """The token opens everything, so no log shows it."""
+    return re.sub(r"token=[0-9a-f]+", "token=...", said).strip()
+
+
 def environment(data):
     return {**os.environ, "BOOKWEAVE_DATA": str(data), "LC_ALL": "en_US.UTF-8"}
 
@@ -216,6 +221,8 @@ def check_start(version, program, folder):
             sys.exit("the program does not use the data folder it was given")
         ask_state(address, version)
         print(f"the server answers at {address[1]}, version {version}")
+    except RuntimeError as problem:
+        sys.exit(f"{problem}\nIt said: {masked(output.read_text(encoding='utf-8'))}")
     finally:
         process.kill()
         process.wait()
@@ -249,8 +256,7 @@ def in_terminal(version, program, data, result):
     except Exception:
         said = traceback.format_exc()
         try:
-            # The token opens everything.
-            said += "On the screen: " + re.sub(r"token=[0-9a-f]+", "token=...", screen()).strip()
+            said += "On the screen: " + masked(screen())
         except OSError as problem:
             said += f"The screen cannot be read: {problem}"
     Path(result).write_text(said, encoding="utf-8")

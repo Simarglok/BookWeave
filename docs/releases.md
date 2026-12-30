@@ -27,7 +27,7 @@ gh workflow run packages.yml --ref TAG
 gh run list --workflow packages.yml --commit "$(git rev-parse 'TAG^{commit}')"   # gives the ID
 gh run watch ID --exit-status
 gh run download ID --dir target/scratch/packages                                # an empty folder
-(cd target/scratch/packages && mv */BookWeave-* . && shasum -a 256 -c *.sha256)
+(cd target/scratch/packages && mv */BookWeave-* . && rmdir */ && shasum -a 256 -c *.sha256)
 ```
 
 - Both jobs have to be green in one run of exactly the tagged commit. If GitHub had no machine, `gh run rerun ID --failed`. A package built elsewhere is not published.
