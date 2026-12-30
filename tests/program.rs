@@ -24,6 +24,8 @@ impl Drop for Program {
 fn program(folder: &Path) -> Command {
     let mut command = Command::new(env!("CARGO_BIN_EXE_bookweave"));
     command
+        // Without it the icon appears and the browser opens.
+        .arg("--no-icon")
         .env("BOOKWEAVE_DATA", folder)
         .env("LC_ALL", "ru_RU.UTF-8");
     command
@@ -77,4 +79,15 @@ fn a_second_start_finds_the_first() {
     drop(first);
     let (_third, lines) = running(&folder.0);
     assert_eq!(lines[0], "BookWeave запущен. Откройте в браузере:");
+}
+
+#[test]
+fn an_unknown_argument_starts_nothing() {
+    let folder = Folder::new();
+    let output = program(&folder.0).arg("--icon").output().unwrap();
+    assert_eq!(output.status.code(), Some(2));
+    assert!(String::from_utf8(output.stderr)
+        .unwrap()
+        .contains("--no-icon"));
+    assert!(!folder.0.exists());
 }
