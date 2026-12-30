@@ -174,18 +174,18 @@ def check_windows(version, package, folder):
     return program
 
 
-def until(find, process):
+def until(find, process=None):
     """Waits until `find` has something, at most a minute."""
     end = time.monotonic() + SECONDS
     while time.monotonic() < end:
         # Asked first: what a program has said before its end counts.
-        over = process.poll() is not None
+        over = process and process.poll() is not None
         if found := find():
             return found
         if over:
             break
         time.sleep(0.2)
-    raise RuntimeError(f"no answer from the program, exit code {process.poll()}")
+    raise RuntimeError(f"no answer from the program, exit code {process and process.poll()}")
 
 
 def ask_state(address, version):
@@ -235,8 +235,9 @@ def in_terminal(version, program, data, result):
     """Runs in the new terminal, whose window nobody sees. So the outcome goes to a file."""
     try:
         # As typed: the terminal starts the program and gives it no output.
-        process = subprocess.Popen(["cmd", "/d", "/c", program, "--version"])
-        until(lambda: f"BookWeave {version}" in screen(), process)
+        subprocess.Popen(["cmd", "/d", "/c", program, "--version"])
+        # Without the process: cmd does not wait for a program that has no terminal of its own.
+        until(lambda: f"BookWeave {version}" in screen())
         Path(data).mkdir()
         process = subprocess.Popen([program, "--no-icon"], env=environment(data))
         try:
@@ -246,7 +247,12 @@ def in_terminal(version, program, data, result):
             process.wait()
         said = "--version and --no-icon print"
     except Exception:
-        said = f"{traceback.format_exc()}\nOn the screen: {re.sub(r'token=[0-9a-f]+', 'token=...', screen()).strip()!r}"
+        said = traceback.format_exc()
+        try:
+            # The token opens everything.
+            said += "On the screen: " + re.sub(r"token=[0-9a-f]+", "token=...", screen()).strip()
+        except OSError as problem:
+            said += f"The screen cannot be read: {problem}"
     Path(result).write_text(said, encoding="utf-8")
 
 
@@ -265,17 +271,28 @@ def screen():
     system.ReadConsoleOutputCharacterW.argtypes = [
         wintypes.HANDLE, wintypes.LPWSTR, wintypes.DWORD, wintypes._COORD, ctypes.POINTER(wintypes.DWORD),
     ]
-    import msvcrt
-    with open("CONOUT$", "r+b", buffering=0) as output:
-        handle = msvcrt.get_osfhandle(output.fileno())
-        info, count = Info(), wintypes.DWORD()
-        if not system.GetConsoleScreenBufferInfo(handle, ctypes.byref(info)):
+    system.CreateFileW.argtypes = [
+        wintypes.LPCWSTR, wintypes.DWORD, wintypes.DWORD, wintypes.LPVOID, wintypes.DWORD, wintypes.DWORD, wintypes.HANDLE,
+    ]
+    system.CreateFileW.restype = wintypes.HANDLE
+    system.CloseHandle.argtypes = [wintypes.HANDLE]
+
+    def done(result):
+        if not result:
             raise ctypes.WinError(ctypes.get_last_error())
+
+    # To read and write, shared with all, and it has to exist.
+    handle = system.CreateFileW("CONOUT$", 0xC0000000, 3, None, 3, 0, None)
+    done(handle != wintypes.HANDLE(-1).value)
+    try:
+        info, count = Info(), wintypes.DWORD()
+        done(system.GetConsoleScreenBufferInfo(handle, ctypes.byref(info)))
         size = info.size.X * (info.cursor.Y + 1)
         text = ctypes.create_unicode_buffer(size + 1)
-        if not system.ReadConsoleOutputCharacterW(handle, text, size, wintypes._COORD(0, 0), ctypes.byref(count)):
-            raise ctypes.WinError(ctypes.get_last_error())
+        done(system.ReadConsoleOutputCharacterW(handle, text, size, wintypes._COORD(0, 0), ctypes.byref(count)))
         return text[:count.value]
+    finally:
+        system.CloseHandle(handle)
 
 
 def main():
