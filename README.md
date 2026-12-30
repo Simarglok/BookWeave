@@ -2,11 +2,11 @@
 
 *Weave chapters into books.*
 
-[По-русски](#bookweave-на-русском) · [Build from source](#build-from-source) · [Instructions for agents](AGENTS.md)
+[По-русски](#bookweave-на-русском) · [Install](#install) · [Build from source](#build-from-source) · [Instructions for agents](AGENTS.md)
 
 BookWeave is a macOS and Windows application for fiction that is published chapter by chapter. You follow a work, and BookWeave keeps one EPUB of it up to date: all chapters, a table of contents, a cover and full metadata.
 
-> **Status: early development.** There is no released version yet. This page describes the plan for the first one. What works so far, built from source: an icon in the menu bar of macOS or beside the clock on Windows, and a web interface in your own browser, served by the program on your computer. Add a work from the Archive of Our Own by its link or as a downloaded file, follow it, see what is new on the site and in the book, update by a button, download the EPUB. Ficbook, Calibre, and following tags and series do not work yet. A Docker image is planned for later. Also planned for later is a browser extension that hands the open page of the Archive of Our Own over to BookWeave with one press.
+> **Status: early development.** There is no released version and no download yet. This page describes the plan for the first one. What works so far, [built from source](#build-from-source): an icon in the menu bar of macOS or beside the clock on Windows, and a web interface in your own browser, served by the program on your computer. Add a work from the Archive of Our Own by its link or as a downloaded file, follow it, see what is new on the site and in the book, update by a button, download the EPUB. Ficbook, Calibre, and following tags and series do not work yet. A Docker image is planned for later. Also planned for later is a browser extension that hands the open page of the Archive of Our Own over to BookWeave with one press.
 
 ## How it will work
 
@@ -31,6 +31,41 @@ When chapter 13 comes out, your library still has one book, now with chapters 1�
 - **Careful with the sites.** Few requests, spaced out, only for what you follow. BookWeave does not get around paywalls, captchas or access limits.
 - **For personal reading.** The rights to the texts belong to their authors. Please do not republish the books you build.
 
+## Install
+
+*There is nothing to download yet. These steps apply from the first beta on; its files will be on the [releases page](https://github.com/Simarglok/BookWeave/releases).*
+
+BookWeave comes as a ZIP file, without an installer: `…-macos-arm64.zip` for a Mac with Apple silicon (M1 or newer), `…-windows-x64.zip` for Windows on an Intel or AMD processor. There is no package for Macs with an Intel processor.
+
+The packages carry no paid signature, so the system does not know who made them and warns at the first start. Open BookWeave only if you downloaded it from the releases page. The SHA-256 of each file is there too.
+
+**macOS**
+
+1. Open the ZIP file and move BookWeave to the Applications folder.
+2. Open BookWeave. macOS refuses to open it; close the message without moving the application to the Trash.
+3. Open Apple menu > System Settings > Privacy & Security, scroll down to Security and click Open Anyway. The button is there for about an hour after step 2. Confirm, and enter your login password if macOS asks for it. ([Apple's page](https://support.apple.com/guide/mac-help/mh40616/mac))
+
+From then on it opens like any other application. Its icon is in the menu bar, not in the Dock.
+
+**Windows**
+
+1. Right-click the ZIP file, choose Extract All and take a folder that can stay, for example one in your user folder.
+2. Start `bookweave.exe` in the folder `BookWeave`.
+3. If the message "Windows protected your PC" appears, choose More info, then Run anyway. ([Microsoft's page](https://learn.microsoft.com/en-us/windows/apps/package-and-deploy/smartscreen-reputation))
+
+On Windows 11 with Smart App Control turned on, BookWeave does not start: Windows blocks programs without a signature there and [has no exception for a single one](https://support.microsoft.com/en-us/windows/smart-app-control-frequently-asked-questions-285ea03d-fa88-4d56-882e-6698afdb7003). We do not advise turning that protection off for BookWeave.
+
+The icon is beside the clock, perhaps behind the arrow for hidden icons.
+
+**Update.** Quit BookWeave in the menu of its icon, then replace the application, on Windows the folder `BookWeave`, with the new one. Works, books and settings stay. The system may warn once more. BookWeave does not update itself.
+
+**Remove.** Quit BookWeave and delete the application or the folder. Your works and books stay in the data folder until you delete it as well:
+
+- macOS: `~/Library/Application Support/BookWeave` (in the Finder: Go > Go to Folder)
+- Windows: `%LOCALAPPDATA%\BookWeave` (paste it into the address bar of File Explorer)
+
+Without a copy, deleting this folder deletes the saved works for good, also chapters that are no longer on the site.
+
 ## Build from source
 
 Install Git and [Rust](https://rustup.rs/) 1.94 or newer. On macOS and Windows the program shows an icon in the menu bar or beside the clock and opens its page in your browser; the menu of the icon opens the page again and quits the program. With `--no-icon`, and always on Linux, it runs in the terminal instead: it prints an address for the browser, and `Ctrl+C` stops it. A Windows terminal does not wait for `bookweave.exe` when you start it directly; `cargo run --locked -- --no-icon` waits. The page takes links to works on the Archive of Our Own and files downloaded from there, and gives the books. BookWeave asks the site for one page at a time, with pauses; when the site is busy, loading a work can take hours. You can close the page meanwhile, but the program has to keep running. Works for adults are loaded only after you have allowed it in the settings; works for registered users only come as files. Other programs can use the [API](docs/api.md). The environment variable `BOOKWEAVE_DATA` names another folder for its data.
@@ -50,7 +85,7 @@ cargo run --locked
 
 BookWeave – приложение для macOS и Windows, которое собирает книги, выходящие по главам. Вы подписываетесь на работу, а BookWeave поддерживает один актуальный EPUB: все главы, оглавление, обложка и метаданные.
 
-> **Проект в начале разработки.** Выпущенной версии пока нет, ниже описан план первой. Пока работает сборка из исходного кода: значок в строке меню macOS или у часов Windows и страница в вашем браузере, которую программа предоставляет на вашем компьютере. С параметром `--no-icon`, а на Linux всегда, программа работает в терминале. Уже можно добавить работу с Archive of Our Own по ссылке или скачанным файлом, отслеживать её, видеть, что нового на сайте и в книге, обновлять кнопкой и скачивать EPUB. Если сайт занят, загрузка может длиться часами: страницу можно закрыть, но программа должна работать. Работы для взрослых загружаются только после разрешения в настройках, работы для зарегистрированных пользователей добавляются только файлом. Ficbook, Calibre и подписки на теги и серии пока не работают. Образ Docker планируется позже. Также позже планируется расширение для браузера, которое одним нажатием передаёт в BookWeave открытую страницу Archive of Our Own.
+> **Проект в начале разработки.** Выпущенной версии пока нет, скачать её нельзя; ниже описан план первой. Пока работает [сборка из исходного кода](#build-from-source): значок в строке меню macOS или у часов Windows и страница в вашем браузере, которую программа предоставляет на вашем компьютере. С параметром `--no-icon`, а на Linux всегда, программа работает в терминале. Уже можно добавить работу с Archive of Our Own по ссылке или скачанным файлом, отслеживать её, видеть, что нового на сайте и в книге, обновлять кнопкой и скачивать EPUB. Если сайт занят, загрузка может длиться часами: страницу можно закрыть, но программа должна работать. Работы для взрослых загружаются только после разрешения в настройках, работы для зарегистрированных пользователей добавляются только файлом. Ficbook, Calibre и подписки на теги и серии пока не работают. Образ Docker планируется позже. Также позже планируется расширение для браузера, которое одним нажатием передаёт в BookWeave открытую страницу Archive of Our Own.
 
 ### Как это будет работать
 
@@ -60,6 +95,41 @@ BookWeave – приложение для macOS и Windows, которое со�
 4. Скачайте EPUB. Если подключён Calibre, BookWeave добавит книгу или обновит файл в существующей записи.
 
 После выхода 13-й главы в библиотеке остаётся одна книга с главами 1–13. Смена названия не создаёт дубликат: книга связана с идентификатором работы на площадке.
+
+### Установка
+
+*Скачивать пока нечего. Эти шаги действуют начиная с первой бета-версии: её файлы появятся на [странице выпусков](https://github.com/Simarglok/BookWeave/releases).*
+
+BookWeave поставляется ZIP-файлом, без установщика: `…-macos-arm64.zip` для Mac с процессором Apple (M1 и новее), `…-windows-x64.zip` для Windows на процессоре Intel или AMD. Для Mac с процессором Intel пакета нет.
+
+У пакетов нет платной подписи, поэтому система не знает, кто их сделал, и предупреждает при первом запуске. Открывайте BookWeave, только если скачали его со страницы выпусков. Там же указан SHA-256 каждого файла.
+
+**macOS**
+
+1. Откройте ZIP-файл и перенесите BookWeave в папку «Программы».
+2. Откройте BookWeave. macOS откажется его открыть; закройте сообщение, не перемещая приложение в Корзину.
+3. Откройте меню Apple > «Системные настройки» > «Конфиденциальность и безопасность», прокрутите вниз до раздела «Безопасность» и нажмите «Все равно открыть». Кнопка видна примерно час после шага 2. Подтвердите и, если macOS попросит, введите пароль для входа. ([Страница Apple](https://support.apple.com/ru-ru/guide/mac-help/mh40616/mac))
+
+Дальше приложение открывается как любое другое. Его значок находится в строке меню, а не в Dock.
+
+**Windows**
+
+1. Нажмите на ZIP-файл правой кнопкой, выберите «Извлечь все» и укажите папку, которая останется на месте, например в папке пользователя.
+2. Запустите `bookweave.exe` в папке `BookWeave`.
+3. Если появится сообщение «Система Windows защитила ваш компьютер», нажмите «Подробнее», затем «Выполнить в любом случае». В вашей версии Windows слова могут немного отличаться. ([Страница Microsoft](https://learn.microsoft.com/ru-ru/windows/apps/package-and-deploy/smartscreen-reputation))
+
+Если в Windows 11 включено интеллектуальное управление приложениями, BookWeave не запустится: Windows блокирует там программы без подписи, и [исключений для отдельных программ нет](https://support.microsoft.com/ru-ru/windows/smart-app-control-frequently-asked-questions-285ea03d-fa88-4d56-882e-6698afdb7003). Отключать эту защиту ради BookWeave мы не советуем.
+
+Значок находится у часов, возможно, за стрелкой скрытых значков.
+
+**Обновление.** Завершите BookWeave через меню значка и замените приложение, на Windows – папку `BookWeave`, новым. Работы, книги и настройки сохранятся. Система может предупредить ещё раз. Сам BookWeave не обновляется.
+
+**Удаление.** Завершите BookWeave и удалите приложение или папку. Работы и книги остаются в папке данных, пока вы не удалите и её:
+
+- macOS: `~/Library/Application Support/BookWeave` (в Finder: «Переход» > «Переход к папке»)
+- Windows: `%LOCALAPPDATA%\BookWeave` (вставьте в адресную строку Проводника)
+
+Если копии нет, вместе с этой папкой навсегда удаляются сохранённые работы, в том числе главы, которых уже нет на сайте.
 
 ### Принципы
 
