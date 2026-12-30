@@ -54,17 +54,14 @@ pub fn run() -> ExitCode {
         *flow = ControlFlow::Wait;
         let event = match event {
             Loop::NewEvents(StartCause::Init) => {
-                match show(lang, &proxy) {
-                    Ok(shown) => icon = Some(shown),
-                    Err(e) => failure = Some(not_started(lang, &e.to_string())),
-                }
-                match serve(lang, &proxy) {
-                    _ if failure.is_some() => *flow = ControlFlow::Exit,
-                    Ok(()) => {}
-                    Err(e) => {
-                        failure = Some(not_started(lang, &e.to_string()));
-                        *flow = ControlFlow::Exit;
-                    }
+                // Without the icon nobody could end the program: no server then.
+                let started = show(lang, &proxy).and_then(|shown| {
+                    icon = Some(shown);
+                    Ok(serve(lang, &proxy)?)
+                });
+                if let Err(e) = started {
+                    failure = Some(not_started(lang, &e.to_string()));
+                    *flow = ControlFlow::Exit;
                 }
                 return;
             }
