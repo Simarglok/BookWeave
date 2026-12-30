@@ -107,9 +107,20 @@ class Mac:
         return read("osascript", "-e", f'tell application "System Events" to tell process "BookWeave"\n{text}\nend tell')
 
     def open_menu(self):
-        # The answer to the click comes only when the menu has closed.
-        self.script("ignoring application responses\nclick menu bar item 1 of menu bar 1\nend ignoring")
-        subprocess.run(["killall", "System Events"])
+        """With the mouse: System Events waits for an answer until the menu has closed."""
+        place = self.script("""
+            set {x, y} to position of menu bar item 1 of menu bar 1
+            set {width, height} to size of menu bar item 1 of menu bar 1
+            return ((x + width / 2) as integer as text) & " " & ((y + height / 2) as integer as text)""").split()
+        read("osascript", "-l", "JavaScript", "-e", """
+            ObjC.import('CoreGraphics');
+            function run([x, y]) {
+                for (const kind of [$.kCGEventMouseMoved, $.kCGEventLeftMouseDown, $.kCGEventLeftMouseUp]) {
+                    const event = $.CGEventCreateMouseEvent($(), kind, $.CGPointMake(+x, +y), $.kCGMouseButtonLeft);
+                    $.CGEventPost($.kCGHIDEventTap, event);
+                    delay(0.1);
+                }
+            }""", *place)
         time.sleep(1)
 
     def items(self):
