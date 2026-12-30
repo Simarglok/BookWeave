@@ -88,20 +88,20 @@ class Mac:
 
     def start_by_system(self):
         """With the event that a login item gets."""
-        read("osascript", "-l", "JavaScript", "-e", """
-            ObjC.import('AppKit');
-            function run([path]) {
-                const code = s => s.split('').reduce((n, c) => n * 256 + c.charCodeAt(0), 0);
-                const event = $.NSAppleEventDescriptor.appleEventWithEventClassEventIDTargetDescriptorReturnIDTransactionID(
-                    code('aevt'), code('oapp'), $(), -1, 0);
-                event.setParamDescriptorForKeyword(
-                    $.NSAppleEventDescriptor.descriptorWithEnumCode(code('lgit')), code('prdt'));
-                const how = $.NSWorkspaceOpenConfiguration.configuration;
-                how.appleEvent = event;
-                $.NSWorkspace.sharedWorkspace.openApplicationAtURLConfigurationCompletionHandler(
-                    $.NSURL.fileURLWithPath(path), how, $());
-                delay(2);
-            }""", self.app)
+        read("swift", "-e", """
+            import AppKit
+            func code(_ name: String) -> OSType { name.utf8.reduce(0) { $0 << 8 + OSType($1) } }
+            let event = NSAppleEventDescriptor(eventClass: code("aevt"), eventID: code("oapp"),
+                targetDescriptor: nil, returnID: -1, transactionID: 0)
+            event.setParam(NSAppleEventDescriptor(enumCode: code("lgit")), forKeyword: code("prdt"))
+            let how = NSWorkspace.OpenConfiguration()
+            how.appleEvent = event
+            let path = URL(fileURLWithPath: CommandLine.arguments.last!)
+            NSWorkspace.shared.openApplication(at: path, configuration: how) { _, problem in
+                exit(problem == nil ? 0 : 1)
+            }
+            RunLoop.main.run()
+            """, self.app)
 
     def script(self, text):
         return read("osascript", "-e", f'tell application "System Events" to tell process "BookWeave"\n{text}\nend tell')
