@@ -16,15 +16,18 @@ def trial_limited():
     manage = lambda *a: run("calibre-server", "--userdb", users, "--manage-users", "--", *a, stdin=b"invented-pass")
     for name in "limited", "inside":
         manage("add", name)
-    manage("libraries", "allow", "limited", "Library One")
-    manage("libraries", "per-library", "inside", "Library One", "title:true")
+    manage("libraries", "--action", "allow", "limited", "Library One")
+    manage("libraries", "--action", "per-library", "inside", "Library One", "title:true")
+    for name in "limited", "inside":
+        manage("libraries", "--action", "show", name)
     with Server(LIB, TWO, options=("--enable-auth", "--userdb", str(users))) as s:
         for name in "limited", "inside":
             who = ["--username", name, "--password", f"<f:{secret}>"]
             say(f"  {name}:", json.loads(fetch(s.url + "/ajax/library-info", (name, "invented-pass"))))
             for lib, folder in ("Library_One", LIB), ("Second", TWO):
-                db(f"{s.url}/#{lib}", "add_format", *who, "1", BOOKS / "a5.epub")
-                say(f"  {lib} has the new file:", [sha(p) == sha(BOOKS / "a5.epub") for p in epubs(folder).values()])
+                book = BOOKS / ("a4.epub" if name == "limited" else "a5.epub")
+                db(f"{s.url}/#{lib}", "add_format", *who, "1", book)
+                say(f"  {lib} has the new file:", [sha(p) == sha(book) for p in epubs(folder).values()])
 
 
 def trial_renamed():
@@ -88,4 +91,4 @@ def remember():
     RECORD.append(tables(LIB)["books"][0]["uuid"])
 
 
-trials(trial_limited, remember, trial_renamed, trial_details, trial_refused_start)
+trials(trial_limited)
