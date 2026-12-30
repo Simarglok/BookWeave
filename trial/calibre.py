@@ -564,13 +564,18 @@ change_settings(port=int(sys.argv[-1]) or 8080, listen_on='127.0.0.1', use_bonjo
         p.wait()
 
 
-say(sys.version, sys.platform)
-run("calibredb", "--version")
-for trial in (trial_missing, trial_record, trial_replace, trial_lock, trial_server, trial_downloads, trial_plugin,
-              trial_failures, trial_moves, trial_versions, trial_window):
-    start = time.time()
-    try:
-        trial()
-    except Exception:
-        traceback.print_exc(file=sys.stdout)
-    say(f"----- {trial.__name__}: {time.time() - start:.0f}s")
+def trials(*names):
+    say(sys.version, sys.platform)
+    run("calibredb", "--version")
+    for trial in names:
+        start = time.time()
+        try:
+            trial()
+        except Exception:
+            traceback.print_exc(file=sys.stdout)
+        say(f"----- {trial.__name__}: {time.time() - start:.0f}s")
+
+
+if __name__ == "__main__":
+    trials(trial_missing, trial_record, trial_replace, trial_lock, trial_server, trial_downloads, trial_plugin,
+           trial_failures, trial_moves, trial_versions, trial_window)

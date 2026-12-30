@@ -13,7 +13,7 @@ env:
   RUSTUP_TOOLCHAIN: 1.94.0
 
 concurrency:
-  group: calibre-trial
+  group: calibre-trial-2
   cancel-in-progress: true
 
 jobs:
@@ -44,11 +44,8 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { system: macos, version: 9.21.0, old: 8.16.2 }
-          - { system: macos, version: 8.16.2 }
-          - { system: windows, version: 9.21.0, old: 8.16.2 }
-          - { system: windows, version: 8.16.2 }
-          - { system: windows, version: 6.29.0 }
+          - { system: macos, version: 9.21.0 }
+          - { system: windows, version: 9.21.0 }
     runs-on: ${{ matrix.system }}-latest
     timeout-minutes: 40
     defaults:
@@ -107,18 +104,7 @@ jobs:
       - name: Trial
         run: |
           old=; [ -n "$OLD" ] && old=$(cat calibre/bin-$OLD)
-          python3 -X utf8 trial/calibre.py "$(cat calibre/bin-$VERSION)" books work ${old:+"$old"} 2>&1 | tee trial.log
-      - name: Portable
-        if: runner.os == 'Windows' && matrix.version == '9.21.0'
-        run: |
-          curl -fsSL --retry 3 -o portable.exe https://download.calibre-ebook.com/$VERSION/calibre-portable-installer-$VERSION.exe
-          mkdir -p /c/cp
-          timeout 300 ./portable.exe 'C:\cp' || echo "exit $?"
-          find /c/cp -maxdepth 3 | head -30
-          cd "/c/cp/Calibre Portable/Calibre"
-          code='from calibre.constants import config_dir, isportable; from calibre.constants import cache_dir; print(config_dir, isportable, cache_dir())'
-          ./calibre-debug.exe -c "$code"
-          CALIBRE_CONFIG_DIRECTORY='C:\cp\Calibre Portable\Calibre Settings' CALIBRE_PORTABLE_BUILD='C:\cp\Calibre Portable\Calibre\calibre.exe' ./calibre-debug.exe -c "$code"
+          python3 -X utf8 trial/second.py "$(cat calibre/bin-$VERSION)" books work ${old:+"$old"} 2>&1 | tee trial.log
       - uses: actions/upload-artifact@v7
         if: always()
         with:
