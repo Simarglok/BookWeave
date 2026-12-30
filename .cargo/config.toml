@@ -1,0 +1,4 @@
+# bookweave.exe starts without the Visual C++ runtime. Here and not in
+# tools/package.py, so that the checks test the same program.
+[target.'cfg(all(windows, target_env = "msvc"))']
+rustflags = ["-C", "target-feature=+crt-static"]

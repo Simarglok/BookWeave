@@ -1,0 +1,47 @@
+# Makes the packages for macOS and Windows and keeps them as files of the run. Publishes nothing:
+# docs/releases.md says how they get into a release.
+name: Packages
+
+on:
+  # Until the merge, to test it on the branch.
+  push:
+    branches: [feature/53-packages]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  # The same as in checks.yml.
+  RUSTUP_TOOLCHAIN: 1.94.0
+
+jobs:
+  package:
+    name: Package (${{ matrix.system }})
+    strategy:
+      # A failure on one system does not stop the other.
+      fail-fast: false
+      matrix:
+        system: [windows, macos]
+    runs-on: ${{ matrix.system }}-latest
+    timeout-minutes: 40
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Compiler
+        run: rustup toolchain install $RUSTUP_TOOLCHAIN --profile minimal
+
+      # Without a cache: what users get is built from the sources alone.
+      - name: Package
+        run: python3 -B tools/package.py
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: BookWeave-${{ matrix.system }}
+          path: dist/BookWeave-*
+          if-no-files-found: error
+          # The files are packed already.
+          compression-level: 0

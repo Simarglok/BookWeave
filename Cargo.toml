@@ -29,3 +29,7 @@ objc2-foundation = { version = "0.3.2", default-features = false, features = ["N
 
 [target.'cfg(target_os = "windows")'.dependencies]
 windows-sys = { version = "0.61.2", features = ["Win32_Globalization", "Win32_System_Console", "Win32_UI_Shell", "Win32_UI_WindowsAndMessaging"] }
+
+# Icon, name and version in the file of Windows (build.rs).
+[target.'cfg(target_os = "windows")'.build-dependencies]
+winresource = { version = "0.1.34", default-features = false }
