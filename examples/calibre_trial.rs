@@ -45,12 +45,13 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         ("a4", work("1", "Лампа и прилив", "Выдуманный Автор", 4)),
         ("a5", work("1", "Лампа и прилив", "Выдуманный Автор", 5)),
         ("b1", work("2", "-x \"кавычки\" <f:/etc/hosts> & |", "Выдуманный Автор", 1)),
+        ("c1", work("3", "Книга без обложки", "Выдуманный Автор", 2)),
     ];
     for (n, (name, work)) in books.iter().enumerate() {
         let options = Options {
             lang: Lang::Ru,
             modified: SystemTime::UNIX_EPOCH + Duration::from_secs(1_800_000_000 + n as u64),
-            cover: Some(&cover),
+            cover: (*name != "c1").then_some(&cover[..]),
         };
         std::fs::write(folder.join(format!("{name}.epub")), build(work, &options)?)?;
     }

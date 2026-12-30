@@ -1,9 +1,11 @@
 #!/usr/bin/env python3
 """Temporary, for issue 57: what the first run left open. Arguments as for calibre.py."""
+import urllib.parse
 from calibre import *  # the script beside this one, not Calibre
 
 EXPORT = ["--dont-update-metadata", "--dont-save-cover", "--dont-write-opf", "--dont-save-extra-files",
           "--formats", "epub", "--single-dir", "--template", "{id}", "--to-dir"]
+TWO = WORK / "Other" / "Библиотека # 2 & Co"
 TRASH = """
 import sys
 from calibre.db.legacy import LibraryDatabase
@@ -40,6 +42,16 @@ def trial_trash():
     db(LIB, "remove", "2", "--permanent")
     db(LIB, "add", "--duplicates", BOOKS / "b1.epub")
     say("  records:", [(b["id"], b["uuid"]) for b in tables(LIB)["books"]])
+
+
+def trial_cover():
+    head("X5: a book without a cover, as BookWeave builds them today")
+    db(LIB, "add", "--duplicates", BOOKS / "c1.epub")
+    say("  files:", {k: p.stat().st_size for k, p in files(LIB).items() if "Kniga" in k or "Книга" in k})
+    say("  has_cover:", [(b["id"], b["has_cover"], b["path"]) for b in tables(LIB)["books"]])
+    for k, p in files(LIB).items():
+        if k.endswith("cover.jpg") and ("Kniga" in k or "Книга" in k):
+            shutil.copy(p, WORK / "cover-made-by-calibre.jpg.png")
 
 
 def trial_viewer():
@@ -90,7 +102,7 @@ change_settings(port=int(sys.argv[-1]), listen_on='127.0.0.1', use_bonjour=False
         db(f"{url}/#{lib}", "export", *who("reader"), *EXPORT, out, "1")
         say("  exported = the file in the library:", [sha(q) in {sha(r) for r in list(epubs(LIB).values()) + list(epubs(TWO).values())} for q in files(out).values()])
         db(f"{url}/#{lib}", "add_format", *who("reader"), "1", BOOKS / "a5.epub")
-        a, b = (fetch(f"{url}/get/epub/1/{lib}", me) for _ in range(2))
+        a, b = (fetch(f"{url}/get/epub/1/{urllib.parse.quote(lib)}", me) for _ in range(2))
         say("  two downloads the same:", a == b, "the library file:", sha(a) in {sha(r) for r in epubs(LIB).values()})
     run("calibre-server", "--manage-users", "--", "add", "bookweave", stdin=b"invented-pass")
     for lib, folder in (info["default_library"], LIB), (other, TWO):
@@ -108,4 +120,4 @@ change_settings(port=int(sys.argv[-1]), listen_on='127.0.0.1', use_bonjour=False
         p.wait()
 
 
-trials(trial_search, trial_trash, trial_viewer, trial_reader_window)
+trials(trial_search, trial_trash, trial_cover, trial_viewer, trial_reader_window)
