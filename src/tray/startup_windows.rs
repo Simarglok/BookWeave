@@ -108,7 +108,7 @@ fn passing() -> bool {
     // One of the two may have the short form of a name, "RUNNER~1".
     let file = std::env::current_exe().and_then(std::fs::canonicalize);
     let folder = std::fs::canonicalize(std::env::temp_dir());
-    matches!((file, folder), (Ok(file), Ok(folder)) if file.starts_with(folder))
+    matches!((file, folder), (Ok(file), Ok(folder)) if file.starts_with(&folder))
 }
 
 /// In quotes, or Windows would stop at the first space of the path.
