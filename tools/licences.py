@@ -5,7 +5,7 @@ It holds the crates in the program, the C code inside them and the standard libr
 that `rustc` starts. It stops, without a file, when a crate has
 
 - a licence that is not in ALLOWED, or none;
-- no text of a licence it may be used under;
+- no text of a licence it may be used under, and is not in TEXT_IN_NOTICE;
 - C code or a compiled library, and no notices/<crate>.txt that says what that is.
 
 The compiler needs notices/rust-<version>.txt with what its own page of licences leaves out: the two
@@ -46,6 +46,12 @@ OTHER_SYSTEMS = {
 }
 # Crates that only help to build, with C code that does not get into the program.
 BUILD_ONLY = {"cc": "a probe of the compiler", "vcpkg": "test data"}
+# Crates whose packages have no licence text, and the notice that has it. They still have to name that
+# licence themselves. The coordinator decides about a new one.
+TEXT_IN_NOTICE = dict.fromkeys([
+    "block2", "dispatch2", "objc2", "objc2-app-kit", "objc2-core-foundation", "objc2-core-graphics",
+    "objc2-encode", "objc2-foundation",
+], "objc2")
 TEXT_NAME = re.compile(r"(un)?licen[cs]e|copying|copyright|notice", re.I)
 NOT_TEXT = {".rs", ".c", ".h", ".go", ".py", ".sh", ".js", ".json", ".toml", ".yml", ".yaml"}
 FOREIGN = {
@@ -121,7 +127,16 @@ def crate_texts(package, notices):
         (name, clean(path.read_text(encoding="utf-8"))) for name, path in files
         if name == named or TEXT_NAME.search(path.name) and path.suffix.lower() not in NOT_TEXT
     ]
-    check(package.get("license"), [text for _, text in texts])
+    known = [text for _, text in texts]
+    if notice := TEXT_IN_NOTICE.get(package["name"]):
+        if texts:
+            raise Unfit(f"has a licence text of its own now ({texts[0][0]}): take it out of TEXT_IN_NOTICE")
+        path = notices / f"{notice}.txt"
+        if not path.is_file():
+            raise Unfit(f"no notices/{notice}.txt with its licence text")
+        # Printed with the notices.
+        known = [path.read_text(encoding="utf-8")]
+    check(package.get("license"), known)
     check_foreign(package, notices)
     return texts
 
@@ -234,6 +249,8 @@ def write(root):
     if not (notices / f"{rust}.txt").is_file():
         problems.append(f"standard library of {compiler}: no notices/{rust}.txt")
     known = {rust} | {package["name"] for package in inside + helpers}
+    for name in sorted(TEXT_IN_NOTICE.keys() - {package["name"] for package in inside}):
+        problems.append(f"{name} in TEXT_IN_NOTICE belongs to nothing in the program")
     for path in sorted(notices.glob("*.txt")):
         if path.stem not in known and not path.stem.startswith("ported-"):
             problems.append(f"notices/{path.name} belongs to nothing in the program")
@@ -298,6 +315,19 @@ def self_test():
         expect("not Rust (src/fast.S)", lambda: crate_texts(package, notices))
         (notices / "some.txt").write_text("What it is", encoding="utf-8")
         expect("fits", lambda: crate_texts(package, notices))
+
+        bare = root / "bare"
+        bare.mkdir()
+        listed = {"name": "objc2-app-kit", "license": "Zlib OR MIT", "manifest_path": str(bare / "Cargo.toml")}
+        expect("no notices/objc2.txt", lambda: crate_texts(listed, notices))
+        (notices / "objc2.txt").write_text(mit, encoding="utf-8")
+        expect("fits", lambda: crate_texts(listed, notices))
+        expect("texts only for: none", lambda: crate_texts({**listed, "name": "objc2-other"}, notices))
+        expect("texts only for: MIT", lambda: crate_texts({**listed, "license": "Zlib"}, notices))
+        expect("not in the allowed list", lambda: crate_texts({**listed, "license": "GPL-3.0-only"}, notices))
+        expect("names no licence", lambda: crate_texts({**listed, "license": None}, notices))
+        (bare / "LICENSE").write_text(mit, encoding="utf-8")
+        expect("take it out of TEXT_IN_NOTICE", lambda: crate_texts(listed, notices))
     if wrong:
         sys.exit("self-test failed:\n" + "\n".join(wrong))
     print("self-test passed")
