@@ -20,6 +20,7 @@ import sys
 import time
 import zipfile
 from pathlib import Path
+from urllib.parse import unquote
 
 ROOT = Path(__file__).resolve().parent.parent
 PICTURES = ROOT / "dist" / "pictures"
@@ -63,7 +64,7 @@ class Mac:
         read("ditto", "-x", "-k", package, self.app.parent)
 
     def newer(self):
-        """Another version: macOS sees another signature."""
+        """Another version, with another signature."""
         info = self.app / "Contents" / "Info.plist"
         values = plistlib.loads(info.read_bytes())
         values["CFBundleVersion"] = "9.9.9"
@@ -328,18 +329,16 @@ def main():
         shutil.rmtree(system.app)
         system.install(package)
         system.newer()
-        show("replaced")
         start(system.start_by_user, True)
-        print("tick:", look())
-        show("replaced and started")
+        expect("tick in the newer version", look(), True)
         stop()
 
         system.other_place.parent.mkdir(exist_ok=True)
         shutil.move(system.app, system.other_place)
         system.app = system.other_place
         start(system.start_by_user, True)
-        print("tick:", look())
-        show("moved and started")
+        expect("tick after the move", look(), True)
+        expect("the system knows the new place", system.other_place.parent.name in unquote(system.noted()), True)
 
         if isinstance(system, Windows):
             system.switch(3)
@@ -355,22 +354,16 @@ def main():
             system.switch(2)
             expect("tick after allowing it there", look(), True)
         else:
-            print(read("osascript", "-e", 'tell application "System Events" to delete login item "BookWeave"', check=False))
-            print("tick:", look())
-            show("taken away in the settings")
+            # As with the minus in the settings.
+            read("osascript", "-e", 'tell application "System Events" to delete login item "BookWeave"')
+            expect("tick after taking it away in the settings", look(), False)
             press(TITLE)
-            print("tick:", look())
-            if not look():
-                press(TITLE)
-        show("before off")
+            expect("tick after a press", look(), True)
+        show("before turning it off")
         press(TITLE)
         expect("tick after turning off", look(), False)
         show("off")
-        press(TITLE)
         stop()
-        shutil.rmtree(system.app)
-        time.sleep(3)
-        show("deleted while on")
     except Exception:
         system.picture(PICTURES / "failure.png")
         show("at the failure")

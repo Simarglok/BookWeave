@@ -12,7 +12,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        system: [macos]
+        system: [windows, macos]
     runs-on: ${{ matrix.system }}-latest
     timeout-minutes: 30
     defaults:
