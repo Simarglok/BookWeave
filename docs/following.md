@@ -46,6 +46,10 @@ What a button of the page asks for, when AO3 lets it:
 
 The list the page asks for from time to time comes from the database, never from the site.
 
+## In the background
+
+The page may be closed, the program has to run. All waits look at the clock at least once a minute, so after sleep they go on within a minute. macOS may slow the timers of programs without a window (App Nap): the program with the icon asks it not to, which does not keep the Mac awake (`src/tray/macos.rs`). A Mac or PC that sleeps checks nothing.
+
 ## Trying it without the site
 
 `src/server/tests/by_hand.rs` runs the real server and page with an invented AO3: new chapters, a possible correction, a removed chapter, a question, works for adults and for registered users, a vanished work, a damaged page. It exists only in the tests, so the program itself cannot be started with it, and it can reach no site.

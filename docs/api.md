@@ -7,7 +7,7 @@ BookWeave answers on this computer only, usually at `http://127.0.0.1:27483`; wh
 `server.json` in the data folder says where the running program is: `{"address": "http://127.0.0.1:27483", "token": "…"}`. The token is new at each start and opens everything: never show or log it.
 
 - **Programs** send `Authorization: Bearer TOKEN` with each call.
-- **Pages** of BookWeave use a cookie. The address that BookWeave prints, `http://127.0.0.1:27483/?token=TOKEN`, sets it. A change with the cookie also needs the `Origin` that browsers send on their own.
+- **Pages** of BookWeave use a cookie. The address that BookWeave opens in the browser, or prints with `--no-icon`, `http://127.0.0.1:27483/?token=TOKEN`, sets it. Never give it to another program as an argument: on macOS and Linux all users see it in the list of processes. A change with the cookie also needs the `Origin` that browsers send on their own.
 - Another `Host` (also `localhost`), a foreign `Origin` or a request from a foreign page is refused with 403, a missing or old token with 401.
 
 The page may load only its own files (Content-Security-Policy in `src/server/page.rs`); all other answers may load nothing.

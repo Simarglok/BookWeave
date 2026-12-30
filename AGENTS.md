@@ -38,7 +38,8 @@ Parts marked *planned* do not exist yet. Whoever builds one updates the page in 
 - One Rust program, edition 2021, the same compiler as BookSplice (1.94.0, set in `.github/workflows/checks.yml`). Reason: BookSplice already has an EPUB writer and checker and a reader of AO3 downloads in Rust.
 - The program is a local server with an [API](docs/api.md) (`src/server/`, axum); one per data folder. It also provides the web interface: plain HTML, CSS and JavaScript in `web/`, held in the program, without a framework or a build step.
 - While it runs, the server [checks followed works](docs/following.md) (`src/follow/`).
-- *Planned:* an application for macOS and Windows. A CLI and an MCP server follow. How it opens its window and how it is installed is not decided. A Docker image is a later plan.
+- On macOS and Windows the program shows an icon in the menu bar or beside the clock (`src/tray/`) and opens the page in the user's browser; it has no window of its own. With `--no-icon`, and always on Linux, it runs in the terminal (`src/terminal.rs`). Tests start it only with `--no-icon`.
+- *Planned:* packages to install it on macOS and Windows. A CLI and an MCP server follow. A Docker image is a later plan.
 - Look in BookSplice before writing something new: `src/pack.rs` (new EPUB), `src/epub.rs` (read, edit, verify), `src/check.rs` (EPUB check), `src/html.rs` (messy HTML to XHTML), `src/webpage.rs` (AO3 details), `src/covers.rs`.
 - There is no shared library yet. Copy what is needed and name the source file and commit at the top of the copy. When the same code has to be fixed in both projects, propose moving it to BookCore. The owner decides that.
 - Reading AO3 and Ficbook pages stays in BookWeave. Each site is its own module; the rest of the program does not know about its pages.

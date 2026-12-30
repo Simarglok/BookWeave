@@ -24,9 +24,9 @@ pub fn prepare(events: &mut EventLoop<Event>) {
     events.set_activate_ignoring_other_apps(false);
 }
 
-/// macOS slows down programs without a visible window (App Nap): their timers
-/// come late, and with them checks and the pauses of loading. This keeps it
-/// from doing so as long as the program runs; the Mac itself may still sleep.
+/// macOS may slow down programs without a visible window (App Nap): their
+/// timers come late, and with them checks and the pauses of loading. This keeps
+/// it from doing so while the program runs; the Mac itself may still sleep.
 pub fn stay_awake() -> impl Sized {
     NSProcessInfo::processInfo().beginActivityWithOptions_reason(
         NSActivityOptions::UserInitiatedAllowingIdleSystemSleep,
