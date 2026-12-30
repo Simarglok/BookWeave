@@ -14,7 +14,7 @@ How sure each statement is:
 
 - **Doc:** Calibre's manual (`manual/`) or a page of Apple or Microsoft.
 - **Source:** read in [Calibre 9.21.0](https://github.com/kovidgoyal/calibre/tree/v9.21.0), commit `bd82d0b` of 18 December 2026. File names without a folder at the start are in `src/calibre/`. Other versions are named.
-- **Tried:** seen on GitHub's machines with invented books and new libraries, on macOS and Windows with 9.21.0, on Windows also with 8.16.2 and 6.29.0: [how](#what-was-tried).
+- **Tried:** seen on GitHub's machines with invented books and new libraries, on macOS and Windows with 9.21.0. "All versions" means also 8.16.2 on both and 6.29.0 on Windows. [How](#what-was-tried).
 - **Assumed:** our conclusion, not tested.
 
 ## One lock for the whole user account
@@ -23,7 +23,7 @@ Everything below follows from this rule. Calibre's window, `calibre-server` and 
 
 - There is one lock per user account of the computer. It does not matter which library is open, nor which settings folder is used. It is the same since 3.0 of 2017 (source).
 - While the window or a server runs, `calibredb` on a folder ends with exit code 1 and "Another calibre program such as calibre-server or the main calibre program is running", also for `list` and for a library that is not open. It touches nothing (tried).
-- The other way round, a user who starts Calibre while `calibredb` works gets "Cannot start calibre" (tried). A call takes about half a second with a small library, but adding a book without a cover took 5 seconds, because Calibre draws one. So BookWeave makes one call at a time and none without a reason.
+- The other way round, a user who starts Calibre while `calibredb` works gets "Cannot start calibre" (tried). A call takes about half a second with a small library, but adding a book without a cover took 5 to 12 seconds, because Calibre draws one. So BookWeave makes one call at a time and none without a reason.
 - The lock does not reach other computers or other accounts. Two computers with one library in a shared folder do not see each other (source).
 - `calibredb` never talks to an open window; only `calibre` itself does (source: `gui2/main.py`).
 
@@ -74,8 +74,8 @@ BookWeave keeps the ID and the last path:
 | What it finds | What it does |
 | --- | --- |
 | Same path, same ID | Goes on |
-| Path gone, one known library has the ID | It was moved or renamed: takes the new path, tells the user |
-| Path gone, none or several have the ID | Asks where the library is. Until then books wait |
+| Path gone, also from Calibre's list, and exactly one library there has the ID | It was renamed or moved in Calibre, which corrects its list then (source: `gui2/actions/choose_library.py`): takes the new path, tells the user |
+| Path gone, anything else | Waits and asks. The drive may be disconnected, and another library with the ID may be a backup copy |
 | Same path, other ID, and every linked record is there with its number and `uuid` | The database was restored: takes the new ID. Record numbers, their `uuid` and identifiers survive a restoring (tried) |
 | Same path, other ID, other records | Another library: asks, writes nothing |
 
@@ -125,13 +125,14 @@ On macOS, BookWeave needs the user's permission for iCloud Drive, Documents, Des
 
 ### A server with a password that only allows reading
 
-A common setup: Calibre is open most of the time, its server asks for a password, the account may only read, and all libraries are offered. Without any change there (tried with the window on Windows, and on both systems with `calibre-server`):
+A common setup: Calibre is open most of the time, its server asks for a password, the account may only read, and all libraries are offered. Without any change there (tried with the open window and with `calibre-server`, on both systems):
 
 - **Works:** everything BookWeave reads from the folder, so all checks. The read-only account could also list records and fetch the stored files, but BookWeave does not need it.
 - **Does not work:** writing. The folder is refused by the lock, the server answers "Forbidden". Nothing is damaged by trying.
 - **So** new chapters wait in BookWeave and go in when Calibre is closed. If it never is, they wait for ever; the page has to say so plainly: "3 books are waiting. Close Calibre for a moment, or allow BookWeave to write while it is open."
-- **The alternative** leaves the reading account as it is: the user adds a second account for BookWeave under Preferences > Sharing over the net > User accounts, with the right to make changes. A new account worked at once in the running server (tried with an account added by command; for the window: source, `gui2/preferences/server.py:1537`), although the window speaks of a restart.
-- This account can change **all** offered libraries. An account limited to certain libraries cannot use `calibredb` at all (source: `srv/cdb.py:47`). BookWeave does not create the account itself.
+- **The alternative** leaves the reading account as it is: the user adds a second account for BookWeave under Preferences > Sharing over the net > User accounts, with the right to make changes and limited to the chosen library ("Only the specified libraries"). A new account worked at once in the running server (tried with an account added by command; for the window: source, `gui2/preferences/server.py:1537`), although the window speaks of a restart.
+- Such an account writes to its library and does not see the others (tried). The limit goes by the name of the folder, so after renaming the library it has to be set anew (source: `srv/users.py:372`). An account limited to certain **books** of a library cannot use `calibredb` there: "Forbidden" (tried).
+- BookWeave recommends the limited account, but does not create it itself.
 
 The server's other switch, "Allow un-authenticated local connections to make changes", needs no password but opens the libraries to every program on the computer and, in Firefox, to any website (doc: `srv/opts.py`, `local_write`). BookWeave does not suggest it.
 
@@ -139,15 +140,15 @@ The server's other switch, "Allow un-authenticated local connections to make cha
 
 ### Adding
 
-1. Look in `identifiers` for `bookweave` = `SITE:ID`. If one record has it, link that one and [replace](#replacing-the-epub) its file. So a second attempt after an interruption makes no second record.
-2. `calibredb add --with-library LIBRARY --duplicates FILE`, with the file from BookWeave's data folder, for example `ao3.1.epub`. The answer is `Added book ids: 5`.
-3. Read the `uuid` of record 5 and store the link.
+1. Look in `identifiers` for `bookweave` = `SITE:ID`. None: go on. One, and BookWeave had noted an adding whose fingerprint this file has: it was interrupted after the adding, only the link is missing. Anything else is [a book the user already has](#tying-a-work-to-its-record): ask.
+2. Note the adding and the fingerprint of the file, then `calibredb add --with-library LIBRARY --duplicates FILE`, with the file from BookWeave's data folder, for example `ao3.1.epub`. The answer is `Added book ids: 5`.
+3. Read the `uuid` of record 5, compare the stored file and store the link.
 
 - Without `--duplicates` Calibre refuses a book with a similar title and the same author, **with exit code 0** (tried). Looking for what the user already has is BookWeave's own step before.
 - The identifier needs no option: Calibre makes it from the EPUB's own `urn:bookweave:ao3:1` (tried). `identifiers:"=bookweave:=ao3:1"` finds exactly this work (tried).
 - Calibre fills in from the EPUB: title, authors, series with number, tags (fandoms, rating, tags and the rest), summary, language, date and cover (tried). After that the fields belong to the user.
-- A date without a time is moved by Calibre on the last day of a month to the day before, and on the first to the second, so that the month is right in all time zones (tried, source: `utils/date.py:119`).
-- A book without a cover gets a picture of its first page (tried; source: `ebooks/metadata/epub.py:255`). BookWeave builds no covers yet.
+- A date without a time is moved by Calibre from the last day of a month to the day before (not in December), and from the first to the second, so that the month is right in all time zones (31 January tried; source: `utils/date.py:119`).
+- A book without a cover gets a picture of its first page (tried; source: `ebooks/metadata/epub.py:255`). BookWeave builds no covers yet; a cover in the EPUB would also make adding quick.
 
 ### Replacing the EPUB
 
@@ -158,7 +159,9 @@ The server's other switch, "Allow un-authenticated local connections to make cha
 
 Positions and highlights stay in the database, but whether they still point to the right place depends on the book. Highlights are found by the file name of the chapter, which BookWeave [keeps](decisions.md). Calibre's last position counts the place in the order of chapters, so a chapter inserted before it moves it by one (source: `src/pyj/read_book/`). New chapters at the end do no harm.
 
-Calibre does not check what it gets: a text file named `.epub` is taken (tried). It keeps no copy of the old file (source). A record that does not exist gives exit code 1 and `NoSuchBook` (tried).
+Calibre does not check what it gets: a text file named `.epub` is taken (tried). A record that does not exist gives exit code 1 and `NoSuchBook` (tried).
+
+**Calibre keeps no copy of the old file** (source). So BookWeave replaces without a question only a file it knows as its own. Any other EPUB may hold text that exists nowhere else, such as chapters that are gone from the site. Before replacing one, after the user has agreed, BookWeave keeps a copy of it in its data folder.
 
 ### Tying a work to its record
 
@@ -166,7 +169,7 @@ BookWeave keeps for each work: ID and path of the library, `uuid` and number of 
 
 - The `uuid` of the record decides, together with the ID of the library. The number is only for the call: before each use BookWeave checks that number and `uuid` still belong together. Calibre does not give a number to another record later (tried).
 - Title, author, path and file name are no keys: Calibre renames folders and files when the user edits the title.
-- The identifier `bookweave` is the second sign, for a lost data folder. The user can delete it; that does not break the link.
+- The identifier `bookweave` is the second sign, for a lost data folder. It says which work a record is about, not what is in its file. The user can delete it; that does not break the link.
 
 | Case | What BookWeave does |
 | --- | --- |
@@ -180,11 +183,11 @@ BookWeave keeps for each work: ID and path of the library, `uuid` and number of 
 
 **Finding a book the user already has.** Before the first adding, in this order:
 
-1. The identifier `bookweave`: certain.
+1. The identifier `bookweave`: certainly this work.
 2. The address of the work in the identifiers `url` or `uri`. FanFicFare writes it there with `|` in place of `:` ([source](https://github.com/JimmXinu/FanFicFare/blob/639a1fefbd9fbd9c04b109715f9e360620fe9369/calibre-plugin/fff_plugin.py#L3083)). Practically certain.
 3. The same title and author: only a guess.
 
-BookWeave links the first by itself. For the others it shows the record and asks: "Use this record" (its EPUB is replaced, the fields stay) or "Add as a new book".
+BookWeave shows the record and asks: "Use this record" (its EPUB is replaced, the fields stay) or "Add as a new book". When the EPUB there comes from BookWeave, it can also tell which chapters the new one lacks, because the names of chapter files hold the site's IDs.
 
 ## What Calibre does to the file
 
@@ -201,18 +204,24 @@ BookWeave links the first by itself. For the others it shows the record and asks
 
 - Only `content.opf` and the cover differ from the stored file; the chapters are the same byte for byte (tried).
 - **Two downloads of an unchanged record are identical**, also after a restart of the server (tried on all versions).
-- **Every change of the record gives a different file**, also one that does not touch the text: a rating, a tag, the title (tried). So does every new chapter. Sending the same EPUB again does not (tried).
+- **Every change of a detail that Calibre writes into the book gives a different file**, though the text is the same: title, tag, rating, comments, publisher (tried). So does every new chapter. Sending the same EPUB again does not (tried).
 - The fingerprint of a download is therefore never that of BookWeave's file. What stays the same in all copies is the book's own `dc:identifier`, `urn:bookweave:SITE:ID` (tried).
 - From 9.18 the server can also keep reading positions for KOReader. It remembers the fingerprints of copies it has handed out, so that several versions of a book count as one (doc: `server.rst`, "Syncing reading progress with KOReader"; source: `srv/kosync.py`). What reading programs do themselves is a study of its own.
 
 ### Comparing files
 
-BookWeave stores two fingerprints of the file as it lies in the library after writing:
+BookWeave stores two fingerprints of the file as it lies in the library after writing, and before each call those of the file it is about to send:
 
 - **Whole file** (SHA-256): the usual case, one comparison. When size and time of the file are unchanged, it need not be read.
 - **Content:** over the names and contents of all entries of the ZIP, in order of names, without `META-INF/calibre_bookmarks.txt`. If only the first differs, just the viewer or a packing has touched it, and the file may be replaced.
 
-If both differ, the user or an add-on has changed the book: [decision 4](#decisions-for-the-owner).
+When the file in the library has none of the known fingerprints:
+
+- A call was under way and the file is no readable ZIP: a half-written book. BookWeave writes it again.
+- It differs right after a successful call, but is still this work with all its chapters: an add-on has changed it. BookWeave takes over the fingerprints of the stored file.
+- Otherwise the user has changed the book: [decision 4](#decisions-for-the-owner).
+
+When it has the fingerprint of the file that was to be sent, an interrupted call had succeeded.
 
 ## Checks
 
@@ -225,14 +234,14 @@ If both differ, the user or an add-on has changed the book: [decision 4](#decisi
 | Before | Version of `calibredb`, `user_version` of the library | A version that was tried | |
 | Not possible before | Is Calibre open? Is the folder writable? | | The attempt itself tells it, without damage |
 | After | Exit code, and for adding the line `Added book ids:` | The command has run | What was stored |
-| After | The stored file has the fingerprint of the sent one | This book is in the library | |
-| After | Exactly one record more (adding) or none (replacing); one record has the identifier | No duplicate | |
+| After | The stored file has the fingerprint of the sent one, or an add-on [has changed it](#comparing-files) | This book is in the library | |
+| After | Exactly one record has the identifier `bookweave` of this work, and it is the linked one | No duplicate | That the user has no other copy without it |
 | Once a day, and before an update | Library there, record there, file unchanged | The link holds | |
 
 That replacing leaves the user's fields alone is proved by the [tests](#tests) for a version of Calibre, not again at each update.
 
-- **BookWeave repairs itself:** moved or restored library, a number that no longer fits its `uuid`, a missing or half EPUB of its own (writes it again), an interrupted adding.
-- **It asks:** a book changed by the user, a record it might take over, a library that cannot be found.
+- **BookWeave repairs itself:** a library renamed or moved in Calibre, or restored; a missing EPUB in a linked record, a half-written one, an interrupted adding.
+- **It asks:** a book changed by the user, a record it might take over, a library that is not where it was.
 - **It only reports:** a deleted record, a refused password, a book that waits.
 
 ## Failures and safety
@@ -240,7 +249,7 @@ That replacing leaves the user's fields alone is proved by the [tests](#tests) f
 | Failure | What Calibre does | What BookWeave does |
 | --- | --- | --- |
 | Interrupted while replacing | From 9.17 the old book stays whole; a leftover `.calibre-format-…` remains. Up to 9.16 half a book is left (tried) | Its own book is whole. Next time the fingerprint shows it, and it writes again |
-| Library database locked by another program | 9.21 and, on Windows, 8.16.2 crash without a message; 6.29 waits 14 seconds and says "database is locked" (tried). Nothing is written | Takes any exit code other than 0 as a failure, tries later |
+| Library database locked by another program | 9.21 and 8.16.2 crash without a message; 6.29 waits 14 seconds and says "database is locked" (tried). Nothing is written | Takes any exit code other than 0 as a failure, tries later |
 | Book open in another program, Windows | 9.21 refuses with "Access is denied", the old book stays; older ones write (tried) | Tries later |
 | Library not writable | Every command fails with `PermissionError`, also `list` (tried on macOS) | Tells the user |
 | The user starts Calibre in between | Calibre says it cannot start (tried) | One call at a time. The time limit is some minutes, because stopping a call can interrupt it while it writes |
@@ -249,7 +258,8 @@ That replacing leaves the user's fields alone is proved by the [tests](#tests) f
 - **After every call BookWeave looks at the library, not at the message.** Texts are translated into the user's language (tried); `CALIBRE_OVERRIDE_LANG=en` gives English. Upgrade notes stand in the same output **after** the JSON (tried).
 - **Arguments:** only numbers, BookWeave's own file names `SITE.ID.epub` and the path of the library. No title, no search text from outside. The command comes first, then the options: `calibredb` takes the first word that is a command name as the command (source). No shell in between.
 - **Password of the server:** in a file of the data folder that only the user can read, like `server.json`; given as `--password <f:PATH>`, never as an argument, which other programs can see (tried; from 3.0). Not in logs, not in answers of the API. Calibre itself keeps the accounts' passwords readable in `server-users.sqlite` (source). [Decision 6](#decisions-for-the-owner).
-- **Address of the server:** only this computer, `127.0.0.1`. The port is in Calibre's `server-config.txt`; the libraries come from `/ajax/library-info`. BookWeave takes the one whose record has the right `uuid`. For a library without books and with a name that exists twice, it waits until Calibre is closed.
+- **Address of the server:** only this computer, `127.0.0.1`. Port and `url_prefix` are in Calibre's `server-config.txt`. With a certificate, or when the server does not listen on this address, the book waits.
+- **Library on the server:** `/ajax/library-info` gives ID and folder name of each. BookWeave takes the one with the name of its folder, if only one has it, and compares the `uuid` of a record. With two of one name it waits until Calibre is closed: a copy has the same record IDs, and nothing on the server tells it from the original.
 - **What the user reads** says what happened to the book, what to do, and that the book is safe in BookWeave. Examples: "Calibre is open. The book is ready and goes into the library when you close Calibre." "Calibre cannot find the library. Is the drive connected?" "This book was changed in Calibre. Replace it with the new version?" Calibre's own output is kept for "Details".
 
 ## Versions of Calibre
@@ -308,7 +318,7 @@ AC5. `docs/workflow.md` says when this check has to be green.
 ### Blocked by
 none
 ### Sources
-`docs/calibre.md`; the scripts of the trial at commit e99c81a
+`docs/calibre.md`; the scripts of the trial at commit 70b212e
 ```
 **2. Find Calibre and its libraries** (`area:library`). The user sees: nothing yet; the API answers.
 ```markdown
@@ -322,7 +332,7 @@ AC2. Lists the libraries from Calibre's settings with name, path and number of b
 AC3. The choice is stored with the ID and path of the library as a new step of the schema; data of the previous version stay.
 AC4. Nothing is created or changed: a folder without `metadata.db` is refused, and a test compares all files of settings and library before and after.
 AC5. A `metadata.db` that is only in the cloud is not opened. Cloud and network folders are marked, so that the page can warn.
-AC6. Moved, renamed, copied and restored libraries lead to the results in the table of `docs/calibre.md`.
+AC6. Moved, renamed, copied and restored libraries and a disconnected drive lead to the results in the table of `docs/calibre.md`; a copy is never taken for the original without a question.
 AC7. Without Calibre everything else works as before.
 ### Blocked by
 1
@@ -334,9 +344,9 @@ A work gets exactly one record in the chosen library, and BookWeave knows it fro
 ### Components
 `src/calibre/`, `src/store/`, `src/server/` with `docs/api.md`
 ### Acceptance criteria
-AC1. Adds the finished book with `calibredb` and stores library, record and both fingerprints as a new step of the schema.
+AC1. Adds the finished book with `calibredb` and stores library, record, both fingerprints and calls under way as a new step of the schema.
 AC2. Checks before and after as in `docs/calibre.md`; success is reported only when the stored file is the one that was sent, or was changed by an add-on and is still this work.
-AC3. Interrupted at any point, a second attempt makes no second record.
+AC3. Interrupted at any point, a second attempt makes no second record. A record with BookWeave's identifier whose file is not the one that was sent is never linked or replaced silently.
 AC4. One call at a time, with a time limit. Refused because Calibre is open is an answer of its own, not an error.
 AC5. No title or other text from a site is an argument. Messages to the user are in Russian and English; Calibre's output is in the details.
 AC6. Works with a real Calibre in the workflow, also with spaces, Cyrillic letters and `#` in the library's path.
@@ -351,9 +361,9 @@ An update replaces only the EPUB of the linked record.
 `src/calibre/`, `src/server/` with `docs/api.md`
 ### Acceptance criteria
 AC1. Replaces the EPUB only when library, record number and `uuid` fit; fields, cover, other formats, positions and highlights stay (test with a real Calibre over all tables).
-AC2. A file in which only `META-INF/calibre_bookmarks.txt` is new counts as unchanged. For a changed book BookWeave does what decision 4 says.
+AC2. A file in which only `META-INF/calibre_bookmarks.txt` is new counts as unchanged. For a changed book BookWeave does what decision 4 says, and keeps a copy of it before replacing it.
 AC3. A deleted record is reported and treated as decision 5 says; one taken back from Calibre's trash is recognised.
-AC4. A half or missing file from an interrupted call is written again.
+AC4. After an interruption at any point the next attempt ends with the right book, also when Calibre left half a file or had finished. A file changed by an add-on of the user is recognised as such.
 AC5. The same book is not sent twice.
 ### Blocked by
 3
@@ -380,8 +390,8 @@ Someone who already has a work in Calibre gets no second record.
 `src/calibre/`, `src/server/` with `docs/api.md`
 ### Acceptance criteria
 AC1. Before the first adding BookWeave looks by its identifier, by the address of the work in `url` and `uri` (also as FanFicFare writes it), then by title and author.
-AC2. A record with BookWeave's identifier is linked by itself; for the others the API gives title, author, formats and path and waits for the answer: use it, or add a new one.
-AC3. "Use it" replaces the EPUB and changes no field. The answer says beforehand that the old EPUB is not kept.
+AC2. The API gives title, author, formats and path of the record, and which chapters the new book lacks if the old one is BookWeave's, and waits for the answer: use it, or add a new one.
+AC3. "Use it" keeps a copy of the old EPUB in the data folder, replaces it and changes no field.
 AC4. The user can undo a link. The record in Calibre stays.
 ### Blocked by
 4
@@ -395,7 +405,7 @@ The whole connection to Calibre can be used on the page.
 ### Acceptance criteria
 AC1. In the settings: Calibre found or not, choice of the library with name and path, naming another folder, switching off. A cloud or network folder gives the warning once.
 AC2. At each work: in Calibre, waiting, question or failed, with one button for what can be done. Waiting books are counted in one line with "Try now".
-AC3. The questions of numbers 4 and 6 can be answered; before replacing, it says what is lost.
+AC3. The questions of numbers 4 and 6 can be answered; before replacing, the page says what the new book lacks.
 AC4. Russian and English, 44 px, names for screen readers, phone and desktop widths, as in `AGENTS.md`.
 AC5. The README describes the connection in both languages.
 
@@ -410,9 +420,9 @@ Those who keep Calibre open need not close it.
 ### Components
 `src/calibre/`, `src/server/` with `docs/api.md`, `web/`
 ### Acceptance criteria
-AC1. The page explains in a few steps how to add an account in Calibre, takes name and password, and tests them: wrong, may only read, limited to libraries, ready.
+AC1. The page explains in a few steps how to add an account in Calibre that is limited to the chosen library, takes name and password, and tests them: wrong, may only read, library not allowed, limited to certain books, ready.
 AC2. The password is kept as decision 6 says, passed as `<f:PATH>`, and appears in no log, answer or list of processes. It can be removed.
-AC3. Only a server on this computer. The library is recognised by the `uuid` of its records, not by its name; if that is not possible, the book waits.
+AC3. Only a server on this computer. The library is recognised by name and by the `uuid` of a record; when two have the name, or anything does not fit, the book waits. Tested with a copy of the library beside the original.
 AC4. Closed: the folder. Open: the server. If the server refuses, the book waits. All checks as before.
 AC5. Tests with the real window and server on GitHub, also with two libraries of one name.
 ### Blocked by
@@ -435,6 +445,6 @@ AC4. 1,000 linked works are checked in a few seconds; unchanged files are not re
 
 ## What was tried
 
-All on GitHub's machines on 30 December 2026, with books from BookWeave's own writer: [the scripts](https://github.com/Simarglok/BookWeave/tree/e99c81a0f15a496fa849bf542ddadba90c03f83c/trial) at commit `e99c81a`, runs [52733407280](https://github.com/Simarglok/BookWeave/actions/runs/52733407280), [52735189790](https://github.com/Simarglok/BookWeave/actions/runs/52735189790) and [52735757862](https://github.com/Simarglok/BookWeave/actions/runs/52735757862). GitHub keeps the logs for 90 days.
+All on GitHub's machines on 30 December 2026, with books from BookWeave's own writer: [the scripts](https://github.com/Simarglok/BookWeave/tree/70b212e1869974ee302cec42172da8928967fe06/trial) at commit `70b212e`, runs [52733407280](https://github.com/Simarglok/BookWeave/actions/runs/52733407280), [52736994673](https://github.com/Simarglok/BookWeave/actions/runs/52736994673) and, for the limited accounts, [52737725793](https://github.com/Simarglok/BookWeave/actions/runs/52737725793) at `2e3f0d8`. GitHub keeps the logs for 90 days.
 
-**Not tried:** files that are only in the cloud, network drives, macOS asking for permission, two computers with one library, Calibre on Windows for ARM, macOS with versions before 9.21, large libraries, the add-on.
+**Not tried:** files that are only in the cloud, network drives, macOS asking for permission, two computers with one library, Calibre on Windows for ARM, macOS with versions before 8.16.2, large libraries, the add-on. With 9.21.0 only: the trash, renaming and moving, the viewer's file, accounts in the open window, starting Calibre while `calibredb` works.
