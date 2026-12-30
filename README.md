@@ -57,9 +57,11 @@ On Windows 11 with Smart App Control turned on, BookWeave does not start: Window
 
 The icon is beside the clock, perhaps behind the arrow for hidden icons.
 
+**Start with the computer.** Off at first. Choose "Start with the computer" in the menu of the icon; a tick shows that it is on, and the same entry turns it off. BookWeave then starts when you log in, shows only its icon and opens no page. This is for your user account alone. On a Mac it needs macOS 13 or newer, and BookWeave has to be in the Applications folder. You can also switch it off in the settings of the system: on macOS under General > Login Items, on Windows under Apps > Startup. If BookWeave says that it is switched off in the settings, it can be switched on again only there. After moving BookWeave on Windows, open it once yourself, so that Windows learns the new place.
+
 **Update.** Quit BookWeave in the menu of its icon, then replace the application, on Windows the folder `BookWeave`, with the new one. Works, books and settings stay. The system may warn once more. BookWeave does not update itself.
 
-**Remove.** Quit BookWeave and delete the application or the folder. Your works and books stay in the data folder until you delete it as well:
+**Remove.** Turn off "Start with the computer" if it is on. Otherwise its entry stays in the settings of the system; it does nothing, but it is still there. Quit BookWeave and delete the application or the folder. Your works and books stay in the data folder until you delete it as well:
 
 - macOS: `~/Library/Application Support/BookWeave` (in the Finder: Go > Go to Folder)
 - Windows: `%LOCALAPPDATA%\BookWeave` (paste it into the address bar of File Explorer)
@@ -122,9 +124,11 @@ BookWeave поставляется ZIP-файлом, без установщик
 
 Значок находится у часов, возможно, за стрелкой скрытых значков.
 
+**Запуск вместе с компьютером.** Сначала выключен. Выберите в меню значка «Запускать вместе с компьютером»: галочка показывает, что запуск включён, тот же пункт его выключает. После этого BookWeave запускается при входе в систему, показывает только значок и не открывает страницу. Настройка действует только для вашей учётной записи. На Mac нужна macOS 13 или новее, а BookWeave должен лежать в папке «Программы». Выключить запуск можно и в настройках системы: в macOS – «Основные» > «Объекты входа», в Windows – «Приложения» > «Автозагрузка». Если BookWeave сообщает, что запуск выключен в настройках системы, включить его снова можно только там. Если вы перенесли BookWeave в Windows в другую папку, один раз откройте его сами, чтобы Windows узнала новое место.
+
 **Обновление.** Завершите BookWeave через меню значка и замените приложение, на Windows – папку `BookWeave`, новым. Работы, книги и настройки сохранятся. Система может предупредить ещё раз. Сам BookWeave не обновляется.
 
-**Удаление.** Завершите BookWeave и удалите приложение или папку. Работы и книги остаются в папке данных, пока вы не удалите и её:
+**Удаление.** Если включён запуск вместе с компьютером, сначала выключите его. Иначе запись о нём останется в настройках системы: она ничего не делает, но видна. Завершите BookWeave и удалите приложение или папку. Работы и книги остаются в папке данных, пока вы не удалите и её:
 
 - macOS: `~/Library/Application Support/BookWeave` (в Finder: «Переход» > «Переход к папке»)
 - Windows: `%LOCALAPPDATA%\BookWeave` (вставьте в адресную строку Проводника)

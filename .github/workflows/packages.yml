@@ -35,6 +35,18 @@ jobs:
       - name: Package
         run: python3 -B tools/package.py
 
+      # Changes what starts with the machine and closes browsers: only here, never on a computer in use.
+      - name: Start with the computer
+        run: python3 -B tools/startup_check.py
+
+      - name: Pictures of the failure
+        if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: pictures-${{ matrix.system }}
+          path: dist/pictures/
+          if-no-files-found: ignore
+
       - uses: actions/upload-artifact@v7
         with:
           name: BookWeave-${{ matrix.system }}

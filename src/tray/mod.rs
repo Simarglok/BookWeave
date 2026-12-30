@@ -9,6 +9,7 @@
 //! Finder; winit 0.30 does not. On Linux they need GTK, so there is no icon.
 
 mod drawing;
+mod startup;
 #[cfg_attr(target_os = "macos", path = "macos.rs")]
 #[cfg_attr(target_os = "windows", path = "windows.rs")]
 mod system;
@@ -22,9 +23,11 @@ use std::sync::Arc;
 use tao::event::{Event as Loop, StartCause};
 use tao::event_loop::{ControlFlow, EventLoop, EventLoopBuilder, EventLoopProxy};
 use tao::platform::run_return::EventLoopExtRunReturn;
-use tray_icon::menu::{Menu, MenuEvent, MenuItem, PredefinedMenuItem};
+use tray_icon::menu::{CheckMenuItem, Menu, MenuEvent, MenuItem, PredefinedMenuItem};
 use tray_icon::{TrayIcon, TrayIconBuilder};
 
+#[cfg(target_os = "windows")]
+pub use startup::ARGUMENT as AT_LOGIN;
 pub use system::lang as system_lang;
 
 enum Event {
@@ -35,6 +38,10 @@ enum Event {
     /// There is no server, or no longer. The text is for the user.
     Failed(String),
     Open,
+    /// "Start with the computer" was pressed.
+    Startup,
+    /// The user has read that only the settings of the system can help.
+    Settings,
     Quit,
 }
 
@@ -47,6 +54,10 @@ pub fn run() -> ExitCode {
     let proxy = events.create_proxy();
     let mut icon = None;
     let mut address = None;
+    // Whether the page opens as soon as there is one. Not when the system has
+    // started the program, unless the user asks for it meanwhile.
+    let mut wanted = true;
+    let mut by_system = false;
     let mut failure = None;
     // Returns instead of ending the program: the icon is taken away, and the
     // message comes when no event can disturb it.
@@ -54,6 +65,8 @@ pub fn run() -> ExitCode {
         *flow = ControlFlow::Wait;
         let event = match event {
             Loop::NewEvents(StartCause::Init) => {
+                by_system = startup::by_system();
+                wanted = !by_system;
                 // Without the icon nobody could end the program: no server then.
                 let started = show(lang, &proxy).and_then(|shown| {
                     icon = Some(shown);
@@ -73,18 +86,28 @@ pub fn run() -> ExitCode {
         };
         match event {
             Event::Ready(at) => {
-                open(lang, &at);
+                if wanted {
+                    open(lang, &at);
+                }
                 address = Some(at);
+                if !by_system {
+                    startup::put_right();
+                }
             }
             // While the server starts there is nothing to open yet. The page
             // comes on its own then.
-            Event::Open => {
-                if let Some(at) = &address {
-                    open(lang, at);
+            Event::Open => match &address {
+                Some(at) => open(lang, at),
+                None => wanted = true,
+            },
+            Event::Startup => {
+                if let Some(icon) = &icon {
+                    press(lang, &icon.startup, &proxy);
                 }
             }
+            Event::Settings => startup::open_settings(),
             Event::Running(at) => {
-                if !system::open(&at) {
+                if wanted && !system::open(&at) {
                     failure = Some(no_browser(lang).into());
                 }
                 *flow = ControlFlow::Exit;
@@ -145,7 +168,13 @@ fn serve(lang: Lang, proxy: &EventLoopProxy<Event>) -> std::io::Result<()> {
     thread.spawn(work).map(drop)
 }
 
-fn show(lang: Lang, proxy: &EventLoopProxy<Event>) -> Result<TrayIcon, Box<dyn std::error::Error>> {
+/// What is in the menu bar or beside the clock, as long as this lives.
+struct Shown {
+    _icon: TrayIcon,
+    startup: CheckMenuItem,
+}
+
+fn show(lang: Lang, proxy: &EventLoopProxy<Event>) -> Result<Shown, Box<dyn std::error::Error>> {
     let version = format!(
         "{} {}",
         say(lang, "Версия", "Version"),
@@ -153,15 +182,21 @@ fn show(lang: Lang, proxy: &EventLoopProxy<Event>) -> Result<TrayIcon, Box<dyn s
     );
     let open = MenuItem::new(say(lang, "Открыть BookWeave", "Open BookWeave"), true, None);
     let version = MenuItem::new(version, false, None);
+    let startup = startup::entry(lang);
     let quit = MenuItem::new(say(lang, "Завершить", "Quit"), true, None);
     let line = PredefinedMenuItem::separator;
-    let menu = Menu::with_items(&[&open, &version, &line(), &quit])?;
+    let menu = Menu::with_items(&[&open, &version, &line(), &startup, &line(), &quit])?;
+
+    let opening = startup.clone();
+    startup::watch(move || startup::refresh(&opening));
 
     let (open, quit) = (open.id().clone(), quit.id().clone());
+    let pressed = startup.id().clone();
     let proxy = proxy.clone();
     MenuEvent::set_event_handler(Some(Arc::new(move |event: MenuEvent| {
         let event = match event.id {
             id if id == open => Event::Open,
+            id if id == pressed => Event::Startup,
             id if id == quit => Event::Quit,
             _ => return,
         };
@@ -170,7 +205,25 @@ fn show(lang: Lang, proxy: &EventLoopProxy<Event>) -> Result<TrayIcon, Box<dyn s
     let icon = TrayIconBuilder::new()
         .with_tooltip("BookWeave")
         .with_menu(Box::new(menu));
-    Ok(system::draw(icon)?.build()?)
+    Ok(Shown {
+        _icon: system::draw(icon)?.build()?,
+        startup,
+    })
+}
+
+/// "Start with the computer". A message has a thread of its own, as in [`open`].
+fn press(lang: Lang, entry: &CheckMenuItem, proxy: &EventLoopProxy<Event>) {
+    let Some(answer) = startup::pressed(lang, entry) else {
+        return;
+    };
+    let proxy = proxy.clone();
+    std::thread::spawn(move || match answer {
+        startup::Answer::Failed(text) => system::message(&text),
+        startup::Answer::Allow(text) => {
+            system::message(text);
+            let _ = proxy.send_event(Event::Settings);
+        }
+    });
 }
 
 /// Opens the page while the program runs. The message has a thread of its own:

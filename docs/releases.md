@@ -30,6 +30,7 @@ gh run download ID --dir target/scratch/packages                                
 (cd target/scratch/packages && mv */BookWeave-* . && rmdir */ && shasum -a 256 -c *.sha256)
 ```
 
+- After the packaging, `tools/startup_check.py` tries "Start with the computer" with the finished package, through the menu of the icon. It changes what starts with the machine, so it refuses to run anywhere but on GitHub. It cannot restart the machine: that the program really comes up after a restart is an owner check.
 - Both jobs have to be green in one run of exactly the tagged commit. If GitHub had no machine, `gh run rerun ID --failed`. A package built elsewhere is not published.
 - The bundle ID `io.github.simarglok.bookweave` never changes, and betas and stable releases have the same: they are one application with one data folder.
 - Neither package has a publisher: the one for macOS is signed ad hoc, the one for Windows not at all. A paid signature is the owner's decision.

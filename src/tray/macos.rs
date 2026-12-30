@@ -2,7 +2,8 @@
 
 use super::{drawing, Event};
 use bookweave::book::Lang;
-use objc2_app_kit::NSWorkspace;
+use objc2::MainThreadMarker;
+use objc2_app_kit::{NSApplication, NSWorkspace};
 use objc2_core_foundation::{CFString, CFUserNotification};
 use objc2_foundation::{NSActivityOptions, NSLocale, NSProcessInfo, NSString, NSURL};
 use tao::event_loop::EventLoop;
@@ -18,10 +19,15 @@ pub fn lang() -> Lang {
     }
 }
 
-/// No icon in the Dock, and the window the user works in stays in front.
+/// No icon in the Dock, and the window the user works in stays in front. After
+/// a restart macOS opens again what was running: whether BookWeave starts then
+/// is for "Start with the computer" alone.
 pub fn prepare(events: &mut EventLoop<Event>) {
     events.set_activation_policy(ActivationPolicy::Accessory);
     events.set_activate_ignoring_other_apps(false);
+    if let Some(main) = MainThreadMarker::new() {
+        NSApplication::sharedApplication(main).disableRelaunchOnLogin();
+    }
 }
 
 /// macOS may slow down programs without a visible window (App Nap): their
