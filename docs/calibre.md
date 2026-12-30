@@ -120,7 +120,7 @@ On macOS, BookWeave needs the user's permission for iCloud Drive, Documents, Des
 | Open, server on, account may write | Written at once through the server; the reader sees the new file at the next download |
 | Open with another library | The same as the three rows above |
 | Calibre is just starting or closing | One call is refused, the next one works |
-| Only `calibre-server` runs | Like the open window with a server |
+| Only `calibre-server` runs, without the window | The book waits: this server can be started with any folders, also with a copy of the library |
 | Calibre hidden beside the clock | Still open: the lock stays (source) |
 
 ### A server with a password that only allows reading
@@ -259,7 +259,7 @@ That replacing leaves the user's fields alone is proved by the [tests](#tests) f
 - **Arguments:** only numbers, BookWeave's own file names `SITE.ID.epub` and the path of the library. No title, no search text from outside. The command comes first, then the options: `calibredb` takes the first word that is a command name as the command (source). No shell in between.
 - **Password of the server:** in a file of the data folder that only the user can read, like `server.json`; given as `--password <f:PATH>`, never as an argument, which other programs can see (tried; from 3.0). Not in logs, not in answers of the API. Calibre itself keeps the accounts' passwords readable in `server-users.sqlite` (source). [Decision 6](#decisions-for-the-owner).
 - **Address of the server:** only this computer, `127.0.0.1`. Port and `url_prefix` are in Calibre's `server-config.txt`. With a certificate, or when the server does not listen on this address, the book waits.
-- **Library on the server:** `/ajax/library-info` gives ID and folder name of each. A copy has the same record IDs, and nothing on the server tells it from the original. So BookWeave uses the server only when `library_usage_stats` lists exactly its own path and no other folder of that name (the window's server takes its libraries from there; source: `srv/library_broker.py:197`), one offered library has the name, and the `uuid` of a record fits. Otherwise, and with a `calibre-server` that was started with folders of its own, it waits until the folder is free.
+- **Library on the server:** `/ajax/library-info` gives ID and folder name of each. A copy has the same record IDs, and nothing on the server tells it from the original. So BookWeave uses the server only when `library_usage_stats` lists exactly its own path and no other folder of that name (the window's server takes its libraries from there; source: `srv/library_broker.py:197`), one offered library has the name, and the `uuid` of a record fits. Otherwise, and whenever a `calibre-server` runs without the window, it waits until the folder is free.
 - **What the user reads** says what happened to the book, what to do, and that the book is safe in BookWeave. Examples: "Calibre is open. The book is ready and goes into the library when you close Calibre." "Calibre cannot find the library. Is the drive connected?" "This book was changed in Calibre. Replace it with the new version?" Calibre's own output is kept for "Details".
 
 ## Versions of Calibre
@@ -422,7 +422,7 @@ Those who keep Calibre open need not close it.
 ### Acceptance criteria
 AC1. The page explains in a few steps how to add an account in Calibre that is limited to the chosen library, takes name and password, and tests them: wrong, may only read, library not allowed, limited to certain books, ready.
 AC2. The password is kept as decision 6 says, passed as `<f:PATH>`, and appears in no log, answer or list of processes. It can be removed.
-AC3. Only a server on this computer. The library is recognised by its path in Calibre's list, its name and the `uuid` of a record; when anything does not fit, the book waits. Tested with a copy beside the original and with only the copy in the list.
+AC3. Only a server on this computer. The library is recognised by its path in Calibre's list, its name and the `uuid` of a record; when anything does not fit, the book waits. Tested with a copy beside the original, with only the copy in the list, and with a separate `calibre-server` that offers the copy.
 AC4. Closed: the folder. Open: the server. If the server refuses, the book waits. All checks as before.
 AC5. Tests with the real window and server on GitHub, also with two libraries of one name.
 ### Blocked by
