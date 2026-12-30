@@ -17,6 +17,7 @@ import re
 import shutil
 import subprocess
 import sys
+import tempfile
 import time
 import zipfile
 from pathlib import Path
@@ -341,6 +342,19 @@ def main():
         expect("the system knows the new place", system.other_place.parent.name in unquote(system.noted()), True)
 
         if isinstance(system, Windows):
+            stop()
+            before, stays = system.noted(), system.app
+            system.app = Path(tempfile.mkdtemp()) / "BookWeave"
+            shutil.copytree(stays, system.app)
+            start(system.start_by_user, True)
+            expect("tick in a copy opened inside the ZIP", look(), False)
+            press(TITLE)
+            until("the message about extracting", system.message)
+            system.close_message()
+            expect("the entry after that", system.noted(), before)
+            stop()
+            system.app = stays
+            start(system.start_by_user, True)
             system.switch(3)
             expect("tick after the switch in the settings", look(), False)
             before = system.noted()

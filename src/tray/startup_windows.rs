@@ -46,6 +46,9 @@ pub fn state() -> State {
 
 pub fn turn(on: bool) -> Result<(), Problem> {
     let result = if on {
+        if passing() {
+            return Err(Problem::NotMoved);
+        }
         let command = command().map_err(|e| Problem::Other(e.to_string()))?;
         if command.len() > LONGEST {
             return Err(Problem::LongPath);
@@ -69,7 +72,7 @@ pub fn turn(on: bool) -> Result<(), Problem> {
 /// the settings stays as it is. When it fails, the tick is off.
 pub fn put_right() {
     if let (Some(entry), Ok(command)) = (entry(), command()) {
-        if entry != command && command.len() <= LONGEST {
+        if entry != command && command.len() <= LONGEST && !passing() {
             write(&command);
         }
     }
@@ -97,6 +100,15 @@ pub fn watch(opening: impl Fn() + 'static) {
 
 pub fn open_settings() {
     crate::tray::system::open("ms-settings:startupapps");
+}
+
+/// Whether this file lies in the folder for temporary files, as when it was
+/// opened inside the ZIP file. Windows deletes it there sooner or later.
+fn passing() -> bool {
+    // One of the two may have the short form of a name, "RUNNER~1".
+    let file = std::env::current_exe().and_then(std::fs::canonicalize);
+    let folder = std::fs::canonicalize(std::env::temp_dir());
+    matches!((file, folder), (Ok(file), Ok(folder)) if file.starts_with(folder))
 }
 
 /// In quotes, or Windows would stop at the first space of the path.

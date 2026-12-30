@@ -2,7 +2,7 @@
 //!
 //! Why `SMAppService` (macOS 13) and not a file in `~/Library/LaunchAgents`:
 //! the user sees BookWeave by name in the settings, macOS tells whether it is
-//! allowed there, and nothing remains of a deleted application. The file would
+//! allowed there, and it follows an application that was moved. The file would
 //! also serve macOS 11 and 12, but it names a fixed path. Every Mac with Apple
 //! silicon can have macOS 13.
 //!

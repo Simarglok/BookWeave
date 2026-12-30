@@ -28,9 +28,9 @@ enum State {
 }
 
 enum Problem {
-    /// macOS runs a downloaded application from a passing place until the user
-    /// has moved it.
-    #[cfg(target_os = "macos")]
+    /// The program runs from a passing place: macOS puts a downloaded
+    /// application there until the user has moved it, and the File Explorer
+    /// what is opened inside a ZIP file.
     NotMoved,
     /// Windows takes no longer command.
     #[cfg(target_os = "windows")]
@@ -71,7 +71,12 @@ pub fn pressed(lang: Lang, entry: &CheckMenuItem) -> Option<Answer> {
         Err(problem) => problem,
     };
     Some(Answer::Failed(match problem {
-        #[cfg(target_os = "macos")]
+        Problem::NotMoved if cfg!(windows) => say(
+            lang,
+            "Сначала извлеките папку BookWeave из ZIP-файла туда, где она останется, и откройте BookWeave оттуда. Потом включите запуск вместе с компьютером.",
+            "First extract the folder BookWeave from the ZIP file to a place where it can stay, and open BookWeave there. Then turn on starting with the computer.",
+        )
+        .into(),
         Problem::NotMoved => say(
             lang,
             "Сначала перенесите BookWeave в папку «Программы» и откройте его оттуда. Потом включите запуск вместе с компьютером.",
