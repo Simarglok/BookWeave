@@ -14,6 +14,7 @@ mod folder;
 mod follow;
 mod news;
 mod remove;
+mod saved_file;
 mod schema;
 mod waiting;
 mod works;

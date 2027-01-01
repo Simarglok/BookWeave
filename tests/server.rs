@@ -469,9 +469,11 @@ fn the_window_has_the_program_save_a_book_and_show_it() {
     let one = file("2026-12-01", &[("Chapter 1", &text("пирс"))]);
     client.send("POST /api/files", &one);
     assert_eq!(client.send(reveal, "").error(), (404, "no_file".into()));
+    assert_eq!(client.works()[0]["file"], json!(null));
     let answer = client.send(save, "");
     assert_eq!(answer.status, 200);
     assert_eq!(client.works()[0]["news"]["added"], json!([]));
+    assert_eq!(client.works()[0]["file"], "there");
     assert_eq!(client.send(reveal, "").status, 200);
     let Ok(Wish::Show(path)) = wishes.try_recv() else {
         panic!("nothing is shown");
@@ -499,8 +501,49 @@ fn the_window_has_the_program_save_a_book_and_show_it() {
         fs::remove_file(entry.unwrap().path()).unwrap();
     }
     assert_eq!(client.send(reveal, "").error(), (404, "no_file".into()));
+    assert_eq!(client.works()[0]["file"], "gone");
     fs::remove_dir(&downloads.0).unwrap();
     assert_eq!(client.send(save, "").error(), (500, "not_saved".into()));
+    assert!(wishes.try_recv().is_err());
+}
+
+#[test]
+fn a_file_saved_before_a_restart_is_shown() {
+    let (folder, downloads) = (Folder::new(), Folder::new());
+    fs::create_dir(&downloads.0).unwrap();
+    let path = downloads.0.join("Лампа.epub");
+    fs::write(&path, b"1").unwrap();
+    let mut library = Library::open(&folder.0).unwrap();
+    let work = Work {
+        site: "ao3".into(),
+        id: "123".into(),
+        link: "https://archiveofourown.org/works/123".into(),
+        title: "Лампа".into(),
+        chapters: vec![Chapter {
+            site_id: Some("1".into()),
+            title: "1".into(),
+            body: text("пирс"),
+            ..Chapter::default()
+        }],
+        ..Work::default()
+    };
+    library.save(&work, UNIX_EPOCH).unwrap();
+    library.keep_saved_file("ao3", "123", &path).unwrap();
+    drop(library);
+
+    let (sender, wishes) = channel();
+    let act = move |wish| sender.send(wish).unwrap();
+    let desktop = Desktop::new(Some(downloads.0.clone()), act, || Allowed::Impossible);
+    let client = Client::with(&folder.0, |server| server.with(desktop));
+    assert_eq!(client.works()[0]["file"], "there");
+    let reveal = "POST /api/works/ao3/123/show";
+    assert_eq!(client.send(reveal, "").status, 200);
+    assert_eq!(wishes.try_recv(), Ok(Wish::Show(path.clone())));
+    // A folder in its place is not the file.
+    fs::remove_file(&path).unwrap();
+    fs::create_dir(&path).unwrap();
+    assert_eq!(client.works()[0]["file"], "gone");
+    assert_eq!(client.send(reveal, "").error(), (404, "no_file".into()));
     assert!(wishes.try_recv().is_err());
 }
 

@@ -644,6 +644,46 @@ fn works_from_before_following_are_not_followed() {
 }
 
 #[test]
+fn the_place_of_a_saved_file_outlasts_a_restart() {
+    let folder = Folder::new();
+    // As 0.1.0-beta.1 had it.
+    let library = open_with(&folder, &schema::STEPS[..5]).unwrap();
+    let sql = "INSERT INTO works VALUES (1, 'ao3', '7', 'https://site.example/works/7',
+            'The Lamp', 'en', '', '', '', 'complete', '2026-01-31', '', 1798329600000, '');
+        INSERT INTO chapters VALUES (1, 1, '1', NULL, 0, 'Chapter 1', '', '', '<p>One</p>', '',
+            1798329600000, NULL);
+        INSERT INTO news VALUES (1, 'added');";
+    library.db.execute_batch(sql).unwrap();
+    drop(library);
+
+    let mut library = folder.open();
+    let place = |library: &Library| library.saved_file("ao3", "7").unwrap();
+    assert_eq!(place(&library), None);
+    assert_eq!(news(&library), [vec![1], vec![], vec![], vec![]]);
+    let (first, second) = (Path::new("/Загрузки/a.epub"), Path::new("/Загрузки/b.epub"));
+    library.keep_saved_file("ao3", "7", first).unwrap();
+    library.downloaded("ao3", "7", day(0)).unwrap();
+    // It was not that file which emptied the news.
+    assert_eq!(place(&library), None);
+    library.keep_saved_file("ao3", "7", first).unwrap();
+    library.keep_saved_file("ao3", "7", second).unwrap();
+    library.keep_saved_file("ao3", "8", first).unwrap();
+    drop(library);
+
+    let mut library = folder.open();
+    assert_eq!(place(&library).as_deref(), Some(second));
+    assert_eq!(library.saved_file("ao3", "8").unwrap(), None);
+    // Saving the work again changes nothing about it, nor does the same book.
+    library.save(&work(&[("1", "One")]), day(1)).unwrap();
+    library.downloaded("ao3", "7", day(1)).unwrap();
+    assert_eq!(place(&library).as_deref(), Some(second));
+    // Gone with the work, also for the same one added anew.
+    library.remove("ao3", "7").unwrap();
+    library.save(&work(&[("1", "One")]), day(2)).unwrap();
+    assert_eq!(place(&library), None);
+}
+
+#[test]
 fn a_loaded_work_waits_as_it_is() {
     let folder = Folder::new();
     let mut library = folder.open();

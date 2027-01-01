@@ -24,7 +24,7 @@ Messages are in Russian or English: `?lang=ru` or `?lang=en`, else by `Accept-La
 | `GET /api/works/SITE/ID/book` | The EPUB, with a readable file name. 404 `no_book` when there is none. The header `BookWeave-State` says which saved state the book holds; an outdated book has none |
 | `POST /api/works/SITE/ID/downloaded?state=STATE` | The user has the book with this `BookWeave-State`: `news` becomes empty, unless the work has been saved again since. `{"work": WORK}` |
 | `POST /api/works/SITE/ID/save` | Saves the EPUB into the system's folder for downloads, under a name that nothing has there yet, and empties `news` like `downloaded` unless the book is outdated. 500 `not_saved` with the reason. For the window, whose web view does not save files itself |
-| `POST /api/works/SITE/ID/show` | Shows the file that `save` wrote last, in the Finder or the File Explorer. 404 `no_file` when it is gone or BookWeave was started anew |
+| `POST /api/works/SITE/ID/show` | Shows the file that `save` wrote last, in the Finder or the File Explorer. 404 `no_file` when it is gone. It may have been saved before BookWeave was started anew |
 | `POST /api/window` | Brings the window to the front, or opens it. A second start of BookWeave calls it |
 | `GET /api/update` | Whether there is a newer BookWeave: see [below](#a-newer-bookweave) |
 | `POST /api/update` | Downloads it and lets it take the place of this one. 202 with the state. Only at the user's wish: the program ends and starts again |
@@ -36,9 +36,11 @@ The calls `save`, `show`, `window` and `notifications/settings`, and `POST` and 
 
 In the last moment before a restart all calls that change something answer 503 `updating`.
 
-**WORK:** `site`, `id`, `title`, `authors`, `status` (`unknown`, `in-progress`, `complete`, `on-hold`), `updated` (the site's date, may be empty), `chapters` (all in the book), `removed_chapters` (those of them that are gone from the site), `saved` (UTC), `news`, `book` and [`follow`](#works-on-their-sites).
+**WORK:** `site`, `id`, `title`, `authors`, `status` (`unknown`, `in-progress`, `complete`, `on-hold`), `updated` (the site's date, may be empty), `chapters` (all in the book), `removed_chapters` (those of them that are gone from the site), `saved` (UTC), `news`, `book`, `file` and [`follow`](#works-on-their-sites).
 
 `news` is what is new since the user last had the book: `added`, `corrected` (not those that are also in `added`), `removed` and `returned`, lists as in the answer to a file below. Several files add up; a chapter that went and came back is in neither of the last two. When all chapters are in `added`, the book was never downloaded. The server clears `news` only by the call `downloaded`, because an answer that was sent may still get lost: call it when the whole book is there.
+
+`file` says what has become of the file that `save` wrote last: `there`, `gone` (moved, renamed or deleted), or null when there is none. It lacks what is in `news`; as there, other details of the work, such as its status or summary, do not count as a change. When `downloaded` empties `news`, the reader has a newer book by another way: `file` becomes null.
 
 | `book.state` | Meaning |
 | --- | --- |

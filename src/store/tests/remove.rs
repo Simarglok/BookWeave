@@ -30,6 +30,8 @@ fn two_works(folder: &Folder) -> Library {
             damaged_chapters: vec![],
         };
         library.keep_waiting(&loaded, &follow).unwrap();
+        let file = Path::new("/Downloads/The Tide.epub");
+        library.keep_saved_file("ao3", id, file).unwrap();
     }
     library
 }

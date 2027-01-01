@@ -115,6 +115,21 @@ button[aria-disabled="true"] {
   opacity: 0.6;
   cursor: default;
 }
+button.busy {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  opacity: 1;
+}
+button.busy::before {
+  content: "";
+  width: 14px;
+  height: 14px;
+  border: 2px solid;
+  border-right-color: transparent;
+  border-radius: 50%;
+}
 button.quiet {
   color: var(--violet);
   background: none;
@@ -286,11 +301,52 @@ ul.card {
   gap: 8px;
   flex-wrap: wrap;
 }
-.row > .actions {
+.side {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 4px;
   flex-shrink: 0;
   max-width: 50%;
   padding-top: 6px;
+}
+.side .actions {
   justify-content: flex-end;
+}
+/* What is known of the file the reader has, right at the buttons. */
+.file {
+  display: flex;
+  align-items: flex-start;
+  gap: 7px;
+  max-width: 340px;
+  padding: 4px 8px;
+  border-radius: 8px;
+  color: var(--muted);
+  font-size: 13.5px;
+  text-align: end;
+  text-wrap: balance;
+}
+.file.good {
+  color: var(--violet);
+  font-weight: 550;
+}
+.file.warn {
+  background: var(--warn-soft);
+  color: var(--warn);
+}
+.file svg {
+  flex-shrink: 0;
+  width: 19px;
+  height: 19px;
+  fill: var(--violet);
+}
+.file path {
+  fill: none;
+  stroke: var(--on-violet);
+  stroke-width: 2.2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  stroke-dasharray: 14;
 }
 .tags {
   display: inline-flex;
@@ -502,7 +558,8 @@ dialog h1 {
   font-size: 25px;
   outline: none;
 }
-dialog p {
+dialog p,
+dialog p + button {
   margin-top: 10px;
 }
 dialog .actions {
@@ -580,6 +637,50 @@ legend + * {
   font-weight: 600;
 }
 
+@media (prefers-reduced-motion: no-preference) {
+  button.busy::before {
+    animation: turn 0.9s linear infinite;
+  }
+  .file.fresh {
+    animation:
+      arrive 0.35s ease-out,
+      glow 2s ease-out;
+  }
+  .file.fresh svg {
+    animation: grow 0.4s ease-out;
+  }
+  .file.fresh path {
+    animation: draw 0.35s 0.25s ease-out backwards;
+  }
+}
+@keyframes turn {
+  to {
+    rotate: 1turn;
+  }
+}
+@keyframes arrive {
+  from {
+    opacity: 0;
+    translate: 0 -8px;
+  }
+}
+@keyframes glow {
+  from,
+  50% {
+    background: var(--soft);
+  }
+}
+@keyframes grow {
+  from {
+    scale: 0.3;
+  }
+}
+@keyframes draw {
+  from {
+    stroke-dashoffset: 14;
+  }
+}
+
 @media (max-width: 600px) {
   main {
     padding: 18px 16px 40px;
@@ -601,9 +702,18 @@ legend + * {
     align-items: stretch;
     gap: 8px;
   }
-  .row > .actions {
+  .side {
+    align-items: stretch;
     max-width: none;
     padding: 0;
+  }
+  .file {
+    max-width: none;
+    padding: 4px 0;
+    text-align: start;
+  }
+  .file.warn {
+    padding: 4px 8px;
   }
   .help details > .text {
     padding-left: 0;
@@ -624,6 +734,11 @@ legend + * {
   .row .actions button,
   dialog .actions button {
     flex: 1;
+  }
+  /* Three do not fit: the last one, which brings the reader on, gets a line. */
+  .row .actions button {
+    flex: 1 0 auto;
+    max-width: 100%;
   }
   #updating .actions > * {
     flex: 1 0 auto;

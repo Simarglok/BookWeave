@@ -12,8 +12,9 @@ use std::{fs, io};
 
 impl Library {
     /// Deletes the work, its chapters with the earlier texts, what is known of
-    /// it on its site, a loaded version that waits, and its book. False when
-    /// there was nothing of it. After an error everything is as it was.
+    /// it on its site, a loaded version that waits, where its book was saved,
+    /// and its book, but not the file the reader has. False when there was
+    /// nothing of it. After an error everything is as it was.
     pub fn remove(&mut self, site: &str, id: &str) -> Result<bool, Error> {
         let change = self
             .db
@@ -34,7 +35,13 @@ impl Library {
                 );
                 change.execute(&sql, [key])?;
             }
-            for table in ["chapters", "earlier_works", "series", "work_lists"] {
+            for table in [
+                "chapters",
+                "earlier_works",
+                "series",
+                "work_lists",
+                "saved_files",
+            ] {
                 change.execute(&format!("DELETE FROM {table} WHERE work = ?1"), [key])?;
             }
             // A table that is forgotten here makes this fail: it refers to the work.

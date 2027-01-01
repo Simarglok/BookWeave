@@ -150,6 +150,13 @@ CREATE TABLE removed_works (
 ) STRICT, WITHOUT ROWID;
 ",
     "
+-- Where the book of a work was last saved for the reader, see saved_file.rs.
+CREATE TABLE saved_files (
+    work INTEGER PRIMARY KEY REFERENCES works (key),
+    path TEXT NOT NULL
+) STRICT;
+",
+    "
 -- IDs of the chapters the user was told about before they were loaded, with a space
 -- between them. One that vanishes from the site and comes back is not told again.
 ALTER TABLE follows ADD COLUMN announced TEXT NOT NULL DEFAULT '';
