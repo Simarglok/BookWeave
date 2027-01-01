@@ -280,7 +280,12 @@ def try_older(system, call, start, quit_program, see):
     news(FIRST)
     until_shown("Тихая вода")
     news(SECOND)
-    time.sleep(3)
+    if isinstance(notices, Windows):
+        # In the banner that is still there. macOS moves it to its notification centre.
+        until("both works in it", lambda: any(re.search("(в|in) 2 (работах|works)", text) for text in notices.shown()))
+        print("ok: the banner tells of both works")
+    else:
+        time.sleep(3)
     system.picture(PICTURES / "notice-two.png")
     expect("the list that is kept", [work["id"] for work in json.loads(
         (system.data / "unread.json").read_text(encoding="utf-8"))["works"]], [str(FIRST), str(SECOND)])
