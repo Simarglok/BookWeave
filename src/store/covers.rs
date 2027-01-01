@@ -96,7 +96,7 @@ impl Bell {
 
 /// Takes note of the pictures the first chapter begins with. A part of each
 /// saving.
-pub(super) fn find(db: &Connection, work: i64) -> Result<(), Error> {
+pub(super) fn find(db: &Connection, work: i64, now: i64) -> Result<(), Error> {
     let sql = "SELECT c.body, w.link FROM chapters c JOIN works w ON w.key = c.work
         WHERE c.work = ?1 AND c.removed_at IS NULL ORDER BY c.position, c.key LIMIT 1";
     let first = db.query_row(sql, [work], |row| {
@@ -118,7 +118,7 @@ pub(super) fn find(db: &Connection, work: i64) -> Result<(), Error> {
             SET about = excluded.about, position = excluded.position";
         db.execute(sql, params![work, address, about, i as i64])?;
     }
-    nobody_waits(db)?;
+    nobody_waits(db, now)?;
     // A picture that has left one address but not the other stays what it is.
     let sql = "SELECT t.key, t.twin FROM pictures t JOIN pictures p ON p.key = t.twin
         WHERE t.work = ?1 AND t.position IS NOT NULL AND p.position IS NULL
@@ -132,16 +132,22 @@ pub(super) fn find(db: &Connection, work: i64) -> Result<(), Error> {
     tidy(db, work)
 }
 
-/// Host, until when it is left alone, and how often it has refused.
-fn busy_sites(db: &Connection) -> Result<HashMap<String, (i64, u32)>, Error> {
-    let mut rows = db.prepare("SELECT host, until, refusals FROM busy_sites")?;
-    let rows = rows.query_map([], |row| Ok((row.get(0)?, (row.get(1)?, row.get(2)?))))?;
+/// Host, until when it is left alone, and how often it has refused. Without
+/// what is long past, and what only a wrong clock can have written.
+fn busy_sites(db: &Connection, now: i64) -> Result<HashMap<String, (i64, u32)>, Error> {
+    const DAY: i64 = 24 * 60 * 60 * 1000;
+    let sql = "SELECT host, until, refusals FROM busy_sites WHERE until BETWEEN ?1 AND ?2";
+    let mut rows = db.prepare(sql)?;
+    let rows = rows.query_map([now - 30 * DAY, now + 14 * DAY], |row| {
+        Ok((row.get(0)?, (row.get(1)?, row.get(2)?)))
+    })?;
     Ok(rows.collect::<Result<_, _>>()?)
 }
 
 /// The reader is asked without the pictures of busy sites.
-fn nobody_waits(db: &Connection) -> Result<(), Error> {
-    let busy = busy_sites(db)?;
+fn nobody_waits(db: &Connection, now: i64) -> Result<(), Error> {
+    let mut busy = busy_sites(db, now)?;
+    busy.retain(|_, (until, _)| *until > now);
     if busy.is_empty() {
         return Ok(());
     }
@@ -180,7 +186,7 @@ pub(super) fn find_in_old_works(db: &mut Connection) -> Result<(), Error> {
         works.collect::<Result<_, _>>()?
     };
     for work in works {
-        find(&change, work)?;
+        find(&change, work, to_ms(SystemTime::now()))?;
         change.execute("UPDATE covers SET bare = 1 WHERE work = ?1", [work])?;
     }
     // The program ended in the middle of a first attempt.
@@ -246,8 +252,8 @@ impl Library {
     }
 
     /// The one that is due first, perhaps later than now.
-    pub fn next_picture(&self) -> Result<Option<Wanted>, Error> {
-        let busy = busy_sites(&self.db)?;
+    pub fn next_picture(&self, now: SystemTime) -> Result<Option<Wanted>, Error> {
+        let busy = busy_sites(&self.db, to_ms(now))?;
         let sql = "SELECT key, address, tries, due FROM pictures
             WHERE picture IS NULL AND due IS NOT NULL AND position IS NOT NULL";
         let mut rows = self.db.prepare(sql)?;
@@ -281,6 +287,11 @@ impl Library {
         let again = again.map(to_ms);
         self.db
             .execute(sql, params![wanted.key, wanted.tries + 1, again])?;
+        self.site_answers(wanted)
+    }
+
+    /// The site is not busy any more.
+    pub fn site_answers(&mut self, wanted: &Wanted) -> Result<(), Error> {
         let sql = "DELETE FROM busy_sites WHERE host = ?1";
         self.db.execute(sql, [host(&wanted.address)])?;
         Ok(())
@@ -303,7 +314,12 @@ impl Library {
 
     /// The site of this picture is busy: nothing from it before this time,
     /// also for works that are saved meanwhile.
-    pub fn leave_alone(&mut self, wanted: &Wanted, until: SystemTime) -> Result<(), Error> {
+    pub fn leave_alone(
+        &mut self,
+        wanted: &Wanted,
+        until: SystemTime,
+        now: SystemTime,
+    ) -> Result<(), Error> {
         let Some(host) = host(&wanted.address) else {
             return Ok(());
         };
@@ -312,7 +328,7 @@ impl Library {
             .transaction_with_behavior(TransactionBehavior::Immediate)?;
         let sql = "INSERT OR REPLACE INTO busy_sites (host, until, refusals) VALUES (?1, ?2, ?3)";
         change.execute(sql, params![host, to_ms(until), wanted.refusals + 1])?;
-        nobody_waits(&change)?;
+        nobody_waits(&change, to_ms(now))?;
         Ok(change.commit()?)
     }
 

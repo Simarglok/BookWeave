@@ -348,7 +348,7 @@ pub(super) fn write(db: &Connection, work: &Work, now: i64) -> Result<Changes, E
         db.execute(sql, params![key, position as i64])?;
     }
     news::note(db, &changes)?;
-    covers::find(db, key)?;
+    covers::find(db, key, now)?;
     Ok(changes)
 }
 

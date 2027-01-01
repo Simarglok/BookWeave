@@ -61,7 +61,7 @@ pub fn step(library: &Weak<Mutex<Library>>, web: &dyn Web, now: SystemTime) -> N
             return Next::End;
         };
         let library = library.lock().unwrap_or_else(PoisonError::into_inner);
-        library.next_picture()
+        library.next_picture(now)
     };
     // If the database fails, nothing is asked: the result would be lost.
     let Ok(Some(wanted)) = wanted else {
@@ -100,12 +100,16 @@ pub fn step(library: &Weak<Mutex<Library>>, web: &dyn Web, now: SystemTime) -> N
             let again = trouble.again.and_then(later);
             library.no_picture(&wanted, again)?;
             if !trouble.busy {
-                return Ok(());
+                // "Not found" is an answer too.
+                return match trouble.again {
+                    None => library.site_answers(&wanted),
+                    Some(_) => Ok(()),
+                };
             }
             // Longer each time, whichever of its pictures was asked for.
             let wait = WAITS[WAITS.len().min(wanted.refusals as usize + 1) - 1];
             let until = now + wait.max(trouble.again.unwrap_or_default());
-            library.leave_alone(&wanted, until)
+            library.leave_alone(&wanted, until, now)
         }
     });
     kept.unwrap_or(Next::Pause)

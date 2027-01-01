@@ -14,7 +14,7 @@ fn two_works(folder: &Folder) -> Library {
         let picture = "<img src=\"https://p.example/1.png\">One";
         let first = version("The Lamp", &[("1", picture), ("2", "Two")]);
         library.save(&first, day(0)).unwrap();
-        let picture = library.next_picture().unwrap().unwrap();
+        let picture = library.next_picture(day(1)).unwrap().unwrap();
         library.keep_picture(&picture, &[1]).unwrap();
         assert!(library
             .choose_cover("ao3", id, Some(picture.key), day(0))

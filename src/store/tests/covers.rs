@@ -23,7 +23,7 @@ fn state(library: &Library) -> CoverState {
 /// Loads all that waits: the picture is made from the first letter.
 fn load_all(library: &mut Library) -> Vec<String> {
     let mut asked = vec![];
-    while let Some(wanted) = library.next_picture().unwrap() {
+    while let Some(wanted) = library.next_picture(day(1)).unwrap() {
         let name = wanted.address.rsplit('/').next().unwrap().to_string();
         let picture = jpeg(name.as_bytes()[0], 1280, 720);
         library.keep_picture(&wanted, &picture).unwrap();
@@ -196,7 +196,7 @@ fn a_late_picture_reaches_no_other_work() {
     let folder = Folder::new();
     let mut library = folder.open();
     library.save(&with(&["a"]), day(0)).unwrap();
-    let wanted = library.next_picture().unwrap().unwrap();
+    let wanted = library.next_picture(day(1)).unwrap().unwrap();
     library.remove("ao3", "7").unwrap();
     library.save(&with(&["b"]), day(1)).unwrap();
     library.picture_came(&wanted, None).unwrap();
@@ -211,7 +211,7 @@ fn what_came_too_late_to_be_seen_is_new() {
     let folder = Folder::new();
     let mut library = folder.open();
     library.save(&with(&["a", "b"]), day(0)).unwrap();
-    let a = library.next_picture().unwrap().unwrap();
+    let a = library.next_picture(day(1)).unwrap().unwrap();
     library.keep_picture(&a, &jpeg(1, 400, 600)).unwrap();
     library.saw_covers("ao3", "7", &[a.key]).unwrap();
     load_all(&mut library);
@@ -231,17 +231,17 @@ fn a_busy_site_is_left_alone_and_an_attempt_counts_before_its_end() {
     let more = "<img src=\"https://q.example/c\">";
     work.chapters[0].body.insert_str(0, more);
     library.save(&work, day(0)).unwrap();
-    let c = library.next_picture().unwrap().unwrap();
+    let c = library.next_picture(day(1)).unwrap().unwrap();
     assert_eq!(c.address, "https://q.example/c");
     // The program ends while it looks at the picture.
     library.picture_came(&c, Some(day(5))).unwrap();
     assert!(state(&library).loading);
     drop(library);
     let mut library = folder.open();
-    let a = library.next_picture().unwrap().unwrap();
+    let a = library.next_picture(day(1)).unwrap().unwrap();
     assert!(a.address.ends_with("/a"));
     library.no_picture(&a, Some(day(3))).unwrap();
-    library.leave_alone(&a, day(3)).unwrap();
+    library.leave_alone(&a, day(3), day(1)).unwrap();
     assert!(!state(&library).loading);
     // Also for a work that is saved during the pause.
     let other = Work {
@@ -251,17 +251,51 @@ fn a_busy_site_is_left_alone_and_an_attempt_counts_before_its_end() {
     library.save(&other, day(1)).unwrap();
     let listed = library.listed_work("ao3", "8").unwrap().unwrap();
     assert!(!listed.cover.loading);
-    let next = library.next_picture().unwrap().unwrap();
+    let next = library.next_picture(day(1)).unwrap().unwrap();
     assert_eq!((next.due, next.tries, next.refusals), (day(3), 1, 1));
     library.no_picture(&next, None).unwrap();
-    let b = library.next_picture().unwrap().unwrap();
+    let b = library.next_picture(day(1)).unwrap().unwrap();
     assert_eq!((b.due, b.tries), (day(3), 0));
     library.picture_came(&b, None).unwrap();
     library.no_picture(&b, None).unwrap();
     // It has answered: no pause any more.
-    let d = library.next_picture().unwrap().unwrap();
+    let d = library.next_picture(day(1)).unwrap().unwrap();
     assert_eq!((d.refusals, d.due < day(3)), (0, true));
     library.no_picture(&d, None).unwrap();
-    let c = library.next_picture().unwrap().unwrap();
+    let c = library.next_picture(day(1)).unwrap().unwrap();
     assert_eq!((c.due, c.tries), (day(5), 1));
+}
+
+#[test]
+fn a_pause_is_forgotten() {
+    let folder = Folder::new();
+    let mut library = folder.open();
+    library.save(&with(&["a"]), day(0)).unwrap();
+    let pause = |library: &mut Library, until| {
+        let a = library.next_picture(day(1)).unwrap().unwrap();
+        library.leave_alone(&a, until, day(1)).unwrap();
+    };
+    let next = |library: &Library, now| {
+        let next = library.next_picture(now).unwrap().unwrap();
+        (next.due, next.refusals)
+    };
+    let free = next(&library, day(1));
+    pause(&mut library, day(3));
+    assert_eq!(next(&library, day(2)), (day(3), 1));
+    // Over, but still counted, and over for good. The reader waits again.
+    assert_eq!(next(&library, day(4)).1, 1);
+    let other = Work {
+        id: "8".into(),
+        ..with(&["b"])
+    };
+    library.save(&other, day(4)).unwrap();
+    let listed = library.listed_work("ao3", "8").unwrap().unwrap();
+    assert!(listed.cover.loading);
+    assert_eq!(next(&library, day(40)), free);
+    // By an answer, and when only a wrong clock can have set it.
+    let a = library.next_picture(day(1)).unwrap().unwrap();
+    library.site_answers(&a).unwrap();
+    assert_eq!(next(&library, day(1)), free);
+    pause(&mut library, day(5000));
+    assert_eq!(next(&library, day(1)), free);
 }

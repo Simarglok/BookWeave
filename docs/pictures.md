@@ -20,7 +20,7 @@ The reader [chooses](decisions.md): the book is ready at once with the drawn cov
 | Proxy | If one is set in the environment, no picture is loaded: the proxy would look up the names, and nobody could check them |
 | Limits | 20 MB and 90 seconds for everything together |
 | What the other site sees | The name and version of BookWeave and the address of the internet connection. No cookies, no address of the work, nothing about the user |
-| How often | Once. Again only when the address in the work changes, or after a failure: an hour, a day and a week later. A site that answers 429 or 503 is left alone for such a time with all its pictures, longer if it says so, and longer after each refusal in a row |
+| How often | Once. Again only when the address in the work changes, or after a failure: an hour, a day and a week later. A site that answers 429 or 503 is left alone for such a time with all its pictures, longer if it says so, and longer after each refusal in a row. Any other answer, or a month, ends the row |
 
 A name server that gives made-up addresses, as some VPN programs do (`198.18.0.0/15`), leads to no picture. The drawn cover stays.
 
