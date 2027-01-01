@@ -338,9 +338,14 @@ impl Program {
             false => String::new(),
         };
         if let Some(window) = &mut self.window {
+            let loaded = window.is_shown();
             window.bring_forward();
-            if !place.is_empty() {
-                window.lead(&place);
+            match (&self.address, loaded) {
+                _ if place.is_empty() => {}
+                // macOS tells of the press that has started the program when the
+                // window may be there already, but not yet the page.
+                (Some(address), false) => window.load(&format!("{address}{place}")),
+                _ => window.lead(&place),
             }
             return;
         }

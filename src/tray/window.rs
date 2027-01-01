@@ -188,8 +188,7 @@ impl Window {
         let _ = self.page.focus();
     }
 
-    /// Loads the page anew after its process has died.
-    #[cfg(target_os = "macos")]
+    /// Loads the page anew, such as after its process has died.
     pub fn load(&self, address: &str) {
         let _ = self.page.load_url(address);
     }
