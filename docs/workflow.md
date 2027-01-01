@@ -9,7 +9,7 @@ The short rules are in [AGENTS.md](../AGENTS.md). This page has the details. The
 - What only the owner can check, such as a book on the Kindle or the look on a phone, is listed under "Owner checks". It does not hold up the merge. After the merge the coordinator collects these in an issue with the label `owner-check`.
 - Labels: one `area:*`; one of `status:ready`, `status:blocked`, `status:in-progress`; `owner-decision` when the owner has to decide first; `bug`; `epic` for a parent issue, which is never worked on itself.
 - The owner asks for one task, or for a list the coordinator may work through.
-- A missing check found on the way becomes an issue like a defect, without asking. Small optional remarks stay in the pull request, or the list never ends.
+- A missing check becomes an issue too, without asking. Small optional remarks stay in the pull request, or the list never ends.
 - When the same failure happens twice, or the work outgrows its issue, stop and ask with options.
 
 ## Who does what
@@ -33,7 +33,7 @@ Load `orca skills get orchestration` once. The commands and flags there win over
    ```
 
    At most two workers at once; above 80 % of any window only one. Never print the whole answer: it names accounts.
-2. Write the spec to a file, at most 40 lines: "`/task-start N`, then the task, then `/task-finish`", known decisions, files to start from, what other workers are changing now, and that it may use its own subagents (Orca forbids them otherwise). It does not repeat what stands in `AGENTS.md` and the two skills, such as the readers, the owner's Mac, pushing, waiting for GitHub, requests to sites and the report. It names only what differs: review effort `medium`, a request to a site, something more in the report.
+2. Write the spec to a file, at most 40 lines: "`/task-start N`, then the task, then `/task-finish`", known decisions, files to start from, what other workers are changing now, and that it may use its own subagents (Orca forbids them otherwise). It does not repeat what stands in `AGENTS.md` and the two skills, such as the readers, the owner's Mac, pushing, waiting for GitHub, requests to sites and the report. Of these it names only what differs: review effort `medium`, a request to a site, something more in the report.
 3. Start it:
 
    ```sh

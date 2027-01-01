@@ -106,7 +106,7 @@ Agents work on the Mac on which the owner may also use BookWeave.
 - Leave the owner's BookWeave alone: the application in `/Applications`, its data in `~/Library/Application Support/BookWeave`, its running process. The same goes for the login items and settings of the system.
 - Start your own only with `BOOKWEAVE_DATA` set to a folder in `target/scratch`. Without it even `cargo run` opens the owner's books.
 - Add `--no-icon`. To try the icon or the window, build an application with another bundle ID in `target/scratch` (`make_app` in `tools/package.py` takes the ID) and start the program inside it directly. With the same ID macOS takes it for the owner's.
-- Stop only processes and containers you started yourself.
+- Stop only processes and containers you started yourself. The others belong to the owner or to other agents.
 
 Paths as of 27 December 2026; check that one still exists before relying on it:
 
