@@ -124,14 +124,19 @@ class Windows:
     def __init__(self, system):
         self.system = system
         system.user.GetForegroundWindow.restype = ctypes.c_void_p
-        # "Do not disturb" is on at GitHub. Its button has the focus when the centre opens.
-        centre = self.centre()
-        print("the notification centre:", self.texts(centre))
-        self.key(0x20)
-        time.sleep(1)
-        print("after the switch:", self.texts(centre))
-        self.key(0x1B)
-        time.sleep(1)
+        # "Do not disturb" is on at GitHub. Its button has the focus when the centre opens, but
+        # does not always take the key.
+        def disturbs():
+            centre = self.centre()
+            on = "Do not disturb is on" in self.texts(centre)
+            if on:
+                self.key(0x20)
+                time.sleep(1)
+            self.key(0x1B)
+            time.sleep(1)
+            return not on
+
+        until("the end of Do not disturb", disturbs)
 
     def key(self, *keys):
         for key in keys:
