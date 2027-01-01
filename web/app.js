@@ -145,7 +145,7 @@ function announce(before, now) {
     (w) => wanted.get(key(w)) && !w.follow.wanted && !withdrawn.has(key(w)),
   );
   withdrawn.clear();
-  if (done.length) byId("said").textContent = done.map((w) => `${name(w)}: ${outcome(w, wanted.get(key(w)))}.`).join(" ");
+  if (done.length) say(done.map((w) => `${name(w)}: ${outcome(w, wanted.get(key(w)))}.`).join(" "));
 }
 
 function outcome(work, wanted) {
@@ -294,6 +294,7 @@ async function withRow(work, doing, task) {
   if (running.has(key(work))) return;
   const focused = document.activeElement?.dataset.focus;
   clear();
+  failed.delete(key(work));
   running.set(key(work), doing);
   show();
   try {
@@ -309,35 +310,107 @@ async function withRow(work, doing, task) {
 
 const address = (work) => `/api/works/${encodeURIComponent(work.site)}/${encodeURIComponent(work.id)}`;
 
-/** In the window of BookWeave the program itself saves the book: a web view
- * cannot. It answers when the whole file is there. */
-async function save(work) {
-  await call(`${address(work)}/save`, [], { method: "POST" });
-  const button = el("button", { type: "button" }, t.showFile);
-  button.onclick = async () => {
-    try {
-      await call(`${address(work)}/show`, [], { method: "POST" });
-    } catch (error) {
-      tell(error.message, { warn: true });
-    }
-  };
-  tell(t.saved(work.title), { more: [el("p", {}, button)] });
+// What a reader sees at the buttons of a row about the file they get.
+const failed = new Map(); // row → why there is no file
+const handed = new Map(); // row → which saved state of the book this page has given to the browser
+let fresh = ""; // the row whose file has just arrived: its words come with a movement
+
+/** For screen readers; everybody else sees the row. */
+const say = (text) => (byId("said").textContent = text);
+
+/** Without the program's own window: BookWeave does not learn where the file is. */
+async function throughBrowser(work) {
+  const answer = await call(`${address(work)}/book`);
+  const epub = await whole(answer.blob());
+  const name = /filename\*=UTF-8''(\S+)/.exec(answer.headers.get("content-disposition"));
+  const url = URL.createObjectURL(epub);
+  el("a", { href: url, download: name ? decodeURIComponent(name[1]) : `${work.id}.epub` }).click();
+  setTimeout(() => URL.revokeObjectURL(url), 60_000);
+  const state = answer.headers.get("bookweave-state");
+  handed.set(key(work), Math.floor(Number(state) / 1000));
+  // Only now, with the whole book here, is nothing in it new any more.
+  if (!state) return;
+  try {
+    await call(`${address(work)}/downloaded`, [["state", state]], { method: "POST" });
+  } catch {
+    // The reader has the book all the same. What is new is only shown longer.
+  }
 }
 
-const download = (work) =>
-  withRow(work, "download", async () => {
-    if (window.bookweaveWindow) return save(work);
-    const answer = await call(`${address(work)}/book`);
-    const epub = await whole(answer.blob());
-    const name = /filename\*=UTF-8''(\S+)/.exec(answer.headers.get("content-disposition"));
-    const url = URL.createObjectURL(epub);
-    el("a", { href: url, download: name ? decodeURIComponent(name[1]) : `${work.id}.epub` }).click();
-    setTimeout(() => URL.revokeObjectURL(url), 60_000);
-    tell(t.downloaded(work.title));
-    // Only now, with the whole book here, is nothing in it new any more.
-    const state = answer.headers.get("bookweave-state");
-    if (state) await call(`${address(work)}/downloaded`, [["state", state]], { method: "POST" });
+/** In the window of BookWeave the program itself saves the book: a web view
+ * cannot. It answers when the whole file is there. */
+async function download(work) {
+  const row = key(work);
+  if (running.has(row)) return;
+  await withRow(work, "download", async () => {
+    say(t.downloading);
+    // Mostly it takes no time at all, and nobody would see that it was done.
+    const seen = new Promise((done) => setTimeout(done, 700));
+    try {
+      if (window.bookweaveWindow) await call(`${address(work)}/save`, [], { method: "POST" });
+      else await throughBrowser(work);
+      fresh = row;
+    } catch (error) {
+      failed.set(row, error.message);
+    }
+    await seen;
   });
+  sayFile(work);
+}
+
+/** Opens the folder with the file marked. */
+async function showFile(work) {
+  failed.delete(key(work));
+  try {
+    await call(`${address(work)}/show`, [], { method: "POST" });
+  } catch (error) {
+    // That it is gone is told by the list.
+    if (error.code !== "no_file") failed.set(key(work), error.message);
+    await load();
+    return sayFile(work);
+  }
+  show();
+}
+
+function sayFile(work) {
+  const now = list?.works.find((w) => key(w) === key(work));
+  const why = failed.get(key(work));
+  // The row has gone meanwhile, and its words with it.
+  if (list && !now && why) tell(why, { warn: true });
+  else say((now && fileOf(now)?.text) ?? "");
+}
+
+/** Whether there is something that a file saved before lacks. */
+const changed = (work) => work.book.state === "outdated" || KINDS.some((k) => work.news[k].length);
+
+/** Whether the program knows the file and it is still in its place. */
+const hasFile = (work) => Boolean(window.bookweaveWindow) && work.file === "there";
+
+/** What is known of the file the reader has. `good`: it is the book of now. */
+function fileOf(work) {
+  const row = key(work);
+  if (running.get(row) === "download") return null;
+  if (failed.has(row)) return { text: failed.get(row), look: "warn" };
+  if (!window.bookweaveWindow) {
+    if (!handed.has(row)) return null;
+    const old = changed(work) && handed.get(row) !== Date.parse(work.saved) / 1000;
+    return { text: old ? t.file.browserOld : t.file.browser, good: !old };
+  }
+  if (work.file === "gone") {
+    const again = !["missing", "unreadable"].includes(work.book.state);
+    return { text: again ? `${t.file.gone} ${t.file.again}` : t.file.gone };
+  }
+  const old = changed(work);
+  return work.file ? { text: old ? t.file.old : t.file.there, good: !old } : null;
+}
+
+function fileLine(work) {
+  const file = fileOf(work);
+  if (!file) return null;
+  const look = file.look ?? (file.good ? "good" : "");
+  const tick = file.good ? byId("tick").content.cloneNode(true) : null;
+  return el("p", { className: `file ${look} ${fresh === key(work) ? "fresh" : ""}` }, tick, el("span", {}, file.text));
+}
 
 const build = (work) =>
   withRow(work, "build", async () => {
@@ -379,7 +452,7 @@ const remove = (work) =>
       // Already removed in another window.
       if (error.code !== "no_work") throw error;
     }
-    open.delete(key(work));
+    for (const known of [open, failed, handed]) known.delete(key(work));
     tell(t.removedWork(work.title));
   });
 
@@ -438,6 +511,7 @@ function news(work) {
 
 const ACTIONS = {
   download,
+  show: showFile,
   build,
   answer,
   allow: allowAdult,
@@ -450,13 +524,14 @@ const ACTIONS = {
 
 function button(work, action, text, { look = "", off = false } = {}) {
   const doing = running.get(key(work));
-  const label = (doing === action && { download: t.downloading, build: t.building }[action]) || text;
+  const busy = doing === action && { download: t.downloading, build: t.building }[action];
+  const label = busy || text;
   const disabled = off || Boolean(doing);
   return el(
     "button",
     {
       type: "button",
-      className: look,
+      className: busy ? `${look} busy` : look,
       "aria-label": t.of(label, name(work)),
       "aria-disabled": String(disabled),
       "data-focus": `${key(work)} ${action}`,
@@ -554,7 +629,7 @@ function linkRow(work) {
     "li",
     { className: "row" },
     el("div", {}, el("h2", {}, name(work)), muted(t.unloadedAbout), onSite(work)),
-    el("div", { className: "actions" }, ...actions),
+    el("div", { className: "side" }, el("div", { className: "actions" }, ...actions)),
   );
 }
 
@@ -572,12 +647,17 @@ function row(work) {
   // One button stands out: what brings the user on.
   const there = work.follow.question || (found(work).length && work.follow.wanted !== "load");
   const main = (action, text, primary) => button(work, action, text, { look: primary && !there ? "primary" : "" });
+  const again = () => button(work, "download", t.downloadAgain, { look: "quiet" });
+  // The reader has the book already: next comes the file, not another copy.
+  const settled = fileOf(work)?.good || (hasFile(work) && !changed(work));
+  const file = hasFile(work) ? [main("show", t.showFile, settled && ["ready", "waiting"].includes(state))] : [];
+  const newest = settled ? [again(), ...file] : [...file, main("download", t.download, true)];
   const buttons = {
-    ready: () => [main("download", t.download, true)],
-    waiting: () => [main("download", t.download, true)],
-    outdated: () => [main("build", t.build, true), main("download", t.downloadOld)],
-    missing: () => [main("build", t.build, true)],
-    unreadable: () => [main("build", t.build, true)],
+    ready: () => newest,
+    waiting: () => newest,
+    outdated: () => [...file, main("download", t.downloadOld), main("build", t.build, true)],
+    missing: () => [...file, main("build", t.build, true)],
+    unreadable: () => [...file, main("build", t.build, true)],
   };
   const says = t.states[state];
   const about = [
@@ -608,7 +688,7 @@ function row(work) {
       // On a line of its own, away from what is pressed often.
       el("div", { className: "remove" }, button(work, "remove", t.removeLoaded, { look: "quiet" })),
     ),
-    el("div", { className: "actions" }, siteButton(work), ...buttons[state]()),
+    el("div", { className: "side" }, el("div", { className: "actions" }, siteButton(work), ...buttons[state]()), fileLine(work)),
   );
 }
 
@@ -659,12 +739,13 @@ function show() {
   siteLine();
   // With the day, for "today", and with the attempts whose time has passed.
   const passed = list?.works.concat(list.links).map((w) => new Date(w.follow.next ?? 0) <= Date.now());
-  const now = JSON.stringify([lang, list, trouble, [...running], new Date().toDateString(), passed]);
+  const now = JSON.stringify([lang, list, trouble, [...running], [...failed], [...handed], new Date().toDateString(), passed]);
   if (now === shown) return;
   shown = now;
   const books = byId("books");
   const focused = books.contains(document.activeElement) ? document.activeElement.dataset.focus : null;
   books.replaceChildren(content());
+  if (!running.has(fresh)) fresh = "";
   if (focused) focusOn(focused);
 }
 
@@ -672,7 +753,7 @@ function focusOn(focused) {
   const all = [...byId("books").querySelectorAll("[data-focus]")];
   const [row, action] = focused.split(" ");
   // The button may have become another one.
-  const next = { follow: "unfollow", unfollow: "follow", answer: "update", allow: "update", build: "download" };
+  const next = { follow: "unfollow", unfollow: "follow", answer: "update", allow: "update", build: "download", show: "download" };
   const find = (name) => all.find((e) => e.dataset.focus === `${row} ${name}`);
   const same = find(action) ?? find(next[action]);
   const near = all.findLast((e) => e.dataset.focus.startsWith(`${row} `));

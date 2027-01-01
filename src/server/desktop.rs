@@ -6,7 +6,8 @@
 //! the way a browser does: the web views of both systems leave that to the
 //! program. So it does all of it here, and can tell exactly what went wrong.
 //! No caller names a path: a book goes only into that one folder, under a name
-//! nothing has yet, and only a file that was saved here is shown.
+//! nothing has yet, and only the file that was saved here last is shown. The
+//! library keeps its path (`src/store/saved_file.rs`), also over a restart.
 
 use super::api::{blocking, json_answer, known, with_library, Answer, Of};
 use super::names::file_name;
@@ -19,20 +20,15 @@ use axum::http::StatusCode;
 use axum::routing::post;
 use axum::{Extension, Router};
 use serde_json::json;
-use std::collections::HashMap;
 use std::fs::{self, File};
 use std::io::{self, Write};
 use std::path::{Path, PathBuf};
-use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
-
-type Files = HashMap<(String, String), PathBuf>;
+use std::sync::{Arc, PoisonError};
 
 pub struct Desktop {
     /// The system's folder for downloads.
     downloads: Option<PathBuf>,
     pub(super) act: Box<dyn Fn(Wish) + Send + Sync>,
-    /// Where the books of this run were saved last, by site and ID.
-    saved: Mutex<Files>,
 }
 
 /// What the program is asked to do. It must not wait for it.
@@ -52,12 +48,7 @@ impl Desktop {
         Self {
             downloads,
             act: Box::new(act),
-            saved: Mutex::default(),
         }
-    }
-
-    fn files(&self) -> MutexGuard<'_, Files> {
-        self.saved.lock().unwrap_or_else(PoisonError::into_inner)
     }
 }
 
@@ -102,29 +93,30 @@ async fn save(
         Ok((file_name(&work), epub, whole.then_some(work.saved)))
     });
     let (name, epub, state) = read.await?;
-    let write = move || {
-        // A restart waits for the whole file, also when the caller has left.
+    // All in one piece: a restart waits for it, also when the caller has left.
+    let save = move || {
         let _going = going;
-        put(&folder, &name, &epub).map_err(|e| not_saved(&e))
-    };
-    let path = blocking(write).await?;
-    desktop(&shared)?.files().insert(key.clone(), path);
-    if let Some(state) = state {
+        let path = put(&folder, &name, &epub).map_err(|e| not_saved(&e))?;
+        let library = shared.library.lock();
+        let mut library = library.unwrap_or_else(PoisonError::into_inner);
         let (site, id) = key;
-        let news = with_library(shared.clone(), move |library| {
-            Ok(library.downloaded(&site, &id, state)?)
-        });
-        news.await?;
-    }
+        if let Some(state) = state {
+            library.downloaded(&site, &id, state)?;
+        }
+        Ok(library.keep_saved_file(&site, &id, &path)?)
+    };
+    blocking(save).await?;
     // Not the work: it may have been removed meanwhile, and the file is there.
     Ok(json_answer(json!({})))
 }
 
 async fn show(State(shared): State<Arc<Shared>>, of: Of) -> Answer {
-    let UrlPath(key) = of.map_err(|_| Problem::not_found())?;
+    let UrlPath((site, id)) = of.map_err(|_| Problem::not_found())?;
     let desktop = desktop(&shared)?;
-    let path = desktop.files().get(&key).cloned();
-    let path = path.filter(|path| path.is_file()).ok_or_else(|| {
+    let kept = with_library(shared.clone(), move |library| {
+        Ok(library.saved_file(&site, &id)?)
+    });
+    let path = kept.await?.filter(|path| path.is_file()).ok_or_else(|| {
         Problem::new(
             StatusCode::NOT_FOUND,
             "no_file",
