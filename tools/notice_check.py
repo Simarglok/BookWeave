@@ -111,22 +111,26 @@ class Mac:
     def nothing_left(self):
         pass
 
+    def explain(self):
+        print(read("ps", "-axo", "pid,lstart,command", check=False))
+        for report in (Path.home() / "Library/Logs/DiagnosticReports").glob("*ook*eave*"):
+            print(report, report.read_text(encoding="utf-8")[:6000])
+        print(read("log", "show", "--last", "1m", "--style", "compact", "--predicate",
+                   'eventMessage CONTAINS[c] "bookweave" OR process == "BookWeave"', check=False)[-20000:])
+
 
 class Windows:
     KEY = r"Software\Classes\AppUserModelId\Simarglok.BookWeave"
 
     def __init__(self, system):
         self.system = system
-        find, handle = system.user.FindWindowExW, ctypes.c_void_p
-        find.argtypes, find.restype = [handle, handle, ctypes.c_wchar_p, ctypes.c_wchar_p], handle
-        system.user.GetWindowTextW.argtypes = [handle, ctypes.c_wchar_p, ctypes.c_int]
+        system.user.GetForegroundWindow.restype = ctypes.c_void_p
         # "Do not disturb" is on at GitHub. Its button has the focus when the centre opens.
-        self.centre()
-        print("the notification centre:", self.windows())
+        centre = self.centre()
+        print("the notification centre:", self.texts(centre))
         self.key(0x20)
         time.sleep(1)
-        print("after the switch:", self.windows())
-        system.picture(PICTURES / "notice-centre.png")
+        print("after the switch:", self.texts(centre))
         self.key(0x1B)
         time.sleep(1)
 
@@ -137,31 +141,26 @@ class Windows:
             self.system.user.keybd_event(key, 0, 2, 0)
 
     def centre(self):
+        """It takes the focus."""
         self.key(0x5B, 0x4E)
         time.sleep(2)
+        return self.system.user.GetForegroundWindow()
 
-    def windows(self):
-        """Every window of the kind that shows notifications, with its texts."""
-        found, last = {}, None
-        while last := self.system.user.FindWindowExW(None, last, "Windows.UI.Core.CoreWindow", None):
-            name = ctypes.create_unicode_buffer(200)
-            self.system.user.GetWindowTextW(last, name, 200)
-            if "otification" in name.value:
-                found[name.value] = self.texts(name.value)
-        return found
+    def banner(self):
+        return self.system.user.FindWindowW("Windows.UI.Core.CoreWindow", "New notification")
 
-    def texts(self, title):
-        window = self.system.user.FindWindowW("Windows.UI.Core.CoreWindow", title)
+    def texts(self, window):
         if not window:
             return []
         return read("powershell", "-NoProfile", "-Command", self.system.FIND % window + """
             foreach ($one in $all) { $one.Current.Name -replace '\\s+', ' ' }""", check=False).splitlines()
 
-    def shown(self, title="New notification"):
-        return [" / ".join(texts)] if (texts := self.texts(title)) and "BookWeave" in " ".join(texts) else []
+    def shown(self, window=None):
+        texts = self.texts(window or self.banner())
+        return [" / ".join(texts)] if "BookWeave" in " ".join(texts) else []
 
-    def press(self, text, title="New notification"):
-        window = self.system.user.FindWindowW("Windows.UI.Core.CoreWindow", title)
+    def press(self, text, window=None):
+        window = window or self.banner()
         place = self.system.powershell(self.system.FIND % window + f"""
             foreach ($one in $all) {{ if ($one.Current.Name -like '*{text}*') {{ $found = $one }} }}
             $area = $found.Current.BoundingRectangle
@@ -229,7 +228,7 @@ def try_older(system, call, start, quit_program, see):
             said = until(f"a notification with {words}", lambda: [
                 text for text in notices.shown() if all(word in text for word in words)])
         except RuntimeError:
-            print("instead:", notices.windows() if isinstance(notices, Windows) else notices.shown())
+            print("instead:", notices.shown())
             raise
         print("ok: a notification:", said)
 
@@ -304,24 +303,34 @@ def try_newer(system, notices, call, quit_program, older, finished):
         until("the entry of Windows", notices.registered)
         time.sleep(3)
         expect("a banner for old news", notices.shown(), [])
-        notices.centre()
+        centre = notices.centre()
         system.picture(PICTURES / "notice-finished.png")
-        expect("put back in the centre", len(notices.shown("Notification Center")), 1)
-        notices.press("Тихая вода", "Notification Center")
+        expect("put back in the centre", bool(notices.shown(centre)), True)
+        notices.press("Тихая вода", centre)
     else:
-        # The older one leaves a notification and dies, the finished one takes its place: a press starts it.
+        # The older one leaves a notification. A press starts the program, also when the finished one
+        # has taken its place.
         older()
         read("open", "-g", system.app)
         until("the older one", lambda: call_or_none(call))
-        system.close_window()
-        until("the window has closed", lambda: not system.window())
-        call(f"/api/news/ao3/{FIRST}", "POST")
-        until("its notification", notices.shown)
-        read("pkill", "-9", "-x", "BookWeave")
-        finished()
-        time.sleep(1)
-        system.picture(PICTURES / "notice-finished.png")
-        notices.press("Тихая вода")
+        for swap in (False, True):
+            system.close_window()
+            until("the window has closed", lambda: not system.window())
+            call(f"/api/news/ao3/{FIRST}", "POST")
+            until("its notification", notices.shown)
+            quit_program()
+            if swap:
+                finished()
+                time.sleep(3)
+                system.picture(PICTURES / "notice-finished.png")
+            notices.press("Тихая вода")
+            try:
+                until("the window after a press without the program", system.window)
+            except RuntimeError:
+                notices.explain()
+                raise
+            until("the work in sight", lambda: in_sight(notices, "Тихая вода"))
+            print("ok: a press starts the program, replaced:", swap)
     until("the window of the finished program", system.window)
     until("the work in sight", lambda: in_sight(notices, "Тихая вода"))
     system.picture(PICTURES / "notice-finished-pressed.png")

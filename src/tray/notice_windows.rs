@@ -88,7 +88,12 @@ impl Poster {
 
     /// The reader has seen the list.
     pub fn withdraw(&mut self) {
-        self.last = None;
+        // The history knows only what is in the notification centre, and not the
+        // banner that is still on the screen.
+        if let Some(toast) = self.last.take() {
+            let _ = ToastNotificationManager::CreateToastNotifierWithId(&HSTRING::from(ID))
+                .and_then(|notifier| notifier.Hide(&toast));
+        }
         if is_registered() {
             let _ = ToastNotificationManager::History()
                 .and_then(|history| history.ClearWithId(&HSTRING::from(ID)));
