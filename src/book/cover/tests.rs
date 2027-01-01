@@ -155,6 +155,14 @@ fn no_empty_boxes() {
         ("Lantern (灯笼), again", Some("Lantern, again")),
         ("Последний паром / 渡船", Some("Последний паром")),
         ("...", Some("...")),
+        ("\u{200b}", None),
+        ("Памʼять", Some("Пам’ять")),
+        ("Hawaiʻi nights", Some("Hawai‘i nights")),
+        ("Мо\u{ad}ст\u{fe0f}ик", Some("Мостик")),
+        (
+            "Долгая дорога через Мост桥 домой",
+            Some("Долгая дорога через домой"),
+        ),
         ("Мо\u{301}ст", Some("Мо\u{301}ст")),
     ] {
         assert_eq!(TITLE.known(text).as_deref(), shown, "{text}");
@@ -162,6 +170,9 @@ fn no_empty_boxes() {
             assert_ne!(glyph.id, skrifa::GlyphId::new(0), "{text}");
         }
     }
+    // A title made to do harm: millions of signs that are left out.
+    let harm = format!("Last Ferry{}, 灯", "🌊".repeat(3_000_000));
+    assert_eq!(TITLE.known(&harm).as_deref(), Some("Last Ferry"));
     // The cover does without that text, and keeps the other.
     let (title, names) = blocks(&work("1", "灯塔", &["桥", "saltglass"]));
     assert!(title.is_none());

@@ -78,8 +78,10 @@ impl Style {
     /// "Lantern (灯笼)" becomes "Lantern". None when too little is left to
     /// stand for the whole.
     pub fn known(&self, text: &str) -> Option<String> {
+        // One more than `fit` takes, so that it still sees a text as cut.
+        let text: String = text.chars().take(LONGEST + 1).filter_map(plain).collect();
         if text.chars().all(|c| self.has(c)) {
-            return Some(text.to_string());
+            return Some(text).filter(|t| !t.is_empty());
         }
         let (mut kept, mut lost) = (0, 0);
         let mut out = String::new();
@@ -87,15 +89,12 @@ impl Style {
         for part in text.split_inclusive(|c: char| !is_word(c)) {
             let word = part.trim_end_matches(|c| !is_word(c));
             let letters = word.chars().filter(|c| c.is_alphanumeric()).count();
-            let missing = |c: &char| c.is_alphanumeric() && !self.has(*c);
-            match word.chars().filter(missing).count() {
-                0 => {
-                    kept += letters;
-                    out.extend(word.chars().filter(|&c| self.has(c)));
-                }
-                all if all == letters => lost += letters,
-                // Half a word would be a wrong one.
-                _ => return None,
+            // Half a word would be a wrong one.
+            if word.chars().any(|c| c.is_alphanumeric() && !self.has(c)) {
+                lost += letters;
+            } else {
+                kept += letters;
+                out.extend(word.chars().filter(|&c| self.has(c)));
             }
             let sign = |c: char| if self.has(c) { c } else { ' ' };
             out.extend(part[word.len()..].chars().map(sign));
@@ -107,16 +106,16 @@ impl Style {
             for empty in ["()", "[]", "«»", "“”", "\"\""] {
                 out = out.replace(empty, " ");
             }
-            for sign in [',', '.', ';', ':', '!', '?', ')', ']', '»', '”'] {
-                let alone = format!(" {sign}");
-                while out.contains(&alone) {
-                    out = out.replace(&alone, &sign.to_string());
-                }
-            }
             let loose = |c: char| c.is_whitespace() || "-–—/|\\:;,·•~=+&".contains(c);
             out = out.trim_matches(loose).to_string();
         }
-        Some(out.split_whitespace().collect::<Vec<_>>().join(" "))
+        out = out.split_whitespace().collect::<Vec<_>>().join(" ");
+        if lost > 0 {
+            for sign in [',', '.', ';', ':', '!', '?', ')', ']', '»', '”'] {
+                out = out.replace(&format!(" {sign}"), &sign.to_string());
+            }
+        }
+        Some(out)
     }
 
     /// The text in the largest size, up to `largest`, in which it fits into
@@ -250,6 +249,19 @@ pub(super) struct Glyph {
     width: f32,
     right: f32,
     up: f32,
+}
+
+/// Invisible signs are left out, and an apostrophe that counts as a letter, as
+/// in "Памʼять" and "Hawaiʻi", becomes the usual one, which the fonts have.
+fn plain(c: char) -> Option<char> {
+    match c {
+        '\u{ad}' | '\u{200b}'..='\u{200f}' | '\u{2060}' | '\u{fe00}'..='\u{fe0f}' | '\u{feff}' => {
+            None
+        }
+        '\u{2b9}' | '\u{2bc}' => Some('’'),
+        '\u{2bb}' => Some('‘'),
+        _ => Some(c),
+    }
 }
 
 /// Part of a word: letters, digits, and accents of their own.
