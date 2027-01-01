@@ -829,5 +829,17 @@ fn write_soup() {
             ..Chapter::default()
         })
         .collect();
-    std::fs::write(dir.join("soup.epub"), build(&w, &options()).unwrap()).unwrap();
+    // Half of them with a picture, the others with the link in its place.
+    let mut illustration = pictures::loaded(1, "i", 1);
+    for c in w.chapters.iter_mut().step_by(2) {
+        c.body = c.body.replace("//e.example/i", "https://e.example/2");
+    }
+    illustration.address = "https://e.example/2".into();
+    let cover = pictures::loaded(2, "cover", 2).file;
+    let options = Options {
+        illustrations: &[illustration],
+        cover: Some(&cover),
+        ..options()
+    };
+    std::fs::write(dir.join("soup.epub"), build(&w, &options).unwrap()).unwrap();
 }

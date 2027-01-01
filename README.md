@@ -12,7 +12,7 @@ BookWeave is a macOS and Windows application for fiction that is published chapt
 >
 > What has not been tried: no person has loaded a work from the live site of the Archive of Our Own yet; this has been tested only without the site. If it fails, add the work as a downloaded file.
 >
-> What does not work yet: Ficbook, Calibre, following tags and series, and pictures in the books. Planned for later are a Docker image and a browser extension that hands the open page of the Archive of Our Own over to BookWeave with one press.
+> What does not work yet: Ficbook, Calibre, and following tags and series. Planned for later are a Docker image and a browser extension that hands the open page of the Archive of Our Own over to BookWeave with one press.
 
 ## How it works
 
@@ -27,6 +27,7 @@ When chapter 13 comes out, your library still has one book, now with chapters 1�
 
 - Title, authors, language and summary.
 - A cover with the title and the authors, which BookWeave draws. Each work has its own colour and pattern. If the author has put a picture at the beginning of the first chapter, you can choose it as the cover instead.
+- The author's pictures, at their place in the text. They come a little after the text, and BookWeave then builds the book once more. A picture that cannot be loaded leaves its description and a link.
 - Fandoms, characters, relationships, tags, rating and warnings.
 - Series and number, completion status, number of chapters, date of the last update.
 - A link to the original and the work's ID on the site.
@@ -34,7 +35,7 @@ When chapter 13 comes out, your library still has one book, now with chapters 1�
 ## Principles
 
 - **Your computer, your files.** BookWeave runs on your own computer and is not a public service. Books and data stay on your machine. A finished EPUB does not need BookWeave to be read.
-- **Pictures come from other sites.** Authors usually keep their pictures not on the Archive of Our Own but elsewhere. To offer one as the cover, BookWeave downloads it from there once. That site sees the name and version of BookWeave and the address of your internet connection, as with any page you open, but not which work you read or who you are.
+- **Pictures come from other sites.** Authors usually keep their pictures not on the Archive of Our Own but elsewhere. To put them into the book, or to offer one as the cover, BookWeave downloads them from there, each one once. These sites can be any that the author has chosen. Such a site sees the name and version of BookWeave and the address of your internet connection, as with any page you open, but BookWeave does not tell it which work you read or who you are. You can switch this off in the settings.
 - **Calibre is optional.** So are AI agents: checking for updates and building books work without them.
 - **Careful with the sites.** Few requests, spaced out, only for what you follow. BookWeave does not get around paywalls, captchas or access limits.
 - **For personal reading.** The rights to the texts belong to their authors. Please do not republish the books you build.
@@ -106,7 +107,7 @@ BookWeave – приложение для macOS и Windows, которое со�
 >
 > Что не проверено: никто из людей ещё не загружал работы с настоящего сайта Archive of Our Own, проверки шли без обращения к сайту. Если загрузка не получится, добавьте работу скачанным файлом.
 >
-> Что пока не работает: Ficbook, Calibre, подписки на теги и серии и картинки в книгах. Позже планируются образ Docker и расширение для браузера, которое одним нажатием передаёт в BookWeave открытую страницу Archive of Our Own.
+> Что пока не работает: Ficbook, Calibre, подписки на теги и серии. Позже планируются образ Docker и расширение для браузера, которое одним нажатием передаёт в BookWeave открытую страницу Archive of Our Own.
 >
 > Программу можно и [собрать из исходного кода](#build-from-source). С параметром `--no-icon`, а на Linux всегда, она работает в терминале.
 
@@ -164,7 +165,7 @@ BookWeave – приложение для macOS и Windows, которое со�
 ### Принципы
 
 - **Всё остаётся у вас.** BookWeave работает на вашем компьютере, это не публичный сервис. Книги и данные хранятся у вас. Готовый EPUB читается и без BookWeave.
-- **Картинки берутся с других сайтов.** У каждой книги есть обложка, которую рисует BookWeave. Если автор поместил картинку в начале первой главы, можно выбрать её. Такие картинки обычно лежат не на Archive of Our Own, поэтому BookWeave один раз скачивает картинку с того сайта, где она находится. Этот сайт видит название и версию BookWeave и адрес вашего подключения к интернету, как при открытии любой страницы. Какую работу вы читаете и кто вы, он не узнаёт.
+- **Картинки берутся с других сайтов.** У каждой книги есть обложка, которую рисует BookWeave. Если автор поместил картинку в начале первой главы, можно выбрать её. Картинки из текста встают в книгу на свои места: они приходят чуть позже текста, и тогда BookWeave собирает книгу ещё раз. Такие картинки обычно лежат не на Archive of Our Own, поэтому BookWeave один раз скачивает каждую с того сайта, который выбрал автор. Этот сайт видит название и версию BookWeave и адрес вашего подключения к интернету, как при открытии любой страницы. Какую работу вы читаете и кто вы, BookWeave ему не сообщает. Загрузку картинок можно выключить в настройках.
 - **Calibre не обязателен.** ИИ-агенты тоже: проверка подписок и сборка работают без них.
 - **Бережно к площадкам.** Мало запросов, с паузами, только по вашим подпискам. BookWeave не обходит платный доступ, капчи и ограничения.
 - **Для личного чтения.** Права на тексты принадлежат авторам. Не публикуйте собранные книги.

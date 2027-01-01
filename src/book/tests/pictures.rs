@@ -7,7 +7,7 @@ use image::{Rgb, RgbImage};
 fn jpeg(red: u8) -> Vec<u8> {
     still::jpeg(&RgbImage::from_pixel(30, 20, Rgb([red * 30, 90, 40]))).unwrap()
 }
-fn loaded(key: i64, name: &str, red: u8) -> Illustration {
+pub fn loaded(key: i64, name: &str, red: u8) -> Illustration {
     Illustration {
         key,
         address: format!("https://e.example/{name}"),

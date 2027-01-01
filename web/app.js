@@ -640,7 +640,8 @@ const muted = (text) => el("p", { className: "muted" }, text);
 /** The pictures of the text that are not in the book, and why. */
 function pictures({ pictures: { loading, missing, left_out } }) {
   const says = [loading && t.pictures.loading, missing && t.pictures.missing(missing), left_out && t.pictures.leftOut(left_out)];
-  return says.filter(Boolean).map(muted);
+  const lines = says.filter(Boolean).map(muted);
+  return lines.length ? el("div", { className: "on-site" }, ...lines) : null;
 }
 
 /** What the site has and the book does not. */
@@ -783,7 +784,7 @@ function row(work) {
           // For the others the words above say it all.
           state === "unreadable" ? el("p", { className: "muted" }, message) : null,
         ),
-      ...pictures(work),
+      pictures(work),
       onSite(work),
       following(work),
       // On a line of its own, away from what is pressed often.

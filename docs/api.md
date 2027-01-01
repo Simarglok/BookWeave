@@ -38,11 +38,11 @@ The calls `save`, `show`, `window` and `notifications/settings`, and `POST` and 
 
 In the last moment before a restart all calls that change something answer 503 `updating`.
 
-**WORK:** `site`, `id`, `title`, `authors`, `status` (`unknown`, `in-progress`, `complete`, `on-hold`), `updated` (the site's date, may be empty), `chapters` (all in the book), `removed_chapters` (those of them that are gone from the site), `saved` (UTC; a new choice of the cover moves it too), `news`, `book`, `file`, [`cover`](#covers) and [`follow`](#works-on-their-sites).
+**WORK:** `site`, `id`, `title`, `authors`, `status` (`unknown`, `in-progress`, `complete`, `on-hold`), `updated` (the site's date, may be empty), `chapters` (all in the book), `removed_chapters` (those of them that are gone from the site), `saved` (UTC; a new choice of the cover and pictures that have come into the book move it too), `news`, `book`, `file`, [`cover`](#covers), [`pictures`](#pictures-of-the-text) and [`follow`](#works-on-their-sites).
 
 `news` is what is new since the user last had the book: `added`, `corrected` (not those that are also in `added`), `removed` and `returned`, lists as in the answer to a file below. Several files add up; a chapter that went and came back is in neither of the last two. When all chapters are in `added`, the book was never downloaded. The server clears `news` only by the call `downloaded`, because an answer that was sent may still get lost: call it when the whole book is there.
 
-`file` says what has become of the file that `save` wrote last: `there`, `gone` (moved, renamed or deleted), or null when there is none. It lacks what is in `news`; as there, other details of the work, such as its status or summary, do not count as a change. A new cover does: `cover.changed`. When `downloaded` empties `news`, the reader has a newer book by another way: `file` becomes null.
+`file` says what has become of the file that `save` wrote last: `there`, `gone` (moved, renamed or deleted), or null when there is none. It lacks what is in `news`; as there, other details of the work, such as its status or summary, do not count as a change. A new cover does, `cover.changed`, and so do pictures that came later, `pictures.changed`. When `downloaded` empties `news`, the reader has a newer book by another way: `file` becomes null.
 
 | `book.state` | Meaning |
 | --- | --- |
@@ -67,8 +67,9 @@ A call never waits for a site, whose answer can take hours. It takes the order a
 | `POST /api/works/SITE/ID/follow`, `DELETE …/follow` | Starts and stops checking from time to time. Stopping also drops an order that waits; everything saved stays |
 | `GET /api/works/SITE/ID/question` | When `follow.question` is true: `title` and `chapters` as in `unclear_chapters` below |
 | `POST /api/works/SITE/ID/question?chapter=3:17&chapter=4:new` | Answers it, saves the loaded work and builds the book. 200 with `follow`. With an empty `chapters` the answer has no parameters |
-| `GET /api/settings` | `{"loads_adult": false, "notifications": {"on": true, "system": "allowed"}}`. `on` is the choice of the user, `system` says whether the system shows them: `allowed`, `denied`, `unasked` (macOS has not asked yet), `impossible`. `notifications` is null without the icon |
+| `GET /api/settings` | `{"loads_adult": false, "pictures": true, "notifications": {"on": true, "system": "allowed"}}`. `on` is the choice of the user, `system` says whether the system shows them: `allowed`, `denied`, `unasked` (macOS has not asked yet), `impossible`. `notifications` is null without the icon |
 | `POST /api/settings?notifications=yes` (or `no`) | Whether new chapters are [announced](notifications.md). With `yes` macOS asks the user if it has not done so yet. The answer is that of `GET` |
+| `POST /api/settings?pictures=yes` (or `no`) | Whether [pictures](pictures.md) are loaded from the sites they are on, for texts and covers. At first yes. Those that are there stay |
 | `POST /api/settings?language=ru` (or `en`) | The language of notifications. The page says which one it has |
 | `POST /api/notifications/settings` | Opens the settings of the system for notifications |
 | `POST /api/settings?adult=yes` (or `no`) | Whether to confirm to AO3 that the user is willing to see works for adults. Ask the user first. `&load=SITE/ID` also loads the work that asked |
@@ -104,6 +105,15 @@ A book has the cover that BookWeave draws until the user chooses a picture of th
 | `ask` | There are pictures, and the user has not been asked yet |
 | `new` | The author has put another picture there since |
 | `there` | The choice is open at any time |
+
+## Pictures of the text
+
+They are [loaded](pictures.md) in the background like those for covers, and when they have come, BookWeave builds the book anew by itself. `pictures` of a WORK:
+
+- `loading`: some are on their way, or the book is about to get them. Ask for the list again in some seconds.
+- `missing`: so many could not be loaded. The book has their description and a link. They are tried again, at the latest with the next update.
+- `left_out`: so many are beyond the limits for one work.
+- `changed`: the book has pictures that the one the user last had lacks. This is never in `news`.
 
 ## A newer BookWeave
 

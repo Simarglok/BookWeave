@@ -1,8 +1,10 @@
 //! Writes a book with invented text, to look at it in a reader:
 //! `cargo run --example sample_book -- OUTPUT.epub [COVER.png]`
 
-use bookweave::book::{build, Lang, Options};
+use bookweave::book::{build, Illustration, Lang, Options};
+use bookweave::pictures::still;
 use bookweave::work::{Chapter, Series, Status, Work};
+use image::{Rgb, RgbImage};
 use std::time::SystemTime;
 
 const LONG: &[&str] = &[
@@ -12,6 +14,31 @@ const LONG: &[&str] = &[
     "На подоконнике лежала верёвка, старая карта и яблоко, которое никто не собирался есть.",
     "Далеко в темноте мигнул огонёк, погас и мигнул снова, уже ближе.",
 ];
+
+/// A moon over the sea, as a picture of the author.
+fn scene(key: i64, name: &str, width: u32, height: u32, high: [f32; 3]) -> Illustration {
+    let (wide, tall) = (width as f32, height as f32);
+    let size = wide.min(tall);
+    let low = [244.0, 168.0, 120.0];
+    let picture = RgbImage::from_fn(width, height, |x, y| {
+        let (x, y) = (x as f32, y as f32);
+        let mix = |t: f32| [0, 1, 2].map(|i| (high[i] + (low[i] - high[i]) * t) as u8);
+        let wave = tall * 0.7 + (x / size * 9.0).sin() * size * 0.02;
+        let moon = (x - wide * 0.68).hypot(y - tall * 0.34);
+        Rgb(if y > wave {
+            mix(0.25 + ((y - wave) / size * 40.0).sin() * 0.12)
+        } else if moon < size * 0.16 {
+            [255, 246, 222]
+        } else {
+            mix(y / tall)
+        })
+    });
+    Illustration {
+        key,
+        address: format!("https://example.org/{name}.png"),
+        file: still::jpeg(&picture).unwrap_or_default(),
+    }
+}
 
 fn main() -> Result<(), Box<dyn std::error::Error>> {
     let mut args = std::env::args_os().skip(1);
@@ -47,7 +74,10 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     let mixed = "<center>* * *</center><p align=right>Письмо справа</p>\
         <blockquote>Цитата в две<br>строки</blockquote><ul><li>верёвка<li>карта<li>яблоко</ul>\
         <table><tr><th>День<th>Огней<tr><td>Первый<td>3<tr><td>Второй<td>5</table><hr>\
-        <p>Картинка: <img src='https://example.org/map.png' alt='Карта бухты'></p>\
+        <p>Широкая картинка:</p><center><img src='https://example.org/wide.png' alt='Луна над заливом'></center>\
+        <p>Высокая картинка:</p><center><img src='https://example.org/tall.png' alt='Луна над узким проливом'></center>\
+        <p>Маленькая картинка <img src='https://example.org/small.png' alt='луна' height=24> стоит прямо в строке.</p>\
+        <p>Эта картинка не загрузилась: <img src='https://example.org/map.png' alt='Карта бухты'></p>\
         <p>Ссылка: <a href='https://example.org/'>example.org</a></p>";
     let work = Work {
         site: "example".into(),
@@ -78,11 +108,16 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         ],
         ..Work::default()
     };
+    let illustrations = [
+        scene(1, "wide", 1600, 900, [40.0, 30.0, 84.0]),
+        scene(2, "tall", 900, 2100, [14.0, 54.0, 84.0]),
+        scene(3, "small", 64, 64, [60.0, 20.0, 60.0]),
+    ];
     let options = Options {
         lang: Lang::Ru,
         modified: SystemTime::now(),
         cover: cover.as_deref(),
-        illustrations: &[],
+        illustrations: &illustrations,
     };
     std::fs::write(&output, build(&work, &options)?)?;
     println!("{}", output.to_string_lossy());
