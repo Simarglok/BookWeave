@@ -1,6 +1,6 @@
 # How agents work
 
-The short rules are in [AGENTS.md](../AGENTS.md). This page has the details. The steps are in two skills: [task-start](../.claude/skills/task-start/SKILL.md) and [task-finish](../.claude/skills/task-finish/SKILL.md). Agents without skills read the same files.
+The short rules are in [AGENTS.md](../AGENTS.md). This page has the details. The steps are in two skills: [task-start](../.claude/skills/task-start/SKILL.md) and [task-finish](../.claude/skills/task-finish/SKILL.md).
 
 ## Tasks
 
@@ -8,15 +8,15 @@ The short rules are in [AGENTS.md](../AGENTS.md). This page has the details. The
 - One issue is one result and one pull request, in at most three components. Its acceptance criteria `AC1` to `AC8` can be checked by an agent. They are fixed when work starts; only the owner changes them after that.
 - What only the owner can check, such as a book on the Kindle or the look on a phone, is listed under "Owner checks". It does not hold up the merge. After the merge the coordinator collects these in an issue with the label `owner-check`.
 - Labels: one `area:*`; one of `status:ready`, `status:blocked`, `status:in-progress`; `owner-decision` when the owner has to decide first; `bug`; `epic` for a parent issue, which is never worked on itself.
-- An open issue is not permission to start. Work starts when the owner asks for it: one task, or a list the coordinator may work through.
-- A real defect or a missing check found on the way becomes an issue at once, without asking. Small optional remarks stay in the pull request, or the list never ends.
+- The owner asks for one task, or for a list the coordinator may work through.
+- A missing check found on the way becomes an issue like a defect, without asking. Small optional remarks stay in the pull request, or the list never ends.
 - When the same failure happens twice, or the work outgrows its issue, stop and ask with options.
 
 ## Who does what
 
 | Session | Does |
 | --- | --- |
-| Coordinator | Takes the owner's requests, writes issues, starts workers, answers them, reports. Does not write product code |
+| Coordinator | Takes the owner's requests, writes issues, starts workers, answers them, reports |
 | Worker, one per issue | The whole task from branch to merge, in its own Orca workspace that the owner can open |
 | `reviewer`, a subagent of the worker | The independent review |
 
@@ -33,7 +33,7 @@ Load `orca skills get orchestration` once. The commands and flags there win over
    ```
 
    At most two workers at once; above 80 % of any window only one. Never print the whole answer: it names accounts.
-2. Write the spec to a file, at most 40 lines: "`/task-start N`, then the task, then `/task-finish`", known decisions, files to start from, what other workers are changing now, and that it may use its own subagents.
+2. Write the spec to a file, at most 40 lines: "`/task-start N`, then the task, then `/task-finish`", known decisions, files to start from, what other workers are changing now, and that it may use its own subagents (Orca forbids them otherwise). It does not repeat what stands in `AGENTS.md` and the two skills, such as the readers, the owner's Mac, pushing, waiting for GitHub, requests to sites and the report. It names only what differs: review effort `medium`, a request to a site, something more in the report.
 3. Start it:
 
    ```sh
@@ -52,7 +52,7 @@ The workspaces of coordinators are pinned in Orca, so its cleanup leaves them al
 
 ## Review
 
-Every change is reviewed before its pull request by an agent that did not write it, also a change of documentation.
+A change of documentation is reviewed too.
 
 - Claude Opus, effort `low`, by default.
 - Effort `medium` for a diff over about 800 lines, and for anything that can lose data or let something in: the database format, replacing books, writing to Calibre, access to sites, sign-in, and HTML from outside.

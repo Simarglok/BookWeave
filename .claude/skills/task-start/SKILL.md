@@ -16,5 +16,9 @@ The coordinator does steps 1 and 2 and then [starts a worker](../../../docs/work
 4. **Branch.** Check `pwd`: your own worktree, never `~/Git/BookWeave`. `git fetch origin`, then `git switch -c feature/N-slug --no-track origin/main`.
 5. **Status.** `gh issue edit N --remove-label status:ready --add-label status:in-progress`. In Orca: `orca worktree set --worktree active --issue N --display-name "#N short title" --workspace-status in-progress`.
 6. **Read** the issue's sources, [decisions](../../../docs/decisions.md) and [pitfalls](../../../docs/pitfalls.md), then only the code the task needs.
+7. **Work.**
+   - Commit and push at every finished step, so that nothing is lost if the session breaks off. Before the pull request a push starts no checks. Name the files, never `git add -A`; the subject starts with `#N`.
+   - No request to AO3 or Ficbook unless the issue asks for it. Try things with invented works.
+   - Before you start BookWeave: [the owner's Mac](../../../AGENTS.md#the-owners-mac).
 
 Finish with `/task-finish`.
