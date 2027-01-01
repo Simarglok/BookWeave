@@ -2,8 +2,8 @@
 
 Nothing asks a site. The older program, which that script builds for itself, can be told of a new
 chapter (feature `update-test`), and the works that it follows are not due for a check. The finished
-package cannot be told: there the permission, a notification left by the older one and, on Windows,
-the one that is put back after a start are tried. Pictures go to dist/pictures/notice-*.png.
+package cannot be told: there the permission is looked at, and what it makes of news the older one
+has left: on Windows a notification, which is pressed, on macOS the dot. Pictures go to dist/pictures/notice-*.png.
 """
 import ctypes
 import json
@@ -117,13 +117,6 @@ class Mac:
     def nothing_left(self):
         pass
 
-    def explain(self):
-        print(read("ps", "-axo", "pid,lstart,command", check=False))
-        for report in (Path.home() / "Library/Logs/DiagnosticReports").glob("*ook*eave*"):
-            print(report, report.read_text(encoding="utf-8")[:6000])
-        print(read("log", "show", "--last", "1m", "--style", "compact", "--predicate",
-                   'eventMessage CONTAINS[c] "bookweave" OR process == "BookWeave"', check=False)[-20000:])
-
 
 class Windows:
     KEY = r"Software\Classes\AppUserModelId\Simarglok.BookWeave"
@@ -176,6 +169,9 @@ class Windows:
         time.sleep(0.3)
         self.system.user.mouse_event(0x2, 0, 0, 0, 0)
         self.system.user.mouse_event(0x4, 0, 0, 0, 0)
+        # Windows keeps a banner for as long as the mouse is on it.
+        time.sleep(0.5)
+        self.system.user.SetCursorPos(300, 300)
 
     def place(self, text):
         return self.system.powershell(self.system.FIND % self.system.window() + f"""
@@ -323,33 +319,37 @@ def try_newer(system, notices, call, quit_program, older, finished):
         expect("put back in the centre", bool(notices.shown(centre)), True)
         notices.press("Тихая вода", centre)
     else:
-        # The older one leaves a notification. A press starts the program, also when the finished one
-        # has taken its place.
+        # The older one leaves a notification and ends. A press starts it.
         older()
         read("open", "-g", system.app)
         until("the older one", lambda: call_or_none(call))
-        for swap in (False, True):
+
+        def leave_one():
             system.close_window()
             until("the window has closed", lambda: not system.window())
             call(f"/api/news/ao3/{FIRST}", "POST")
             until("its notification", notices.shown)
             quit_program()
-            if swap:
-                finished()
-                time.sleep(3)
-                system.picture(PICTURES / "notice-finished.png")
-            notices.press("Тихая вода")
-            try:
-                until("the window after a press without the program", system.window)
-            except RuntimeError:
-                notices.explain()
-                raise
-            until("the work in sight", lambda: in_sight(notices, "Тихая вода"))
-            print("ok: a press starts the program, replaced:", swap)
+
+        leave_one()
+        notices.press("Тихая вода")
+        until("the window after a press without the program", system.window)
+        until("the work in sight", lambda: in_sight(notices, "Тихая вода"))
+        print("ok: a press starts the program")
+        # macOS takes the notification away with the application. The finished one still has the dot.
+        leave_one()
+        finished()
+        system.start_by_system()
+        until("the finished program", lambda: call_or_none(call))
+        time.sleep(3)
+        system.picture(PICTURES / "notice-finished.png")
+        expect("the news are kept", (system.data / "unread.json").exists(), True)
+        system.start_by_user()
     until("the window of the finished program", system.window)
-    until("the work in sight", lambda: in_sight(notices, "Тихая вода"))
+    if isinstance(notices, Windows):
+        until("the work in sight", lambda: in_sight(notices, "Тихая вода"))
+        print("ok: the finished program hears of a press")
     system.picture(PICTURES / "notice-finished-pressed.png")
-    print("ok: the finished program hears of a press")
     until("the list is empty", lambda: not (system.data / "unread.json").exists())
 
 

@@ -21,7 +21,6 @@ use std::io;
 use std::os::windows::ffi::OsStrExt;
 use std::path::{Path, PathBuf};
 use std::ptr::null_mut;
-use std::time::Duration;
 use tao::event_loop::EventLoopProxy;
 use windows::core::{Result, HSTRING};
 use windows::Data::Xml::Dom::XmlDocument;
@@ -39,8 +38,6 @@ const ID: &str = "Simarglok.BookWeave";
 const KEY: PCWSTR = w!(r"Software\Classes\AppUserModelId\Simarglok.BookWeave");
 /// There is only ever one: a new one takes its place.
 const TAG: &str = "new-chapters";
-/// So long Windows needs to take a banner away.
-const CLOSING: Duration = Duration::from_secs(1);
 /// In the data folder, for the notification centre: it takes no icon out of a
 /// program.
 const PICTURE: &str = "notification.png";
@@ -97,15 +94,8 @@ impl Poster {
 
     /// The reader has seen the list.
     pub fn withdraw(&mut self) {
-        // The history knows only what is in the notification centre, and not the
-        // banner that is still on the screen.
-        for toast in [self.quiet.take(), self.banner.take()]
-            .into_iter()
-            .flatten()
-        {
-            let _ = ToastNotificationManager::CreateToastNotifierWithId(&HSTRING::from(ID))
-                .and_then(|notifier| notifier.Hide(&toast));
-        }
+        (self.banner, self.quiet) = (None, None);
+        // Takes away the banner too, if it is still on the screen.
         if is_registered() {
             let _ = ToastNotificationManager::History()
                 .and_then(|history| history.ClearWithId(&HSTRING::from(ID)));
@@ -115,13 +105,7 @@ impl Poster {
     /// Switched off: Windows forgets the name. What the reader has chosen for it
     /// in the settings of Windows belongs to Windows, and stays.
     pub fn off(&mut self) {
-        let there = self.banner.is_some() || self.quiet.is_some();
         self.withdraw();
-        // Without the name Windows would leave a banner standing. It is rare that there
-        // is one: the settings are in the window, and its list has just been seen.
-        if there {
-            std::thread::sleep(CLOSING);
-        }
         // SAFETY: the text ends with a zero.
         unsafe { RegDeleteTreeW(HKEY_CURRENT_USER, KEY) };
         let _ = fs::remove_file(&self.picture);
