@@ -90,11 +90,26 @@ pub fn step(library: &Weak<Mutex<Library>>, web: &dyn Web, now: SystemTime) -> N
         };
         let mut library = library.lock().unwrap_or_else(PoisonError::into_inner);
         // Not at once again and again.
-        change(&mut library).err().map(|_| Next::Wait(LONGEST))
+        change(&mut library).err().map(|_| {
+            library.refused();
+            Next::Wait(LONGEST)
+        })
     };
     let loaded = match &wanted.kept {
         Some(file) => Ok(file.clone()),
-        None => web.load(&wanted.address),
+        None => {
+            {
+                // Not held during the request.
+                let Some(library) = library.upgrade() else {
+                    return Next::End;
+                };
+                let mut library = library.lock().unwrap_or_else(PoisonError::into_inner);
+                if !library.has_room() {
+                    return Next::Wait(LONGEST);
+                }
+            }
+            web.load(&wanted.address)
+        }
     };
     let result = match loaded {
         Ok(data) => {
@@ -112,7 +127,13 @@ pub fn step(library: &Weak<Mutex<Library>>, web: &dyn Web, now: SystemTime) -> N
         Err(trouble) => Err(trouble),
     };
     let kept = keep(&|library| match &result {
-        Ok((picture, is_cover)) => library.keep_picture(&wanted, picture, *is_cover),
+        Ok((picture, is_cover)) => {
+            let kept = library.keep_picture(&wanted, picture, *is_cover);
+            if kept.is_err() {
+                let _ = library.not_kept(&wanted, now + HOUR);
+            }
+            kept
+        }
         Err(trouble) => {
             let again = trouble.again.and_then(later);
             library.no_picture(&wanted, again, trouble.useless)?;

@@ -2,18 +2,18 @@
 //! confirmed wish leads here: it is the one way in which saved text is deleted.
 //!
 //! The database forgets the work in one transaction and notes in
-//! `removed_works` that its files have to go. They are deleted after that. What
+//! `removed_works` that its files have to go: the book and the pictures. They are deleted after that. What
 //! a stop or an open file leaves behind goes at the next start or the next try.
 
 use super::books::{sync_folder, with};
-use super::{at, Error, Library};
+use super::{at, picture_files, Error, Library};
 use rusqlite::{params, Connection, OptionalExtension, TransactionBehavior};
 use std::{fs, io};
 
 impl Library {
     /// Deletes the work, its chapters with the earlier texts, what is known of
     /// it on its site, a loaded version that waits, where its book was saved,
-    /// and its book, but not the file the reader has. False when there was
+    /// its pictures and its book, but not the file the reader has. False when there was
     /// nothing of it. After an error everything is as it was.
     pub fn remove(&mut self, site: &str, id: &str) -> Result<bool, Error> {
         let change = self
@@ -59,7 +59,7 @@ impl Library {
         Ok(key.is_some() || rows > 0)
     }
 
-    /// Deletes the books of removed works that are still there. On Windows one
+    /// Deletes the books and pictures of removed works that are still there. On Windows one
     /// that a program has open cannot be deleted; it is tried again later.
     pub fn clear_removed(&self) -> Result<(), Error> {
         let mut rows = self.db.prepare("SELECT site, id FROM removed_works")?;
@@ -67,7 +67,7 @@ impl Library {
         let all: Vec<(String, String)> = all.collect::<Result<_, _>>()?;
         let mut result = Ok(());
         for (site, id) in &all {
-            match self.delete_book(site, id) {
+            match self.delete_files(site, id) {
                 Ok(()) => forget(&self.db, site, id)?,
                 Err(error) => result = Err(error),
             }
@@ -75,7 +75,7 @@ impl Library {
         result
     }
 
-    fn delete_book(&self, site: &str, id: &str) -> Result<(), Error> {
+    fn delete_files(&self, site: &str, id: &str) -> Result<(), Error> {
         let path = self.book_path(site, id)?;
         for file in [with(&path, "part"), with(&path, "new"), path] {
             match fs::remove_file(&file) {
@@ -84,6 +84,12 @@ impl Library {
             }
         }
         sync_folder(&self.folder.join("books"));
+        let pictures = picture_files::folder(&self.folder, site, id)?;
+        match fs::remove_dir_all(&pictures) {
+            Err(e) if e.kind() != io::ErrorKind::NotFound => return Err(at(&pictures)(e)),
+            _ => {}
+        }
+        sync_folder(&self.folder.join("pictures"));
         Ok(())
     }
 }

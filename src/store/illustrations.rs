@@ -15,12 +15,13 @@
 use super::books::Draft;
 use super::loading::{busy_sites, host, loads_pictures, HOUR};
 use super::works::{self, to_ms};
-use super::{Error, Library};
+use super::{picture_files, Error, Library};
 use crate::book;
 use crate::work::Work;
 use rusqlite::{params, Connection, OptionalExtension, TransactionBehavior};
 use std::collections::{HashMap, HashSet};
 use std::fs;
+use std::path::Path;
 use std::time::{Duration, SystemTime};
 
 /// The most pictures of one work, and the most bytes they may have together as
@@ -152,15 +153,15 @@ pub(super) fn state(db: &Connection, work: i64) -> Result<Illustrated, Error> {
 
 /// The picture has come. One too many for the work is not kept, and then the
 /// others are not asked for either.
-pub(super) fn keep(db: &Connection, key: i64, picture: &[u8]) -> Result<(), Error> {
-    let sql = "SELECT i.work, (SELECT coalesce(sum(length(picture)), 0) FROM illustrations
-            WHERE work = i.work AND key <> i.key)
+pub(super) fn keep(db: &Connection, all: &Path, key: i64, picture: &[u8]) -> Result<(), Error> {
+    let sql = "SELECT i.work, (SELECT coalesce(sum(size), 0) FROM illustrations
+            WHERE work = i.work AND key <> i.key AND picture IS NOT NULL), i.address
         FROM illustrations i WHERE i.key = ?1";
     let row = db.query_row(sql, [key], |row| {
-        Ok((row.get::<_, i64>(0)?, row.get::<_, i64>(1)?))
+        Ok((row.get::<_, i64>(0)?, row.get::<_, i64>(1)?, row.get(2)?))
     });
     // The work or the picture in it is gone meanwhile.
-    let Some((work, kept)) = row.optional()? else {
+    let Some((work, kept, address)): Option<(_, _, String)> = row.optional()? else {
         return Ok(());
     };
     // It was marked before the last attempt, in case that ended the program.
@@ -171,26 +172,14 @@ pub(super) fn keep(db: &Connection, key: i64, picture: &[u8]) -> Result<(), Erro
         db.execute(sql, [work])?;
         return Ok(());
     }
-    let sql = "UPDATE illustrations SET picture = ?2, due = NULL, fresh = 0 WHERE key = ?1";
-    db.execute(sql, params![key, picture])?;
+    let folder = picture_files::folder_of(db, all, work)?;
+    let name = picture_files::write(&folder, &address, picture)?;
+    let sql = "UPDATE illustrations SET picture = ?2, size = ?3, due = NULL, fresh = 0, over = 0
+        WHERE key = ?1";
+    db.execute(sql, params![key, name, picture.len() as i64])?;
     let sql = "UPDATE illustrated SET build_at = 0 WHERE work = ?1";
     db.execute(sql, [work])?;
     Ok(())
-}
-
-/// All pictures of the work that are there, for its book.
-pub(super) fn of(db: &Connection, work: i64) -> Result<Vec<book::Illustration>, Error> {
-    let sql = "SELECT key, address, picture FROM illustrations
-        WHERE work = ?1 AND picture IS NOT NULL ORDER BY position, key";
-    let mut rows = db.prepare(sql)?;
-    let all = rows.query_map([work], |row| {
-        Ok(book::Illustration {
-            key: row.get(0)?,
-            address: row.get(1)?,
-            file: row.get(2)?,
-        })
-    })?;
-    Ok(all.collect::<Result<_, _>>()?)
 }
 
 /// The book was built, with all pictures that are there.
@@ -198,6 +187,14 @@ pub(super) fn built(db: &Connection, work: i64) -> Result<(), Error> {
     let sql = "UPDATE illustrated SET changed = 1, build_at = NULL
         WHERE work = ?1 AND build_at IS NOT NULL";
     db.execute(sql, [work])?;
+    Ok(())
+}
+
+/// The book was built without pictures that could not be read just now: once
+/// more in an hour.
+pub(super) fn unread(db: &Connection, work: i64, now: SystemTime) -> Result<(), Error> {
+    let sql = "UPDATE illustrated SET build_at = ?2 WHERE work = ?1";
+    db.execute(sql, [work, to_ms(now + HOUR)])?;
     Ok(())
 }
 
@@ -210,6 +207,31 @@ pub(super) fn downloaded(db: &Connection, site: &str, id: &str) -> Result<bool, 
 }
 
 impl Library {
+    /// All pictures of the work that are there, for its book, and whether one
+    /// could not be read just now.
+    pub(super) fn illustrations(
+        &self,
+        work: i64,
+    ) -> Result<(Vec<book::Illustration>, bool), Error> {
+        let rows: Vec<(i64, String, String)> = {
+            let sql = "SELECT key, address, picture FROM illustrations
+                WHERE work = ?1 AND picture IS NOT NULL ORDER BY position, key";
+            let mut rows = self.db.prepare(sql)?;
+            let rows = rows.query_map([work], |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?)))?;
+            rows.collect::<Result<_, _>>()?
+        };
+        let (mut all, mut unread) = (vec![], false);
+        for (key, address, name) in rows {
+            match self.picture_file(work, &name) {
+                Ok(Some(file)) => all.push(book::Illustration { key, address, file }),
+                Ok(None) => {}
+                Err(Error::File(..)) => unread = true,
+                Err(error) => return Err(error),
+            }
+        }
+        Ok((all, unread))
+    }
+
     /// A book that has to be built anew for its pictures, once no other one is
     /// about to come. Build it without the library, then call
     /// [`Library::put_illustrated`]. If that does not happen, its turn comes
@@ -254,7 +276,20 @@ impl Library {
             // Its headings stay in the language they are in.
             let lang = fs::read(path).ok().and_then(|b| book::language_of(&b));
             let lang = lang.or(self.language()?).unwrap_or(book::Lang::En);
-            return self.draft(&site, &id, lang);
+            match self.draft(&site, &id, lang)? {
+                // The book of now may have what cannot be read just now. The
+                // second time the picture is loaded again.
+                Some(draft) if draft.unread => {
+                    if !self.unread.insert(work) {
+                        self.unread.remove(&work);
+                        self.give_up_unread(work)?;
+                    }
+                }
+                draft => {
+                    self.unread.remove(&work);
+                    return Ok(draft);
+                }
+            }
         }
         Ok(None)
     }

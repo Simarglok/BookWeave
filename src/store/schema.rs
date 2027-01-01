@@ -164,7 +164,7 @@ CREATE TABLE pictures (
     address TEXT NOT NULL,
     about TEXT NOT NULL, -- the author's description
     position INTEGER, -- in the first chapter; NULL: not there any more
-    picture BLOB, -- JPEG, written by BookWeave; NULL: not loaded
+    picture TEXT, -- the name of its file, see picture_files.rs; NULL: not loaded
     tries INTEGER NOT NULL, -- attempts that failed
     due INTEGER, -- the next attempt not before; NULL: none
     fresh INTEGER NOT NULL, -- 0 or 1: the first attempt is still to come
@@ -204,7 +204,8 @@ CREATE TABLE illustrations (
     fresh INTEGER NOT NULL, -- 0 or 1: the first attempt is still to come
     over INTEGER NOT NULL, -- 0 or 1: left out, the work has reached its limit
     useless INTEGER NOT NULL DEFAULT 0, -- 0 or 1: the file came, and no book can have it
-    picture BLOB, -- JPEG, written by BookWeave; NULL: not loaded
+    picture TEXT, -- the name of its file, see picture_files.rs; NULL: not loaded
+    size INTEGER, -- of that file, in bytes
     UNIQUE (work, address)
 ) STRICT;
 CREATE INDEX illustrations_address ON illustrations (address);
@@ -224,7 +225,20 @@ fn number(db: &Connection, pragma: &str) -> Result<i64, Error> {
 /// Opens the database in the folder. The caller holds the folder's lock.
 pub(super) fn open(folder: &Path, steps: &[&str]) -> Result<Connection, Error> {
     let path = folder.join("bookweave.db");
-    let mut db = Connection::open(&path)?;
+    open_file(folder, &path, steps).map_err(|error| {
+        if !error.is_full_disk() {
+            return error;
+        }
+        // For the copy, and for a step that writes every row anew.
+        let size = fs::metadata(&path).map_or(0, |m| m.len());
+        Error::NoRoom {
+            megabytes: 2 * size.div_ceil(1_000_000) + 50,
+        }
+    })
+}
+
+fn open_file(folder: &Path, path: &Path, steps: &[&str]) -> Result<Connection, Error> {
+    let mut db = Connection::open(path)?;
     // For other programs that look into the file, such as a virus scanner.
     db.busy_timeout(Duration::from_secs(5))?;
     // On macOS an ordinary sync does not reach the disk itself.
@@ -266,7 +280,7 @@ pub(super) fn open(folder: &Path, steps: &[&str]) -> Result<Connection, Error> {
             drop(db);
             // Every new attempt would add a copy. But it goes only when the
             // database itself is sure to be whole and unchanged.
-            if let Some(copy) = copy.filter(|_| is_whole(&path, found)) {
+            if let Some(copy) = copy.filter(|_| is_whole(path, found)) {
                 let _ = fs::remove_file(copy);
             }
             return Err(error);
@@ -304,7 +318,8 @@ fn bring_up_to_date(db: &mut Connection, steps: &[&str], version: i64) -> Result
     Ok(change.commit()?)
 }
 
-/// A whole, checked copy of the database, beside earlier ones.
+/// A whole, checked copy of the database, beside earlier ones. The pictures are
+/// not in it: they are files of their own (`picture_files.rs`).
 fn back_up(db: &Connection, folder: &Path, version: i64) -> Result<std::path::PathBuf, Error> {
     let backups = folder.join("backups");
     fs::create_dir_all(&backups).map_err(at(&backups))?;
@@ -326,13 +341,21 @@ fn back_up(db: &Connection, folder: &Path, version: i64) -> Result<std::path::Pa
         let text = "the name of the folder is not Unicode".to_string();
         Error::File(part.clone(), std::io::Error::other(text))
     })?;
-    db.execute("VACUUM INTO ?1", [name])?;
-    if !is_whole(&part, version) {
-        return Err(Error::Damaged("no whole copy could be made".into()));
+    let write = || {
+        db.execute("VACUUM INTO ?1", [name])?;
+        if !is_whole(&part, version) {
+            return Err(Error::Damaged("no whole copy could be made".into()));
+        }
+        let file = fs::File::options().write(true).open(&part);
+        file.and_then(|f| f.sync_all()).map_err(at(&part))?;
+        fs::rename(&part, &copy).map_err(at(&copy))
+    };
+    if let Err(error) = write() {
+        // It may have taken the last room on the disk.
+        let _ = fs::remove_file(&part);
+        let _ = fs::remove_file(backups.join("unfinished.part-journal"));
+        return Err(error);
     }
-    let file = fs::File::options().write(true).open(&part);
-    file.and_then(|f| f.sync_all()).map_err(at(&part))?;
-    fs::rename(&part, &copy).map_err(at(&copy))?;
     super::books::sync_folder(&backups);
     Ok(copy)
 }

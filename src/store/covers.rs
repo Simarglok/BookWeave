@@ -6,7 +6,8 @@
 //! place in the first chapter, NULL when it does not stand there any more: then
 //! the picture is kept only as long as it is the cover. A row without a
 //! `picture` and without a `due` time is not tried again. `twin`: what came was
-//! the picture of that other row, which then stands for both.
+//! the picture of that other row, which then stands for both. `picture` is the
+//! name of a file, see `picture_files.rs`.
 //!
 //! In `covers`, `picture` is the chosen one, NULL for the drawn cover
 //! ("Threads"). `asked`: the question has come up by itself once, or the work
@@ -14,9 +15,10 @@
 
 use super::loading::{loads_pictures, nobody_waits};
 use super::works::to_ms;
-use super::{Error, Library};
+use super::{picture_files, Error, Library};
 use crate::book::{self, Offered};
 use rusqlite::{params, Connection, OptionalExtension, TransactionBehavior};
+use std::path::Path;
 use std::time::SystemTime;
 
 /// How the choice of a cover stands.
@@ -173,31 +175,63 @@ pub(super) fn failed(db: &Connection, key: i64) -> Result<(), Error> {
 }
 
 /// The picture has come.
-pub(super) fn keep(db: &Connection, key: i64, picture: &[u8]) -> Result<(), Error> {
-    let sql = "SELECT work FROM pictures WHERE key = ?1";
-    let row = db.query_row(sql, [key], |row| row.get::<_, i64>(0));
-    let Some(work) = row.optional()? else {
+pub(super) fn keep(db: &Connection, all: &Path, key: i64, picture: &[u8]) -> Result<(), Error> {
+    let sql = "SELECT work, address FROM pictures WHERE key = ?1";
+    let row = db.query_row(sql, [key], |row| Ok((row.get(0)?, row.get(1)?)));
+    let Some((work, address)): Option<(i64, String)> = row.optional()? else {
         return Ok(());
     };
     let sql = "SELECT key, position FROM pictures
-        WHERE work = ?1 AND picture = ?2 ORDER BY position IS NOT NULL LIMIT 1";
-    let same = db.query_row(sql, params![work, picture], |row| {
+        WHERE work = ?1 AND substr(picture, ?2) = ?3 ORDER BY position IS NOT NULL LIMIT 1";
+    let content = picture_files::content(picture);
+    let same = params![work, picture_files::CONTENT as i64, content];
+    let same = db.query_row(sql, same, |row| {
         Ok((row.get::<_, i64>(0)?, row.get::<_, Option<i64>>(1)?))
     });
     match same.optional()? {
         None => {
+            let folder = picture_files::folder_of(db, all, work)?;
+            let name = picture_files::write(&folder, &address, picture)?;
             let sql = "UPDATE pictures SET picture = ?2, due = NULL, fresh = 0 WHERE key = ?1";
-            db.execute(sql, params![key, picture])?;
+            db.execute(sql, params![key, name])?;
+            // It was chosen before its file was lost: the book lacks it.
+            let sql = "UPDATE illustrated SET build_at = 0
+                WHERE work = ?1 AND work IN (SELECT work FROM covers WHERE picture = ?2)";
+            db.execute(sql, [work, key])?;
         }
         // It only has another address now. The reader knows it.
-        Some((old, None)) => moved(db, key, old)?,
+        Some((old, None)) => {
+            moved(db, key, old)?;
+            whole(db, all, work, old, picture)?;
+        }
         // Twice in the chapter: once is enough.
         Some((twin, Some(_))) => {
             let sql = "UPDATE pictures SET twin = ?2, due = NULL, fresh = 0 WHERE key = ?1";
             db.execute(sql, [key, twin])?;
+            whole(db, all, work, twin, picture)?;
+            // Chosen before its file was lost, and now there as the other one.
+            let sql = "UPDATE covers SET picture = ?2 WHERE work = ?3 AND picture = ?1";
+            if db.execute(sql, [key, twin, work])? > 0 {
+                let sql = "UPDATE illustrated SET build_at = 0 WHERE work = ?1";
+                db.execute(sql, [work])?;
+            }
         }
     }
     tidy(db, work)
+}
+
+/// The row has this picture. Its file may be damaged, and here is a good one.
+fn whole(db: &Connection, all: &Path, work: i64, key: i64, picture: &[u8]) -> Result<(), Error> {
+    let folder = picture_files::folder_of(db, all, work)?;
+    let sql = "SELECT address, picture FROM pictures WHERE key = ?1";
+    let (address, name): (String, String) =
+        db.query_row(sql, [key], |row| Ok((row.get(0)?, row.get(1)?)))?;
+    if !picture_files::is_whole(&folder, &name) {
+        let name = picture_files::write(&folder, &address, picture)?;
+        let sql = "UPDATE pictures SET picture = ?2 WHERE key = ?1";
+        db.execute(sql, params![key, name])?;
+    }
+    Ok(())
 }
 
 /// The reader has the book with its cover of now. True if that was another one
@@ -233,23 +267,28 @@ impl Library {
                 new: row.get(2)?,
             })
         })?;
+        let pictures: Vec<Picture> = pictures.collect::<Result<_, _>>()?;
         let sql = "SELECT bare FROM covers WHERE work = ?1";
         let bare = self.db.query_row(sql, [work], |row| row.get(0));
         Ok(Some(Covers {
-            chosen,
+            // While a lost file is on its way again, the book has the drawn one.
+            chosen: chosen.filter(|key| pictures.iter().any(|p| p.key == *key)),
             bare: bare.optional()?.unwrap_or(false),
-            pictures: pictures.collect::<Result<_, _>>()?,
+            pictures,
         }))
     }
 
     /// The file of a picture, if it belongs to this work.
     pub fn picture(&self, site: &str, id: &str, key: i64) -> Result<Option<Vec<u8>>, Error> {
-        let sql = "SELECT p.picture FROM pictures p JOIN works w ON w.key = p.work
+        let sql = "SELECT w.key, p.picture FROM pictures p JOIN works w ON w.key = p.work
             WHERE w.site = ?1 AND w.id = ?2 AND p.key = ?3 AND p.picture IS NOT NULL";
-        let found = self
-            .db
-            .query_row(sql, params![site, id, key], |row| row.get(0));
-        Ok(found.optional()?)
+        let found = self.db.query_row(sql, params![site, id, key], |row| {
+            Ok((row.get(0)?, row.get::<_, String>(1)?))
+        });
+        match found.optional()? {
+            Some((work, name)) => self.picture_file(work, &name),
+            None => Ok(None),
+        }
     }
 
     /// The file of the picture that is the cover. None: the drawn one is.

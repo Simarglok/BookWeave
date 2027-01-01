@@ -47,6 +47,8 @@ pub struct Draft {
     pub(super) saved: SystemTime,
     cover: Option<Vec<u8>>,
     illustrations: Vec<Illustration>,
+    /// Pictures are there that could not be read just now.
+    pub(super) unread: bool,
     lang: Lang,
 }
 impl Draft {
@@ -81,6 +83,9 @@ impl Library {
         let epub = draft.build()?;
         self.put_book(&draft.work, draft.saved, &epub)?;
         illustrations::built(&self.db, draft.key)?;
+        if draft.unread {
+            illustrations::unread(&self.db, draft.key, SystemTime::now())?;
+        }
         covers::built(&self.db, site, id)
     }
 
@@ -93,12 +98,21 @@ impl Library {
         let key = self
             .db
             .query_row(sql, params![site, id], |row| row.get(0))?;
+        let (illustrations, mut unread) = self.illustrations(key)?;
+        let cover = match self.chosen_picture(site, id) {
+            Err(Error::File(..)) => {
+                unread = true;
+                None
+            }
+            cover => cover?,
+        };
         Ok(Some(Draft {
             key,
             work: saved.work(),
             saved: saved.saved,
-            cover: self.chosen_picture(site, id)?,
-            illustrations: illustrations::of(&self.db, key)?,
+            cover,
+            illustrations,
+            unread,
             lang,
         }))
     }

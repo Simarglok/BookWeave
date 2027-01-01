@@ -115,6 +115,8 @@ impl Library {
         // A file says nothing about the state of the site.
         follow::forget_comparison(&change, &work.site, &work.id)?;
         change.commit()?;
+        // What is left goes the next time.
+        let _ = self.tidy_pictures(&work.site, &work.id);
         self.bell.ring();
         Ok(changes)
     }
@@ -149,6 +151,8 @@ impl Library {
         follow::put(&change, &follow.compared(loaded, damaged, now))?;
         waiting::remove(&change, &work.site, &work.id)?;
         change.commit()?;
+        // What is left goes the next time.
+        let _ = self.tidy_pictures(&work.site, &work.id);
         self.bell.ring();
         Ok(changes)
     }

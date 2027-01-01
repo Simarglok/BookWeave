@@ -3,7 +3,7 @@
 //! have a table of their own; an address that stands in both is asked for once.
 
 use super::works::{from_ms, to_ms};
-use super::{covers, illustrations, Error, Library};
+use super::{covers, illustrations, picture_files, Error, Library};
 use rusqlite::{params, Connection, OptionalExtension, TransactionBehavior};
 use std::collections::HashMap;
 use std::sync::{Condvar, Mutex, PoisonError};
@@ -127,7 +127,8 @@ impl Library {
         }
         let busy = busy_sites(&self.db, to_ms(now))?;
         let sql = "SELECT 0, 0, key, work, address, tries, due FROM pictures
-                WHERE picture IS NULL AND due IS NOT NULL AND position IS NOT NULL
+                WHERE picture IS NULL AND due IS NOT NULL AND (position IS NOT NULL
+                    OR key IN (SELECT picture FROM covers))
             UNION ALL SELECT 1, position, key, work, address, tries, due FROM illustrations
                 WHERE picture IS NULL AND due IS NOT NULL";
         let mut rows = self.db.prepare(sql)?;
@@ -150,21 +151,13 @@ impl Library {
         };
         let of = params![work, address];
         let sql = "SELECT key FROM pictures WHERE work = ?1 AND address = ?2
-            AND picture IS NULL AND due IS NOT NULL AND position IS NOT NULL";
+            AND picture IS NULL AND due IS NOT NULL AND (position IS NOT NULL
+                OR key IN (SELECT picture FROM covers))";
         let cover = self.db.query_row(sql, of, |row| row.get(0)).optional()?;
         let sql = "SELECT key FROM illustrations WHERE work = ?1 AND address = ?2
             AND picture IS NULL AND due IS NOT NULL";
         let illustration = self.db.query_row(sql, of, |row| row.get(0)).optional()?;
-        let sql = "SELECT picture FROM illustrations
-                WHERE address = ?1 AND picture IS NOT NULL
-            UNION ALL SELECT p.picture FROM pictures p
-                JOIN pictures a ON p.key IN (a.key, a.twin)
-                WHERE a.address = ?1 AND p.picture IS NOT NULL
-            LIMIT 1";
-        let kept = self
-            .db
-            .query_row(sql, [&address], |row| row.get(0))
-            .optional()?;
+        let kept = self.kept(work, &address)?;
         Ok(Some(Wanted {
             cover,
             illustration,
@@ -175,6 +168,26 @@ impl Library {
             refusals,
             now,
         }))
+    }
+
+    /// The file from this address: one of any work, or one in the folder of
+    /// this work that no row knows.
+    fn kept(&self, work: i64, address: &str) -> Result<Option<Vec<u8>>, Error> {
+        let sql = "SELECT work, picture FROM illustrations
+                WHERE address = ?1 AND picture IS NOT NULL
+            UNION SELECT p.work, p.picture FROM pictures p
+                JOIN pictures a ON p.key IN (a.key, a.twin)
+                WHERE a.address = ?1 AND p.picture IS NOT NULL";
+        let mut rows = self.db.prepare(sql)?;
+        let mut rows = rows.query([address])?;
+        while let Some(row) = rows.next()? {
+            let folder = picture_files::folder_of(&self.db, &self.folder, row.get(0)?)?;
+            if let Ok(Some(file)) = picture_files::read(&folder, &row.get::<_, String>(1)?) {
+                return Ok(Some(file));
+            }
+        }
+        let folder = picture_files::folder_of(&self.db, &self.folder, work)?;
+        Ok(picture_files::find(&folder, address))
     }
 
     /// The file is there and is about to be looked at: an attempt, whatever
@@ -247,6 +260,24 @@ impl Library {
         Ok(change.commit()?)
     }
 
+    /// The picture has come, but could not be kept, as on a full disk. That is
+    /// not its fault: the attempt does not count.
+    pub fn not_kept(&mut self, wanted: &Wanted, again: SystemTime) -> Result<(), Error> {
+        let change = self
+            .db
+            .transaction_with_behavior(TransactionBehavior::Immediate)?;
+        useless(&change, wanted, false)?;
+        let keys = [
+            ("pictures", wanted.cover),
+            ("illustrations", wanted.illustration),
+        ];
+        for (table, key) in keys {
+            let sql = format!("UPDATE {table} SET tries = ?2, due = ?3, fresh = 0 WHERE key = ?1");
+            change.execute(&sql, params![key, wanted.tries, to_ms(again)])?;
+        }
+        Ok(change.commit()?)
+    }
+
     /// The picture as `crate::pictures` has written it anew. Nothing happens
     /// when the work or the picture in it is gone meanwhile. `is_cover`:
     /// whether its size and form allow it to be one.
@@ -261,14 +292,14 @@ impl Library {
             .transaction_with_behavior(TransactionBehavior::Immediate)?;
         if let Some(key) = wanted.cover {
             if is_cover {
-                covers::keep(&change, key, picture)?;
+                covers::keep(&change, &self.folder, key, picture)?;
             } else {
                 change.execute("UPDATE pictures SET due = NULL WHERE key = ?1", [key])?;
                 covers::failed(&change, key)?;
             }
         }
         if let Some(key) = wanted.illustration {
-            illustrations::keep(&change, key, picture)?;
+            illustrations::keep(&change, &self.folder, key, picture)?;
         }
         Ok(change.commit()?)
     }

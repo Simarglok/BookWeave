@@ -2,6 +2,7 @@
 
 mod covers;
 mod illustrations;
+mod picture_files;
 mod remove;
 
 use super::works::{reading_order, to_ms, write};
