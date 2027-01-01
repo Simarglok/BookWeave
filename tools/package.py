@@ -37,7 +37,7 @@ BUNDLE = "io.github.simarglok.bookweave"
 OLDEST_MACOS = "11.0"
 # What bookweave.exe may ask for: libraries that belong to Windows. Those of Visual C++ do not.
 WINDOWS_LIBRARIES = {
-    "advapi32.dll", "bcrypt.dll", "bcryptprimitives.dll", "comctl32.dll", "crypt32.dll", "dwmapi.dll",
+    "advapi32.dll", "bcrypt.dll", "bcryptprimitives.dll", "combase.dll", "comctl32.dll", "crypt32.dll", "dwmapi.dll",
     "gdi32.dll", "imm32.dll", "kernel32.dll", "msimg32.dll", "ntdll.dll", "ole32.dll", "oleaut32.dll",
     "secur32.dll", "shell32.dll", "shlwapi.dll", "user32.dll", "userenv.dll", "uxtheme.dll", "ws2_32.dll",
 }
