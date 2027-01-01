@@ -410,6 +410,12 @@ fn each_picture_is_loaded_once() {
     assert_eq!(step(&weak, &web, hours(9999)), Next::Wait(wait));
     let asked = web.asked.lock().unwrap()[5..].to_vec();
     assert_eq!(asked, vec!["http://p.example/busy.png"; 3]);
+    // After its last attempt too, the site is left alone for other works.
+    let mut other = work.clone();
+    other.id = "8".into();
+    library.lock().unwrap().save(&other, hours(194)).unwrap();
+    assert_eq!(step(&weak, &web, hours(194)), Next::Wait(wait));
+    assert_eq!(step(&weak, &web, hours(193 + 168)), Next::Pause);
     drop(library);
     assert_eq!(step(&weak, &web, SystemTime::now()), Next::End);
     let _ = std::fs::remove_dir_all(&folder);

@@ -119,7 +119,8 @@ export function askChapters(t, { title, chapters }, words = t.inFile) {
 
 /** Which cover the book gets: { cover: "drawn" or the number of a picture, next }, or
  * null. `covers` are [{ name, text, image }], as they will look; `more`: so many other
- * books wait for the same question; `bare`: the book of now has no cover at all, and with `next` the reader goes on to them. */
+ * books wait for the same question, and with `next` the reader goes on to them; `bare`:
+ * the book of now has no cover at all. */
 export function askCover(t, { title, chosen, bare, covers, more }) {
   const choices = covers.map(({ name, text, image }) =>
     el(

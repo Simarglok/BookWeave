@@ -16,6 +16,7 @@ use super::works::{from_ms, to_ms};
 use super::{Error, Library};
 use crate::book::{self, Offered};
 use rusqlite::{params, Connection, OptionalExtension, TransactionBehavior};
+use std::collections::HashMap;
 use std::sync::{Arc, Condvar, Mutex, PoisonError};
 use std::time::{Duration, SystemTime};
 
@@ -67,8 +68,10 @@ pub struct Wanted {
     pub address: String,
     /// Attempts that failed.
     pub tries: u32,
-    /// Not before this time.
+    /// Not before this time, also because of its site.
     pub due: SystemTime,
+    /// So many times in a row the site has said that it is busy.
+    pub refusals: u32,
 }
 
 /// Wakes who loads the pictures when there may be something to load, or when
@@ -115,6 +118,7 @@ pub(super) fn find(db: &Connection, work: i64) -> Result<(), Error> {
             SET about = excluded.about, position = excluded.position";
         db.execute(sql, params![work, address, about, i as i64])?;
     }
+    nobody_waits(db)?;
     // A picture that has left one address but not the other stays what it is.
     let sql = "SELECT t.key, t.twin FROM pictures t JOIN pictures p ON p.key = t.twin
         WHERE t.work = ?1 AND t.position IS NOT NULL AND p.position IS NULL
@@ -126,6 +130,32 @@ pub(super) fn find(db: &Connection, work: i64) -> Result<(), Error> {
         moved(db, twin, picture)?;
     }
     tidy(db, work)
+}
+
+/// Host, until when it is left alone, and how often it has refused.
+fn busy_sites(db: &Connection) -> Result<HashMap<String, (i64, u32)>, Error> {
+    let mut rows = db.prepare("SELECT host, until, refusals FROM busy_sites")?;
+    let rows = rows.query_map([], |row| Ok((row.get(0)?, (row.get(1)?, row.get(2)?))))?;
+    Ok(rows.collect::<Result<_, _>>()?)
+}
+
+/// The reader is asked without the pictures of busy sites.
+fn nobody_waits(db: &Connection) -> Result<(), Error> {
+    let busy = busy_sites(db)?;
+    if busy.is_empty() {
+        return Ok(());
+    }
+    let fresh: Vec<(i64, String)> = {
+        let mut rows = db.prepare("SELECT key, address FROM pictures WHERE fresh")?;
+        let rows = rows.query_map([], |row| Ok((row.get(0)?, row.get(1)?)))?;
+        rows.collect::<Result<_, _>>()?
+    };
+    for (key, address) in fresh {
+        if host(&address).is_some_and(|host| busy.contains_key(&host)) {
+            db.execute("UPDATE pictures SET fresh = 0 WHERE key = ?1", [key])?;
+        }
+    }
+    Ok(())
 }
 
 /// The row with the picture takes the place of the other one.
@@ -217,18 +247,27 @@ impl Library {
 
     /// The one that is due first, perhaps later than now.
     pub fn next_picture(&self) -> Result<Option<Wanted>, Error> {
+        let busy = busy_sites(&self.db)?;
         let sql = "SELECT key, address, tries, due FROM pictures
-            WHERE picture IS NULL AND due IS NOT NULL AND position IS NOT NULL
-            ORDER BY due, key LIMIT 1";
-        let wanted = self.db.query_row(sql, [], |row| {
-            Ok(Wanted {
+            WHERE picture IS NULL AND due IS NOT NULL AND position IS NOT NULL";
+        let mut rows = self.db.prepare(sql)?;
+        let rows = rows.query_map([], |row| {
+            let address: String = row.get(1)?;
+            let (until, refusals) = host(&address)
+                .and_then(|host| busy.get(&host).copied())
+                .unwrap_or((i64::MIN, 0));
+            let due = until.max(row.get(3)?);
+            let wanted = Wanted {
                 key: row.get(0)?,
-                address: row.get(1)?,
+                address,
                 tries: row.get(2)?,
-                due: from_ms(row.get(3)?),
-            })
-        });
-        Ok(wanted.optional()?)
+                due: from_ms(due),
+                refusals,
+            };
+            Ok(((due, wanted.key), wanted))
+        })?;
+        let all: Vec<_> = rows.collect::<Result<_, _>>()?;
+        Ok(all.into_iter().min_by_key(|(order, _)| *order).map(|w| w.1))
     }
 
     /// The file is there and is about to be looked at: an attempt, whatever
@@ -242,6 +281,8 @@ impl Library {
         let again = again.map(to_ms);
         self.db
             .execute(sql, params![wanted.key, wanted.tries + 1, again])?;
+        let sql = "DELETE FROM busy_sites WHERE host = ?1";
+        self.db.execute(sql, [host(&wanted.address)])?;
         Ok(())
     }
 
@@ -260,25 +301,18 @@ impl Library {
         Ok(change.commit()?)
     }
 
-    /// The site of this picture is busy: none of its others before this time.
+    /// The site of this picture is busy: nothing from it before this time,
+    /// also for works that are saved meanwhile.
     pub fn leave_alone(&mut self, wanted: &Wanted, until: SystemTime) -> Result<(), Error> {
+        let Some(host) = host(&wanted.address) else {
+            return Ok(());
+        };
         let change = self
             .db
             .transaction_with_behavior(TransactionBehavior::Immediate)?;
-        let host = host(&wanted.address);
-        let others: Vec<(i64, String)> = {
-            let sql = "SELECT key, address FROM pictures WHERE picture IS NULL AND due < ?1";
-            let mut rows = change.prepare(sql)?;
-            let rows = rows.query_map([to_ms(until)], |row| Ok((row.get(0)?, row.get(1)?)))?;
-            rows.collect::<Result<_, _>>()?
-        };
-        for (key, address) in others {
-            if self::host(&address) == host {
-                // The reader is not kept waiting for it.
-                let sql = "UPDATE pictures SET due = ?2, fresh = 0 WHERE key = ?1";
-                change.execute(sql, params![key, to_ms(until)])?;
-            }
-        }
+        let sql = "INSERT OR REPLACE INTO busy_sites (host, until, refusals) VALUES (?1, ?2, ?3)";
+        change.execute(sql, params![host, to_ms(until), wanted.refusals + 1])?;
+        nobody_waits(&change)?;
         Ok(change.commit()?)
     }
 

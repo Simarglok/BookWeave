@@ -243,12 +243,25 @@ fn a_busy_site_is_left_alone_and_an_attempt_counts_before_its_end() {
     library.no_picture(&a, Some(day(3))).unwrap();
     library.leave_alone(&a, day(3)).unwrap();
     assert!(!state(&library).loading);
+    // Also for a work that is saved during the pause.
+    let other = Work {
+        id: "8".into(),
+        ..with(&["d"])
+    };
+    library.save(&other, day(1)).unwrap();
+    let listed = library.listed_work("ao3", "8").unwrap().unwrap();
+    assert!(!listed.cover.loading);
     let next = library.next_picture().unwrap().unwrap();
-    assert_eq!((next.due, next.tries), (day(3), 1));
+    assert_eq!((next.due, next.tries, next.refusals), (day(3), 1, 1));
     library.no_picture(&next, None).unwrap();
     let b = library.next_picture().unwrap().unwrap();
     assert_eq!((b.due, b.tries), (day(3), 0));
+    library.picture_came(&b, None).unwrap();
     library.no_picture(&b, None).unwrap();
+    // It has answered: no pause any more.
+    let d = library.next_picture().unwrap().unwrap();
+    assert_eq!((d.refusals, d.due < day(3)), (0, true));
+    library.no_picture(&d, None).unwrap();
     let c = library.next_picture().unwrap().unwrap();
     assert_eq!((c.due, c.tries), (day(5), 1));
 }

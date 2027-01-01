@@ -297,7 +297,7 @@ const ru = (t) => ({
           "Если картинки нет или она не загрузилась, обложку рисует сам BookWeave: название, автор и переплетённые нити на тёмном фоне. Цвет и узор у каждой работы свои и после обновлений не меняются.",
           "Картинки авторов обычно лежат не на AO3, а на других сайтах. Чтобы показать картинку, BookWeave один раз скачивает её оттуда. Тот сайт видит, что картинку запросила программа BookWeave, и адрес вашего подключения к интернету, как при открытии любой страницы. Какую работу вы читаете и кто вы, BookWeave ему не сообщает.",
           "Если название или имя автора написано, например, по-китайски или по-арабски, на рисунке BookWeave его не будет: таких букв у него нет. В самой книге всё останется как есть.",
-          "У книг, собранных прежней версией BookWeave, обложки нет. Она появится, когда работа обновится: после этого скачайте книгу ещё раз.",
+          "У книг, собранных прежней версией BookWeave, обложки нет. Она появится, когда работа обновится или когда вы сами выберете обложку: после этого скачайте книгу ещё раз.",
         ],
       },
       {
@@ -651,7 +651,7 @@ const en = (t) => ({
           "If there is no picture, or it could not be loaded, BookWeave draws the cover itself: the title, the author and interwoven threads on a dark ground. Each work has its own colour and pattern, and they stay the same after updates.",
           "Authors usually keep their pictures not on AO3 but on other sites. To show a picture, BookWeave downloads it from there once. That site sees that the program BookWeave has asked for the picture, and the address of your internet connection, as with any page you open. BookWeave does not tell it which work you read or who you are.",
           "A title or a name written in Chinese or Arabic, for example, is missing on BookWeave’s drawing, because it does not have those letters. In the book itself everything stays as it is.",
-          "Books made by an earlier version of BookWeave have no cover. They get one when the work is updated: download the book again after that.",
+          "Books made by an earlier version of BookWeave have no cover. They get one when the work is updated or when you choose a cover yourself: download the book again after that.",
         ],
       },
       {

@@ -91,7 +91,7 @@ A book has the cover that BookWeave draws until the user chooses a picture of th
 | `GET /api/works/SITE/ID/covers/KEY` (or `drawn`) | The cover as it is, or would be, in the book: JPEG or PNG |
 | `POST /api/works/SITE/ID/covers?cover=KEY` (or `drawn`) | Keeps the choice and builds the book: `{"work": WORK}`. 404 `no_cover` when the picture is gone by now |
 | `POST /api/works/SITE/ID/covers/seen?cover=KEY&cover=KEY` | The user has seen these pictures. `offer` is no longer `ask`, and no longer `new` unless another picture has come meanwhile |
-| `POST /api/covers/asked` | The question comes up by itself now: all works with `ask` become `there`, so that none asks a second time |
+| `POST /api/covers/asked` | The question comes up by itself now: all works with `ask` become `new`, so that none asks a second time |
 
 `cover` of a WORK: `loading` (pictures are on their way), `changed` (another cover since the user last had the book) and `offer`:
 

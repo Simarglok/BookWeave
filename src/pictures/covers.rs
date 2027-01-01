@@ -99,10 +99,13 @@ pub fn step(library: &Weak<Mutex<Library>>, web: &dyn Web, now: SystemTime) -> N
         Err(trouble) => {
             let again = trouble.again.and_then(later);
             library.no_picture(&wanted, again)?;
-            match again {
-                Some(again) if trouble.busy => library.leave_alone(&wanted, again),
-                _ => Ok(()),
+            if !trouble.busy {
+                return Ok(());
             }
+            // Longer each time, whichever of its pictures was asked for.
+            let wait = WAITS[WAITS.len().min(wanted.refusals as usize + 1) - 1];
+            let until = now + wait.max(trouble.again.unwrap_or_default());
+            library.leave_alone(&wanted, until)
         }
     });
     kept.unwrap_or(Next::Pause)

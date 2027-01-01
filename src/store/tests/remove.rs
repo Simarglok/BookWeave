@@ -42,10 +42,11 @@ fn two_works(folder: &Folder) -> Library {
     library
 }
 
-/// How many rows each table has, but for the settings and SQLite's own.
+/// How many rows each table has, but for the settings, SQLite's own and
+/// that of busy sites, which belongs to no work.
 fn rows(library: &Library) -> Vec<(String, i64)> {
     let sql = "SELECT name FROM sqlite_schema WHERE type = 'table'
-        AND name NOT IN ('settings', 'sqlite_sequence')";
+        AND name NOT IN ('settings', 'sqlite_sequence', 'busy_sites')";
     let mut names = library.db.prepare(sql).unwrap();
     let names = names.query_map([], |r| r.get(0)).unwrap();
     names

@@ -179,6 +179,12 @@ CREATE TABLE covers (
     bare INTEGER NOT NULL, -- 0 or 1: the book was built before books had covers
     changed INTEGER NOT NULL -- 0 or 1: since the last download
 ) STRICT;
+-- Sites with pictures that wanted to be left alone.
+CREATE TABLE busy_sites (
+    host TEXT PRIMARY KEY,
+    until INTEGER NOT NULL,
+    refusals INTEGER NOT NULL -- one after the other
+) STRICT, WITHOUT ROWID;
 ",
 ];
 
