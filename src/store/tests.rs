@@ -683,6 +683,33 @@ fn the_place_of_a_saved_file_outlasts_a_restart() {
     assert_eq!(place(&library), None);
 }
 
+/// Books from before the covers get one when they are built again. To the
+/// reader that is no news, and the saved file does not count as old.
+#[test]
+fn a_new_cover_alone_is_no_news() {
+    let folder = Folder::new();
+    let mut library = folder.open();
+    library.save(&work(&[("1", "One")]), day(1)).unwrap();
+    let before = load(&library);
+    // A book without a cover is whole too: one may wait for its place.
+    let files = crate::book::without_cover(&epub(&before.work()));
+    library.put_book(&before.work(), day(1), &files).unwrap();
+    library.downloaded("ao3", "7", day(1)).unwrap();
+    let file = Path::new("/Загрузки/a.epub");
+    library.keep_saved_file("ao3", "7", file).unwrap();
+
+    library.build_book("ao3", "7", Lang::Ru).unwrap();
+    let listed = library.listed_work("ao3", "7").unwrap().unwrap();
+    let (state, epub) = library.read_book(&listed).unwrap().unwrap();
+    assert!(matches!(state, BookState::Ready));
+    let has = |epub: &[u8]| epub.windows(9).any(|name| name == b"cover.png");
+    assert!(has(&epub) && !has(&files));
+    assert_eq!(listed.saved, before.saved);
+    assert!(news(&library).iter().all(Vec::is_empty));
+    let kept = library.saved_file("ao3", "7").unwrap();
+    assert_eq!(kept.as_deref(), Some(file));
+}
+
 #[test]
 fn a_loaded_work_waits_as_it_is() {
     let folder = Folder::new();

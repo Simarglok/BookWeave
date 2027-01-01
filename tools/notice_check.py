@@ -284,9 +284,18 @@ def try_older(system, call, start, quit_program, see):
     expect("the list that is kept", [work["id"] for work in json.loads(
         (system.data / "unread.json").read_text(encoding="utf-8"))["works"]], [str(FIRST), str(SECOND)])
 
+    began = time.monotonic()
+    start(anew=False)
+    until("nothing is shown beside the window", lambda: not notices.shown())
+    print(f"gone after {time.monotonic() - began:.1f} s")
+    close_window()
+    news(FIRST)
+    until_shown("Тихая вода")
     expect("switched off", call("/api/settings?notifications=no", "POST")["notifications"]["on"], False)
     notices.nothing_left()
+    began = time.monotonic()
     until("nothing is shown any more", lambda: not notices.shown())
+    print(f"gone after {time.monotonic() - began:.1f} s")
     news(FIRST)
     time.sleep(3)
     expect("notifications after that", notices.shown(), [])

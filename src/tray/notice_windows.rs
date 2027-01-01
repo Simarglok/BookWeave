@@ -21,6 +21,7 @@ use std::io;
 use std::os::windows::ffi::OsStrExt;
 use std::path::{Path, PathBuf};
 use std::ptr::null_mut;
+use std::time::Duration;
 use tao::event_loop::EventLoopProxy;
 use windows::core::{Result, HSTRING};
 use windows::Data::Xml::Dom::XmlDocument;
@@ -38,6 +39,8 @@ const ID: &str = "Simarglok.BookWeave";
 const KEY: PCWSTR = w!(r"Software\Classes\AppUserModelId\Simarglok.BookWeave");
 /// There is only ever one: a new one takes its place.
 const TAG: &str = "new-chapters";
+/// So long Windows needs to take a banner away.
+const CLOSING: Duration = Duration::from_secs(1);
 /// In the data folder, for the notification centre: it takes no icon out of a
 /// program.
 const PICTURE: &str = "notification.png";
@@ -46,8 +49,10 @@ const ICONS: &[u8] = include_bytes!("../../icons/BookWeave.ico");
 pub struct Poster {
     proxy: EventLoopProxy<Event>,
     picture: PathBuf,
-    /// It hears of the press as long as it lives.
-    last: Option<ToastNotification>,
+    /// They hear of the press as long as they live: the last one with a banner,
+    /// and the last quiet one, which takes its place under the same banner.
+    banner: Option<ToastNotification>,
+    quiet: Option<ToastNotification>,
 }
 
 impl Poster {
@@ -55,7 +60,8 @@ impl Poster {
         let mut poster = Self {
             proxy,
             picture: folder.join(PICTURE),
-            last: None,
+            banner: None,
+            quiet: None,
         };
         poster.withdraw();
         poster
@@ -65,7 +71,10 @@ impl Poster {
     /// the dot on the icon.
     pub fn post(&mut self, title: &str, text: &str, loud: bool) {
         if let Ok(toast) = self.show(title, text, loud) {
-            self.last = Some(toast);
+            match loud {
+                true => self.banner = Some(toast),
+                false => self.quiet = Some(toast),
+            }
         }
     }
 
@@ -90,7 +99,10 @@ impl Poster {
     pub fn withdraw(&mut self) {
         // The history knows only what is in the notification centre, and not the
         // banner that is still on the screen.
-        if let Some(toast) = self.last.take() {
+        for toast in [self.quiet.take(), self.banner.take()]
+            .into_iter()
+            .flatten()
+        {
             let _ = ToastNotificationManager::CreateToastNotifierWithId(&HSTRING::from(ID))
                 .and_then(|notifier| notifier.Hide(&toast));
         }
@@ -103,7 +115,13 @@ impl Poster {
     /// Switched off: Windows forgets the name. What the reader has chosen for it
     /// in the settings of Windows belongs to Windows, and stays.
     pub fn off(&mut self) {
+        let there = self.banner.is_some() || self.quiet.is_some();
         self.withdraw();
+        // Without the name Windows would leave a banner standing. It is rare that there
+        // is one: the settings are in the window, and its list has just been seen.
+        if there {
+            std::thread::sleep(CLOSING);
+        }
         // SAFETY: the text ends with a zero.
         unsafe { RegDeleteTreeW(HKEY_CURRENT_USER, KEY) };
         let _ = fs::remove_file(&self.picture);

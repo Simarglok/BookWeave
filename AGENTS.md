@@ -45,9 +45,10 @@ Parts marked *planned* do not exist yet. Whoever builds one updates the page in 
 - The program looks for newer releases on GitHub and [replaces itself](docs/releases.md#updating) at the press of a button (`src/update/`). This is the only address besides the sites that it calls. Only with the icon, so tests never do.
 - `tools/package.py` makes the disk image for macOS and the ZIP file for Windows ([packages](docs/releases.md#packages)). *Planned:* a CLI and an MCP server. A Docker image is a later plan.
 - Look in BookSplice before writing something new: `src/pack.rs` (new EPUB), `src/epub.rs` (read, edit, verify), `src/check.rs` (EPUB check), `src/html.rs` (messy HTML to XHTML), `src/webpage.rs` (AO3 details), `src/covers.rs`.
+- The cover of a book is drawn by `src/book/cover/`, with our own code and two fonts (`tools/cover_fonts.py`). The same work has to give the same picture on every system and in every version.
 - There is no shared library yet. Copy what is needed and name the source file and commit at the top of the copy. When the same code has to be fixed in both projects, propose moving it to BookCore. The owner decides that.
 - Reading AO3 and Ficbook pages stays in BookWeave. Each site is its own module; the rest of the program does not know about its pages.
-- Notices are in `notices/`: `ported-<name>.txt` for ported code, `<crate>.txt` for a crate that brings C code, `rust-<version>.txt` for the compiler. `tools/licences.py` adds them to the licence texts of all dependencies. It stops on a licence outside its list: a worker asks the coordinator before adding one.
+- Notices are in `notices/`: `ported-<name>.txt` for ported code, `font-<name>.txt` for a font, `<crate>.txt` for a crate that brings C code, `rust-<version>.txt` for the compiler. `tools/licences.py` adds them to the licence texts of all dependencies. It stops on a licence outside its list: a worker asks the coordinator before adding one.
 
 ## Checks
 

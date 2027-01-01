@@ -21,11 +21,14 @@ fn with_body(html: &str) -> Result<Vec<u8>, Error> {
     build(&w, &options())
 }
 
+const PNG: &[u8] = b"\x89PNG\r\n\x1a\nnot more than a head";
+
 pub fn options() -> Options<'static> {
     Options {
         lang: Lang::En,
         modified: UNIX_EPOCH + Duration::from_secs(1_798_329_600),
-        cover: None,
+        // Not drawn: these tests build many books.
+        cover: Some(PNG),
     }
 }
 
@@ -480,9 +483,7 @@ fn a_book_with_everything() {
     let mut w = work();
     w.chapters[0].notes = "<p>Look at <a href='#x'>the end</a>.</p>".into();
     w.chapters[0].end_notes = "<p id=x>Here.</p>".into();
-    let png = b"\x89PNG\r\n\x1a\nnot more than a head".as_slice();
     let mut o = options();
-    o.cover = Some(png);
     let book = build(&w, &o).unwrap();
     let toc = |file: &str, title: &str| (file.to_string(), title.to_string());
     assert_eq!(
@@ -513,7 +514,9 @@ fn a_book_with_everything() {
         "<meta refines=\"#series0\" property=\"group-position\">2</meta>",
         "<meta name=\"calibre:series_index\" content=\"2\"/>",
         "<meta property=\"dcterms:modified\">2026-12-27T00:00:00Z</meta>",
-        "properties=\"cover-image\"",
+        "<item id=\"cover-image\" href=\"cover.png\" media-type=\"image/png\" properties=\"cover-image\"/>",
+        "<meta name=\"cover\" content=\"cover-image\"/>",
+        "<spine toc=\"ncx\">\n<itemref idref=\"about\"/>",
     ] {
         assert!(opf.contains(part), "{part}\n{opf}");
     }
@@ -528,6 +531,16 @@ fn a_book_with_everything() {
     ] {
         assert!(about.contains(part), "{part}\n{about}");
     }
+    let cover = |files: &[(String, Vec<u8>)]| {
+        let found = files.iter().find(|(name, _)| name == "OEBPS/cover.png");
+        found.unwrap().1.clone()
+    };
+    assert_eq!(cover(&files), PNG);
+    // Without a given picture the cover is drawn, in the same place.
+    o.cover = None;
+    let drawn = zip::read(&build(&w, &o).unwrap()).unwrap();
+    assert_eq!(file(&drawn, "content.opf"), opf);
+    assert!(cover(&drawn).len() > 10_000);
     // A link from the notes to the end notes works.
     let first = file(&files, "chapter-101.xhtml");
     assert!(first.contains("href=\"#u-x\"") && first.contains("<p id=\"u-x\">"));
