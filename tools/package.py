@@ -185,7 +185,10 @@ def make_app(version, folder, built_program, bundle=BUNDLE):
 
 def make_image(content, goal):
     (content / "Applications").symlink_to("/Applications")
-    hdiutil("create", "-volname", "BookWeave", "-srcfolder", content, "-fs", "HFS+", "-format", "UDZO", "-ov", goal)
+    # With the usual level of compression `hdiutil` does not recognise its own image when the content has
+    # certain sizes: "corrupt image", each time anew (#88). This level also makes it smaller.
+    hdiutil("create", "-volname", "BookWeave", "-srcfolder", content, "-fs", "HFS+", "-format", "UDZO",
+            "-imagekey", "zlib-level=9", "-ov", goal)
 
 
 def make_mac(version, folder, goal):

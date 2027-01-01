@@ -230,14 +230,25 @@ def try_older(system, call, start, quit_program, see):
     def news(number):
         call(f"/api/news/ao3/{number}", "POST")
 
-    def until_shown(*words):
-        try:
-            said = until(f"a notification with {words}", lambda: [
-                text for text in notices.shown() if all(word in text for word in words)])
-        except RuntimeError:
-            print("instead:", notices.shown())
-            raise
-        print("ok: a notification:", said)
+    def announced(number, *words):
+        """Sends news and waits for the banner. Windows does not always show one on GitHub's machines,
+        though it has the notification: then the reader looks, and there are news once more."""
+        for attempt in range(1, 4):
+            news(number)
+            end = time.monotonic() + 15
+            while time.monotonic() < end:
+                if said := [text for text in notices.shown() if all(word in text for word in words)]:
+                    return print("ok: a notification:", said)
+                time.sleep(0.3)
+            if isinstance(notices, Windows):
+                centre = notices.centre()
+                system.picture(PICTURES / f"notice-no-banner-{attempt}.png")
+                expect("without a banner, but in the centre", all(
+                    word in " ".join(notices.texts(centre)) for word in words), True)
+                notices.key(0x1B)
+            start(anew=False)
+            close_window()
+        raise RuntimeError(f"no banner with {words}")
 
     def close_window():
         system.close_window()
@@ -259,8 +270,7 @@ def try_older(system, call, start, quit_program, see):
     notices.allow(settings)
     until("the permission", lambda: settings()["system"] == "allowed")
 
-    news(FIRST)
-    until_shown("Тихая вода", "Вышла новая глава")
+    announced(FIRST, "Тихая вода", "Вышла новая глава")
     time.sleep(1)
     system.picture(PICTURES / "notice-one.png")
     expect("no window by itself", bool(system.window()), False)
@@ -277,8 +287,7 @@ def try_older(system, call, start, quit_program, see):
     expect("notifications beside the open window", notices.shown(), [])
 
     close_window()
-    news(FIRST)
-    until_shown("Тихая вода")
+    announced(FIRST, "Тихая вода")
     news(SECOND)
     if isinstance(notices, Windows):
         # In the banner that is still there. macOS moves it to its notification centre.
@@ -295,8 +304,7 @@ def try_older(system, call, start, quit_program, see):
     until("nothing is shown beside the window", lambda: not notices.shown())
     print(f"ok: gone after {time.monotonic() - began:.1f} s")
     close_window()
-    news(FIRST)
-    until_shown("Тихая вода")
+    announced(FIRST, "Тихая вода")
     expect("switched off", call("/api/settings?notifications=no", "POST")["notifications"]["on"], False)
     notices.nothing_left()
     began = time.monotonic()
