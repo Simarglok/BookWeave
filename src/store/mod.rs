@@ -13,6 +13,8 @@ mod books;
 mod covers;
 mod folder;
 mod follow;
+mod illustrations;
+mod loading;
 mod news;
 mod remove;
 mod saved_file;
@@ -23,10 +25,12 @@ mod works;
 #[cfg(test)]
 mod tests;
 
-pub use books::{BookState, Placed};
-pub use covers::{Bell, CoverState, Covers, Offer, Picture, Wanted};
+pub use books::{BookState, Draft, Placed};
+pub use covers::{CoverState, Covers, Offer, Picture};
 pub use folder::{default_folder, FOLDER_VARIABLE};
 pub use follow::{Follow, Outline, OutlineChapter, Seen, Wish};
+pub use illustrations::Illustrated;
+pub use loading::{Bell, Wanted};
 pub use news::{News, Place};
 pub use waiting::Loaded;
 pub(crate) use works::{from_ms, status_name, to_ms};
@@ -169,6 +173,7 @@ impl Library {
         };
         // Nor must pictures. Without them the books have their drawn covers.
         let _ = covers::find_in_old_works(&mut library.db);
+        let _ = illustrations::find_in_old_works(&mut library.db);
         // First: a book of a removed work must not be put in place.
         let _ = library.clear_removed();
         // Books must not keep the program from starting: what cannot be put

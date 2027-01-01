@@ -248,6 +248,7 @@ async fn settings_answer(shared: Arc<Shared>) -> Answer {
         let notifies = shared.follower.notifies()?;
         Ok(json_answer(json!({
             "loads_adult": adult,
+            "pictures": shared.follower.loads_pictures()?,
             "notifications": notifications(&shared, notifies),
         })))
     })
@@ -274,17 +275,21 @@ async fn change_settings(
         None => Ok(None),
         Some(_) => Err(()),
     };
-    let (adult, notify, spoken) = match (choice("adult"), choice("notifications"), spoken) {
-        (Ok(None), Ok(None), Ok(None)) | (Err(()), ..) | (_, Err(()), _) | (.., Err(())) => {
-            return Err(Problem::new(
-                StatusCode::BAD_REQUEST,
-                "bad_request",
-                "Не указано, что изменить.",
-                "It is not said what to change.",
-            ))
-        }
-        (Ok(adult), Ok(notify), Ok(spoken)) => (adult, notify, spoken),
+    let wrong = |()| {
+        Problem::new(
+            StatusCode::BAD_REQUEST,
+            "bad_request",
+            "Не указано, что изменить.",
+            "It is not said what to change.",
+        )
     };
+    let adult = choice("adult").map_err(wrong)?;
+    let notify = choice("notifications").map_err(wrong)?;
+    let pictures = choice("pictures").map_err(wrong)?;
+    let spoken = spoken.map_err(wrong)?;
+    if adult.or(notify).or(pictures).is_none() && spoken.is_none() {
+        return Err(wrong(()));
+    }
     let load = named("load");
     ask(shared.clone(), move |follower| {
         // First what may be refused.
@@ -295,6 +300,9 @@ async fn change_settings(
             }
             (Some(yes), _) => follower.load_adult(yes)?,
             (None, _) => {}
+        }
+        if let Some(yes) = pictures {
+            follower.load_pictures(yes)?;
         }
         if let Some(spoken) = spoken {
             follower.speak(spoken)?;

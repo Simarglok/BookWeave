@@ -5,8 +5,9 @@
 
 use super::entities::{escape, squash};
 use super::pages::{self, word};
-use super::{chapter_name, clean, cover, identifier, Error, Lang, Options};
+use super::{chapter_name, clean, cover, identifier, media, Error, Options};
 use crate::work::Work;
+use std::collections::HashMap;
 use std::fmt::Write as _;
 use std::time::{SystemTime, UNIX_EPOCH};
 
@@ -39,33 +40,50 @@ struct Texts {
 }
 /// The pages with text. None as soon as they pass the limit together, before
 /// they fill the memory.
-fn texts(work: &Work, lang: Lang, copies: bool, limit: usize) -> Result<Option<Texts>, Error> {
+fn texts(work: &Work, look: pages::Look, limit: usize) -> Result<Option<Texts>, Error> {
     let mut left = limit;
     let mut fits = |page: &str| {
         let rest = left.checked_sub(page.len());
         left = rest.unwrap_or(0);
         rest.is_some()
     };
-    let about = pages::about(work, lang, copies);
+    let about = pages::about(work, look);
     if !fits(&about) {
         return Ok(None);
     }
     let mut chapters = vec![];
     for (i, c) in work.chapters.iter().enumerate() {
         let name = chapter_name(c).ok_or_else(|| Error::Work("a chapter ID".into()))?;
-        let page = pages::chapter(work, c, &name, lang, copies)
+        let page = pages::chapter(work, c, &name, look)
             .ok_or_else(|| Error::Work(format!("chapter {} has no text", i + 1)))?;
         if !fits(&page) {
             return Ok(None);
         }
         chapters.push(page);
     }
-    let end_notes = pages::end_notes(work, lang, copies);
+    let end_notes = pages::end_notes(work, look);
     Ok(end_notes.as_deref().is_none_or(fits).then_some(Texts {
         about,
         chapters,
         end_notes,
     }))
+}
+
+/// The file of each address, and the files with their names. What is the same
+/// picture at several addresses is in the book once.
+fn pictures(all: &[media::Illustration]) -> (media::Files, Vec<(String, &[u8])>) {
+    let mut names = media::Files::new();
+    let mut known: HashMap<&[u8], String> = HashMap::new();
+    let mut files = vec![];
+    for one in all {
+        let name = known.entry(&one.file).or_insert_with(|| {
+            files.push((one.name(), one.file.as_slice()));
+            one.name()
+        });
+        let ending = picture(&one.file).map_or("jpg", |p| p.0);
+        names.insert(one.address.clone(), format!("{name}.{ending}"));
+    }
+    (names, files)
 }
 
 /// All files of the book, except "mimetype", with their paths.
@@ -80,12 +98,18 @@ pub fn files_within(
     options: &Options,
     limit: usize,
 ) -> Result<Vec<(String, Vec<u8>)>, Error> {
-    let texts = match texts(work, options.lang, true, limit)? {
+    let lang = options.lang;
+    let (names, pictures) = pictures(options.illustrations);
+    let look = |copies| pages::Look {
+        lang,
+        copies,
+        files: &names,
+    };
+    let texts = match texts(work, look(true), limit)? {
         Some(texts) => Some(texts),
-        None => texts(work, options.lang, false, usize::MAX)?,
+        None => texts(work, look(false), usize::MAX)?,
     };
     let texts = texts.ok_or(Error::TooLarge)?;
-    let lang = options.lang;
     // Name, manifest ID, media type, properties, content.
     let mut files: Vec<(String, String, &str, &str, Vec<u8>)> = vec![];
     let mut spine: Vec<String> = vec![];
@@ -126,6 +150,10 @@ pub fn files_within(
         files.push((file.clone(), name.into(), XHTML, "", page.into_bytes()));
         toc.push((file, title.into()));
         spine.push(name.into());
+    }
+    for (name, file) in pictures {
+        let (ending, media) = picture(file).ok_or(Error::Picture)?;
+        files.push((format!("{name}.{ending}"), name, media, "", file.to_vec()));
     }
     files.push((
         "style.css".into(),

@@ -1,6 +1,9 @@
 //! Tests of cleaning and building. All texts are invented.
 
+mod pictures;
+
 use super::clean::{plain, Cleaner};
+use super::media::Files;
 use super::soup::Node;
 use super::*;
 use crate::work::{Series, Status};
@@ -9,7 +12,7 @@ use std::time::{Duration, UNIX_EPOCH};
 const LINK: &str = "https://site.example/works/7";
 
 fn clean(html: &str) -> String {
-    let [out] = Cleaner::new(LINK, Lang::En, true).page([html]);
+    let [out] = Cleaner::new(LINK, Lang::En, true, &Files::new()).page([html]);
     out
 }
 
@@ -29,6 +32,7 @@ pub fn options() -> Options<'static> {
         modified: UNIX_EPOCH + Duration::from_secs(1_798_329_600),
         // Not drawn: these tests build many books.
         cover: Some(PNG),
+        illustrations: &[],
     }
 }
 
@@ -449,7 +453,7 @@ fn a_book_past_the_limit_has_no_copies_of_formatting() {
 #[test]
 fn paragraphs_stay_apart_without_copies() {
     let html = "<p id=a align=center>one<object><div>two</div></object>three</p><p>four<object><div>five</div></object>six</p>";
-    let [out] = Cleaner::new(LINK, Lang::En, false).page([html]);
+    let [out] = Cleaner::new(LINK, Lang::En, false, &Files::new()).page([html]);
     assert_eq!(
         out,
         "<p id=\"u-a\">one</p><div>two</div><p>three</p><p>four</p><div>five</div><p>six</p>"
@@ -738,9 +742,13 @@ fn a_damaged_book_is_an_error() {
     expect(&edit(page, "<p>", "<p style=\"a:url(x)\">"), "style");
     expect(&edit(page, "<p>", "<script/><p>"), "script");
     expect(
-        &edit(page, "<p>", "<img src=\"https://e.example/\"/><p>"),
+        &edit(page, "<p>", "<img src=\"https://e.example/\" alt=\"\"/><p>"),
         "nowhere",
     );
+    let no_picture = "<img src=\"about.xhtml\" alt=\"\"/><p>";
+    expect(&edit(page, "<p>", no_picture), "nowhere");
+    let silent = "<img src=\"cover.png\"/><p>";
+    expect(&edit(page, "<p>", silent), "description");
     expect(&edit(page, "<p>", "<a href=\"#q\">x</a><p>"), "nowhere");
     expect(&edit("style.css", "body", "@import 'x';body"), "loads");
     expect(&edit("nav.xhtml", "chapter-103", "chapter-101"), "contents");
@@ -775,7 +783,8 @@ fn a_full_tree_keeps_its_text() {
         <dl><dt>q1<dd>r1</dl><tr><td>s1</td></tr><p>t1<a href=\"/w\"><div>u1</div>v1</a><p>w1";
     let all: String = ('a'..='w').map(|c| format!("{c}1")).collect();
     let page = |limit| {
-        let mut cleaner = Cleaner::new(LINK, Lang::En, true);
+        let files = Files::new();
+        let mut cleaner = Cleaner::new(LINK, Lang::En, true, &files);
         cleaner.limit = limit;
         let [out] = cleaner.page([html]);
         out
@@ -820,5 +829,17 @@ fn write_soup() {
             ..Chapter::default()
         })
         .collect();
-    std::fs::write(dir.join("soup.epub"), build(&w, &options()).unwrap()).unwrap();
+    // Half of them with a picture, the others with the link in its place.
+    let mut illustration = pictures::loaded(1, "i", 1);
+    for c in w.chapters.iter_mut().step_by(2) {
+        c.body = c.body.replace("//e.example/i", "https://e.example/2");
+    }
+    illustration.address = "https://e.example/2".into();
+    let cover = pictures::loaded(2, "cover", 2).file;
+    let options = Options {
+        illustrations: &[illustration],
+        cover: Some(&cover),
+        ..options()
+    };
+    std::fs::write(dir.join("soup.epub"), build(&w, &options).unwrap()).unwrap();
 }

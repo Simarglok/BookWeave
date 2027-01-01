@@ -15,11 +15,12 @@ fn two_works(folder: &Folder) -> Library {
         let first = version("The Lamp", &[("1", picture), ("2", "Two")]);
         library.save(&first, day(0)).unwrap();
         let picture = library.next_picture(day(1)).unwrap().unwrap();
-        library.keep_picture(&picture, &[1]).unwrap();
+        library.keep_picture(&picture, &[1], true).unwrap();
         assert!(library
-            .choose_cover("ao3", id, Some(picture.key), day(0))
+            .choose_cover("ao3", id, picture.cover, day(0))
             .unwrap());
-        let next = version("The Tide", &[("1", "Corrected"), ("3", "Three")]);
+        let text = "<img src=\"https://p.example/2.png\">Three";
+        let next = version("The Tide", &[("1", "Corrected"), ("3", text)]);
         library.save(&next, day(1)).unwrap();
         library.build_book("ao3", id, Lang::En).unwrap();
         let follow = Follow {

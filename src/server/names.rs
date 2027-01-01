@@ -88,6 +88,7 @@ mod tests {
                 loading: false,
                 changed: false,
             },
+            pictures: Default::default(),
         }
     }
 

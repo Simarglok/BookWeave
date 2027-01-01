@@ -1,6 +1,7 @@
 //! Tests of the library. All texts are invented; all folders are temporary.
 
 mod covers;
+mod illustrations;
 mod remove;
 
 use super::works::{reading_order, to_ms, write};
@@ -823,6 +824,7 @@ fn epub(work: &Work) -> Vec<u8> {
         lang: Lang::En,
         modified: day(0),
         cover: None,
+        illustrations: &[],
     };
     crate::book::build(work, &options).unwrap()
 }

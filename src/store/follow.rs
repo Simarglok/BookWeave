@@ -274,7 +274,7 @@ impl Library {
         Ok(value.optional()?)
     }
 
-    fn set(&mut self, name: &str, value: &str) -> Result<(), Error> {
+    pub(super) fn set(&mut self, name: &str, value: &str) -> Result<(), Error> {
         let sql = "INSERT OR REPLACE INTO settings (name, value) VALUES (?1, ?2)";
         self.db.execute(sql, [name, value])?;
         Ok(())

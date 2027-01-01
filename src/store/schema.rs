@@ -191,6 +191,30 @@ CREATE TABLE busy_sites (
 -- between them. One that vanishes from the site and comes back is not told again.
 ALTER TABLE follows ADD COLUMN announced TEXT NOT NULL DEFAULT '';
 ",
+    "
+-- The pictures in the texts of a work, for its book: illustrations.rs.
+CREATE TABLE illustrations (
+    key INTEGER PRIMARY KEY AUTOINCREMENT, -- never given out twice
+    work INTEGER NOT NULL REFERENCES works (key),
+    address TEXT NOT NULL,
+    position INTEGER NOT NULL, -- in the book
+    tries INTEGER NOT NULL, -- attempts that failed
+    asked_at INTEGER, -- the last attempt
+    due INTEGER, -- the next attempt not before; NULL: none before the next update
+    fresh INTEGER NOT NULL, -- 0 or 1: the first attempt is still to come
+    over INTEGER NOT NULL, -- 0 or 1: left out, the work has reached its limit
+    useless INTEGER NOT NULL DEFAULT 0, -- 0 or 1: the file came, and no book can have it
+    picture BLOB, -- JPEG, written by BookWeave; NULL: not loaded
+    UNIQUE (work, address)
+) STRICT;
+CREATE INDEX illustrations_address ON illustrations (address);
+CREATE TABLE illustrated (
+    work INTEGER PRIMARY KEY REFERENCES works (key),
+    more INTEGER NOT NULL, -- pictures beyond the limit, which have no row
+    build_at INTEGER, -- the book lacks pictures that are there: build it then
+    changed INTEGER NOT NULL -- 0 or 1: pictures have come into the book since the last download
+) STRICT;
+",
 ];
 
 fn number(db: &Connection, pragma: &str) -> Result<i64, Error> {

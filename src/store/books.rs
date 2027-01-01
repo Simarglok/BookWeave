@@ -6,9 +6,10 @@
 //! a stop at any moment leaves the old book or the new one, never a half.
 
 use super::works::to_ms;
-use super::{at, covers, Error, Library, Listed};
-use crate::book::{self, Lang, Options};
+use super::{at, covers, illustrations, Error, Library, Listed};
+use crate::book::{self, Illustration, Lang, Options};
 use crate::work::Work;
+use rusqlite::params;
 use std::fs::{self, File};
 use std::io::{self, Write};
 use std::path::{Path, PathBuf};
@@ -37,6 +38,31 @@ pub enum BookState {
     Missing,
 }
 
+/// Everything a book is built from, so that the library is free meanwhile.
+pub struct Draft {
+    /// Of the work in the database.
+    pub(super) key: i64,
+    pub(super) work: Work,
+    /// When this state of the work was saved.
+    pub(super) saved: SystemTime,
+    cover: Option<Vec<u8>>,
+    illustrations: Vec<Illustration>,
+    lang: Lang,
+}
+impl Draft {
+    pub fn build(&self) -> Result<Vec<u8>, Error> {
+        let picture = self.cover.as_deref();
+        let cover = picture.and_then(|p| book::cover(&self.work, Some(p)));
+        let options = Options {
+            lang: self.lang,
+            modified: SystemTime::now(),
+            cover: cover.as_deref(),
+            illustrations: &self.illustrations,
+        };
+        Ok(book::build(&self.work, &options)?)
+    }
+}
+
 impl Library {
     /// Where the book of a work is, or will be once it is built. The name has
     /// nothing of the title and never changes.
@@ -49,20 +75,32 @@ impl Library {
 
     /// Builds the book of a saved work and puts it in place.
     pub fn build_book(&self, site: &str, id: &str, lang: Lang) -> Result<(), Error> {
-        let Some(saved) = self.load(site, id)? else {
+        let Some(draft) = self.draft(site, id, lang)? else {
             return Ok(());
         };
-        let work = saved.work();
-        let picture = self.chosen_picture(site, id)?;
-        let cover = picture.and_then(|p| book::cover(&work, Some(&p)));
-        let options = Options {
-            lang,
-            modified: SystemTime::now(),
-            cover: cover.as_deref(),
-        };
-        let epub = book::build(&work, &options)?;
-        self.put_book(&work, saved.saved, &epub)?;
+        let epub = draft.build()?;
+        self.put_book(&draft.work, draft.saved, &epub)?;
+        illustrations::built(&self.db, draft.key)?;
         covers::built(&self.db, site, id)
+    }
+
+    /// The work as it is saved, with its pictures. None when there is none.
+    pub(super) fn draft(&self, site: &str, id: &str, lang: Lang) -> Result<Option<Draft>, Error> {
+        let Some(saved) = self.load(site, id)? else {
+            return Ok(None);
+        };
+        let sql = "SELECT key FROM works WHERE site = ?1 AND id = ?2";
+        let key = self
+            .db
+            .query_row(sql, params![site, id], |row| row.get(0))?;
+        Ok(Some(Draft {
+            key,
+            work: saved.work(),
+            saved: saved.saved,
+            cover: self.chosen_picture(site, id)?,
+            illustrations: illustrations::of(&self.db, key)?,
+            lang,
+        }))
     }
 
     /// Puts a book from [`book::build`] in the place of the old one. After an
@@ -107,7 +145,7 @@ impl Library {
         }
     }
 
-    fn newest_book(&self, work: &Listed) -> Result<(BookState, PathBuf), Error> {
+    pub(super) fn newest_book(&self, work: &Listed) -> Result<(BookState, PathBuf), Error> {
         let path = self.book_path(&work.site, &work.id)?;
         let new = with(&path, "new");
         if new.exists() {

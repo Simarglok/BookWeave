@@ -191,7 +191,7 @@ const ru = (t) => ({
         title: "Видят ли мои книги другие?",
         body: [
           "Сама программа и все ваши книги находятся на этом компьютере, а не в интернете. Открыть BookWeave с другого компьютера или с телефона нельзя.",
-          "Ваши книги может увидеть тот, кто пользуется этим компьютером под вашей учётной записью или управляет им как администратор. В интернете BookWeave обращается к AO3: проверяет и загружает работы, которые вы добавили. И ещё к GitHub, где он опубликован: при запуске и раз в день узнаёт, не вышла ли новая версия, а скачивает её, только когда вы нажмёте кнопку. О вас и ваших книгах он GitHub ничего не сообщает. Если автор поместил в начале работы картинку, BookWeave один раз скачивает её с того сайта, где она лежит: подробнее в ответе «Откуда у книги обложка?».",
+          "Ваши книги может увидеть тот, кто пользуется этим компьютером под вашей учётной записью или управляет им как администратор. В интернете BookWeave обращается к AO3: проверяет и загружает работы, которые вы добавили. И ещё к GitHub, где он опубликован: при запуске и раз в день узнаёт, не вышла ли новая версия, а скачивает её, только когда вы нажмёте кнопку. О вас и ваших книгах он GitHub ничего не сообщает. Если в работе есть картинки, BookWeave скачивает их с тех сайтов, где они лежат: подробнее в ответе «Почему в книге нет картинок или вместо них ссылки?».",
         ],
       },
       {
@@ -301,13 +301,25 @@ const ru = (t) => ({
         ],
       },
       {
+        id: "help-pictures",
+        title: "Почему в книге нет картинок или вместо них ссылки?",
+        body: [
+          "Картинки приходят позже текста. Книга готова сразу, и вместо картинок в ней пока описания и ссылки. Когда картинки загрузятся, BookWeave соберёт книгу ещё раз, сам.",
+          `Если книгу вы скачали раньше, картинок в вашем файле нет. У такой книги появится пометка «${t.pictures.changed}»: скачайте её ещё раз.`,
+          "Некоторые картинки загрузить нельзя: например, их уже удалили с сайта, где они лежали. Тогда в книге останутся описание и ссылка. Если дело в связи или в сайте картинки, BookWeave попробует ещё раз, когда вы обновите работу. Картинка, которая уже попала в книгу, останется в ней, даже если потом исчезнет с сайта.",
+          "В книге может быть не больше 300 картинок, и очень большие BookWeave уменьшает, чтобы книгу можно было отправить на читалку. Вместо движущейся картинки в книге будет неподвижная.",
+          "Картинки обычно лежат не на AO3, а на других сайтах, которые выбрал автор. BookWeave скачивает каждую один раз. Тот сайт видит, что картинку запросила программа BookWeave, и адрес вашего подключения к интернету, как при открытии любой страницы. Какую работу вы читаете и кто вы, BookWeave ему не сообщает.",
+          `Если вы не хотите, чтобы BookWeave обращался к этим сайтам, нажмите «${t.settings}» и снимите отметку «${t.pictures.load}». Картинки, которые уже есть в книгах, останутся.`,
+        ],
+      },
+      {
         id: "help-cover",
         title: "Откуда у книги обложка?",
         body: [
           "Если автор поместил картинку в самом начале первой главы, BookWeave предложит сделать её обложкой: покажет рядом картинку и свой рисунок, а вы выберете. Это бывает через несколько секунд после того, как книга готова. Широкая картинка войдёт в обложку целиком, на тёмном фоне.",
           `Передумать можно в любой момент: нажмите «${t.cover}» под названием книги. После выбора книга собирается заново, поэтому скачайте её ещё раз. Ваш выбор сохранится и после обновлений. Если автор потом поставит другую картинку, у книги появится пометка «${t.coverNew}».`,
           "Если картинки нет или она не загрузилась, обложку рисует сам BookWeave: название, автор и переплетённые нити на тёмном фоне. Цвет и узор у каждой работы свои и после обновлений не меняются.",
-          "Картинки авторов обычно лежат не на AO3, а на других сайтах. Чтобы показать картинку, BookWeave один раз скачивает её оттуда. Тот сайт видит, что картинку запросила программа BookWeave, и адрес вашего подключения к интернету, как при открытии любой страницы. Какую работу вы читаете и кто вы, BookWeave ему не сообщает.",
+          "В тексте книги эта картинка тоже останется, на том месте, где её поместил автор. Откуда BookWeave берёт картинки и как это выключить, написано в предыдущем ответе.",
           "Если название или имя автора написано, например, по-китайски или по-арабски, на рисунке BookWeave его не будет: таких букв у него нет. В самой книге всё останется как есть.",
           "У книг, собранных прежней версией BookWeave, обложки нет. Она появится, когда работа обновится или когда вы сами выберете обложку: после этого скачайте книгу ещё раз.",
         ],
@@ -373,8 +385,7 @@ const ru = (t) => ({
             list: [
               "добавлять работы с Фикбука;",
               "отслеживать серии, авторов и метки (теги) – только отдельные работы;",
-              "передавать книги в Calibre, программу для домашней библиотеки;",
-              "видеть в книге картинки: вместо них стоит описание и ссылка.",
+              "передавать книги в Calibre, программу для домашней библиотеки.",
             ],
           },
         ],
@@ -557,7 +568,7 @@ const en = (t) => ({
         title: "Can others see my books?",
         body: [
           "The program and all your books are on this computer, not on the internet. BookWeave cannot be opened from another computer or from a phone.",
-          "Your books can be seen by somebody who uses this computer with your user account or manages it as an administrator. On the internet BookWeave calls AO3, to check and load the works you have added. It also calls GitHub, where it is published: when it starts and once a day it asks whether a new version is out, and it downloads one only when you press the button. It tells GitHub nothing about you or your books. If the author has put a picture at the beginning of a work, BookWeave downloads it once from the site it is on: more under “Where does the cover of a book come from?”.",
+          "Your books can be seen by somebody who uses this computer with your user account or manages it as an administrator. On the internet BookWeave calls AO3, to check and load the works you have added. It also calls GitHub, where it is published: when it starts and once a day it asks whether a new version is out, and it downloads one only when you press the button. It tells GitHub nothing about you or your books. If a work has pictures, BookWeave downloads them from the sites they are on: more under “Why does the book have no pictures, or links instead?”.",
         ],
       },
       {
@@ -667,13 +678,25 @@ const en = (t) => ({
         ],
       },
       {
+        id: "help-pictures",
+        title: "Why does the book have no pictures, or links instead?",
+        body: [
+          "Pictures come later than the text. The book is ready at once, and for now it has descriptions and links in place of the pictures. When the pictures are there, BookWeave builds the book once more by itself.",
+          `If you downloaded the book before that, your file has no pictures. Such a book gets the mark “${t.pictures.changed}”: download it again.`,
+          "Some pictures cannot be loaded, for example because they were deleted from the site they were on. Then the description and the link stay in the book. If the connection or the picture’s site is to blame, BookWeave tries again when you update the work. A picture that is in the book stays there, even if it vanishes from its site later.",
+          "A book can have at most 300 pictures, and BookWeave makes very large ones smaller, so that the book can be sent to an e-reader. In place of a moving picture the book has a still one.",
+          "Pictures are usually not on AO3 but on other sites that the author has chosen. BookWeave downloads each one once. That site sees that the program BookWeave has asked for the picture, and the address of your internet connection, as with any page you open. BookWeave does not tell it which work you read or who you are.",
+          `If you do not want BookWeave to call these sites, press “${t.settings}” and clear “${t.pictures.load}”. The pictures already in your books stay.`,
+        ],
+      },
+      {
         id: "help-cover",
         title: "Where does the cover of a book come from?",
         body: [
           "If the author has put a picture at the very beginning of the first chapter, BookWeave offers it as the cover: it shows the picture beside its own drawing, and you choose. This happens a few seconds after the book is ready. A wide picture is put on the cover as a whole, on a dark ground.",
           `You can change your mind at any time: press “${t.cover}” below the title of the book. After your choice the book is built anew, so download it again. Your choice stays after updates. If the author puts another picture there later, the book gets the mark “${t.coverNew}”.`,
           "If there is no picture, or it could not be loaded, BookWeave draws the cover itself: the title, the author and interwoven threads on a dark ground. Each work has its own colour and pattern, and they stay the same after updates.",
-          "Authors usually keep their pictures not on AO3 but on other sites. To show a picture, BookWeave downloads it from there once. That site sees that the program BookWeave has asked for the picture, and the address of your internet connection, as with any page you open. BookWeave does not tell it which work you read or who you are.",
+          "The picture also stays in the text of the book, where the author has put it. Where BookWeave gets pictures from, and how to switch this off, is in the answer before this one.",
           "A title or a name written in Chinese or Arabic, for example, is missing on BookWeave’s drawing, because it does not have those letters. In the book itself everything stays as it is.",
           "Books made by an earlier version of BookWeave have no cover. They get one when the work is updated or when you choose a cover yourself: download the book again after that.",
         ],
@@ -739,8 +762,7 @@ const en = (t) => ({
             list: [
               "add works from Ficbook;",
               "follow series, authors or tags, only single works;",
-              "hand books over to Calibre, a program for a library at home;",
-              "see pictures in the book: a description and a link stand in their place.",
+              "hand books over to Calibre, a program for a library at home.",
             ],
           },
         ],

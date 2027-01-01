@@ -105,6 +105,7 @@ pub fn follow(
                     why: format!("HTTP {status}"),
                     again: Some(Duration::from_secs(wait.min(LONGEST))),
                     busy: matches!(status, 429 | 503),
+                    useless: false,
                 });
             }
             _ => return Err(Trouble::lasting(&format!("HTTP {status}"))),
@@ -120,7 +121,7 @@ fn body(answer: Response<Body>, size: u64) -> Result<Vec<u8>, Trouble> {
     from.read_to_end(&mut data)
         .map_err(|_| Trouble::passing("the answer broke off"))?;
     if data.len() as u64 > size {
-        return Err(Trouble::lasting("too large"));
+        return Err(Trouble::useless("too large"));
     }
     Ok(data)
 }

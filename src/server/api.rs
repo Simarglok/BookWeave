@@ -250,6 +250,7 @@ pub fn work_json(library: &Library, work: &Listed, lang: Lang) -> Result<Value, 
         "saved": timestamp(work.saved),
         "news": news_json(&work.news),
         "cover": covers::cover_json(&work.cover),
+        "pictures": covers::pictures_json(&work.pictures),
         "book": book,
         "file": file,
     }))

@@ -1,6 +1,6 @@
 //! The pictures an author offers as the cover of a work, and the reader's
 //! choice. Which addresses these are is found here, when a work is saved;
-//! `crate::pictures::covers` loads them.
+//! `crate::pictures::loader` loads them.
 //!
 //! In `pictures`, each address of a work is asked for once. `position` is its
 //! place in the first chapter, NULL when it does not stand there any more: then
@@ -12,13 +12,12 @@
 //! ("Threads"). `asked`: the question has come up by itself once, or the work
 //! had no pictures at first. `changed`: since the book was last downloaded.
 
-use super::works::{from_ms, to_ms};
+use super::loading::{loads_pictures, nobody_waits};
+use super::works::to_ms;
 use super::{Error, Library};
 use crate::book::{self, Offered};
 use rusqlite::{params, Connection, OptionalExtension, TransactionBehavior};
-use std::collections::HashMap;
-use std::sync::{Arc, Condvar, Mutex, PoisonError};
-use std::time::{Duration, SystemTime};
+use std::time::SystemTime;
 
 /// How the choice of a cover stands.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -61,39 +60,6 @@ pub struct Picture {
     pub new: bool,
 }
 
-/// The next picture to load.
-#[derive(Clone, Debug, PartialEq)]
-pub struct Wanted {
-    pub key: i64,
-    pub address: String,
-    /// Attempts that failed.
-    pub tries: u32,
-    /// Not before this time, also because of its site.
-    pub due: SystemTime,
-    /// So many times in a row the site has said that it is busy.
-    pub refusals: u32,
-}
-
-/// Wakes who loads the pictures when there may be something to load, or when
-/// the library is closed.
-#[derive(Default)]
-pub struct Bell {
-    rung: Mutex<bool>,
-    changed: Condvar,
-}
-impl Bell {
-    pub(super) fn ring(&self) {
-        *self.rung.lock().unwrap_or_else(PoisonError::into_inner) = true;
-        self.changed.notify_all();
-    }
-    /// Until it rings or has rung since the last call, at most for this time.
-    pub fn wait(&self, time: Duration) {
-        let rung = self.rung.lock().unwrap_or_else(PoisonError::into_inner);
-        let waited = self.changed.wait_timeout_while(rung, time, |rung| !*rung);
-        *waited.unwrap_or_else(PoisonError::into_inner).0 = false;
-    }
-}
-
 /// Takes note of the pictures the first chapter begins with. A part of each
 /// saving.
 pub(super) fn find(db: &Connection, work: i64, now: i64) -> Result<(), Error> {
@@ -130,38 +96,6 @@ pub(super) fn find(db: &Connection, work: i64, now: i64) -> Result<(), Error> {
         moved(db, twin, picture)?;
     }
     tidy(db, work)
-}
-
-/// Host, until when it is left alone, and how often it has refused. Without
-/// what is long past, and what only a wrong clock can have written.
-fn busy_sites(db: &Connection, now: i64) -> Result<HashMap<String, (i64, u32)>, Error> {
-    const DAY: i64 = 24 * 60 * 60 * 1000;
-    let sql = "SELECT host, until, refusals FROM busy_sites WHERE until BETWEEN ?1 AND ?2";
-    let mut rows = db.prepare(sql)?;
-    let rows = rows.query_map([now - 30 * DAY, now + 14 * DAY], |row| {
-        Ok((row.get(0)?, (row.get(1)?, row.get(2)?)))
-    })?;
-    Ok(rows.collect::<Result<_, _>>()?)
-}
-
-/// The reader is asked without the pictures of busy sites.
-fn nobody_waits(db: &Connection, now: i64) -> Result<(), Error> {
-    let mut busy = busy_sites(db, now)?;
-    busy.retain(|_, (until, _)| *until > now);
-    if busy.is_empty() {
-        return Ok(());
-    }
-    let fresh: Vec<(i64, String)> = {
-        let mut rows = db.prepare("SELECT key, address FROM pictures WHERE fresh")?;
-        let rows = rows.query_map([], |row| Ok((row.get(0)?, row.get(1)?)))?;
-        rows.collect::<Result<_, _>>()?
-    };
-    for (key, address) in fresh {
-        if host(&address).is_some_and(|host| busy.contains_key(&host)) {
-            db.execute("UPDATE pictures SET fresh = 0 WHERE key = ?1", [key])?;
-        }
-    }
-    Ok(())
 }
 
 /// The row with the picture takes the place of the other one.
@@ -216,6 +150,7 @@ pub(super) fn state(db: &Connection, work: i64) -> Result<CoverState, Error> {
     let (there, new, loading): (u32, u32, u32) = db.query_row(sql, [work], |row| {
         Ok((row.get(0)?, row.get(1)?, row.get(2)?))
     })?;
+    let loading = if loads_pictures(db)? { loading } else { 0 };
     let offer = match (there, asked) {
         (0, _) => Offer::Nothing,
         (_, false) if loading == 0 => Offer::Ask,
@@ -228,6 +163,41 @@ pub(super) fn state(db: &Connection, work: i64) -> Result<CoverState, Error> {
         loading: loading > 0,
         changed,
     })
+}
+
+/// The attempt has brought nothing.
+pub(super) fn failed(db: &Connection, key: i64) -> Result<(), Error> {
+    let sql = "UPDATE pictures SET fresh = 0 WHERE key = ?1 RETURNING work";
+    let work = db.query_row(sql, [key], |row| row.get(0)).optional()?;
+    work.map_or(Ok(()), |work| tidy(db, work))
+}
+
+/// The picture has come.
+pub(super) fn keep(db: &Connection, key: i64, picture: &[u8]) -> Result<(), Error> {
+    let sql = "SELECT work FROM pictures WHERE key = ?1";
+    let row = db.query_row(sql, [key], |row| row.get::<_, i64>(0));
+    let Some(work) = row.optional()? else {
+        return Ok(());
+    };
+    let sql = "SELECT key, position FROM pictures
+        WHERE work = ?1 AND picture = ?2 ORDER BY position IS NOT NULL LIMIT 1";
+    let same = db.query_row(sql, params![work, picture], |row| {
+        Ok((row.get::<_, i64>(0)?, row.get::<_, Option<i64>>(1)?))
+    });
+    match same.optional()? {
+        None => {
+            let sql = "UPDATE pictures SET picture = ?2, due = NULL, fresh = 0 WHERE key = ?1";
+            db.execute(sql, params![key, picture])?;
+        }
+        // It only has another address now. The reader knows it.
+        Some((old, None)) => moved(db, key, old)?,
+        // Twice in the chapter: once is enough.
+        Some((twin, Some(_))) => {
+            let sql = "UPDATE pictures SET twin = ?2, due = NULL, fresh = 0 WHERE key = ?1";
+            db.execute(sql, [key, twin])?;
+        }
+    }
+    tidy(db, work)
 }
 
 /// The reader has the book with its cover of now. True if that was another one
@@ -247,125 +217,6 @@ pub(super) fn built(db: &Connection, site: &str, id: &str) -> Result<(), Error> 
 }
 
 impl Library {
-    pub(crate) fn bell(&self) -> Arc<Bell> {
-        self.bell.clone()
-    }
-
-    /// The one that is due first, perhaps later than now.
-    pub fn next_picture(&self, now: SystemTime) -> Result<Option<Wanted>, Error> {
-        let busy = busy_sites(&self.db, to_ms(now))?;
-        let sql = "SELECT key, address, tries, due FROM pictures
-            WHERE picture IS NULL AND due IS NOT NULL AND position IS NOT NULL";
-        let mut rows = self.db.prepare(sql)?;
-        let rows = rows.query_map([], |row| {
-            let address: String = row.get(1)?;
-            let (until, refusals) = host(&address)
-                .and_then(|host| busy.get(&host).copied())
-                .unwrap_or((i64::MIN, 0));
-            let due = until.max(row.get(3)?);
-            let wanted = Wanted {
-                key: row.get(0)?,
-                address,
-                tries: row.get(2)?,
-                due: from_ms(due),
-                refusals,
-            };
-            Ok(((due, wanted.key), wanted))
-        })?;
-        let all: Vec<_> = rows.collect::<Result<_, _>>()?;
-        Ok(all.into_iter().min_by_key(|(order, _)| *order).map(|w| w.1))
-    }
-
-    /// The file is there and is about to be looked at: an attempt, whatever
-    /// happens now. If nothing more is heard of it, the next one is at `again`.
-    pub fn picture_came(
-        &mut self,
-        wanted: &Wanted,
-        again: Option<SystemTime>,
-    ) -> Result<(), Error> {
-        let sql = "UPDATE pictures SET tries = ?2, due = ?3 WHERE key = ?1";
-        let again = again.map(to_ms);
-        self.db
-            .execute(sql, params![wanted.key, wanted.tries + 1, again])?;
-        self.site_answers(wanted)
-    }
-
-    /// The site is not busy any more.
-    pub fn site_answers(&mut self, wanted: &Wanted) -> Result<(), Error> {
-        let sql = "DELETE FROM busy_sites WHERE host = ?1";
-        self.db.execute(sql, [host(&wanted.address)])?;
-        Ok(())
-    }
-
-    /// Nothing has come of [`Library::next_picture`]. None: no other attempt.
-    pub fn no_picture(&mut self, wanted: &Wanted, again: Option<SystemTime>) -> Result<(), Error> {
-        let change = self
-            .db
-            .transaction_with_behavior(TransactionBehavior::Immediate)?;
-        let sql = "UPDATE pictures SET tries = ?2, due = ?3, fresh = 0 WHERE key = ?1
-            RETURNING work";
-        let row = params![wanted.key, wanted.tries + 1, again.map(to_ms)];
-        let work = change.query_row(sql, row, |row| row.get(0)).optional()?;
-        if let Some(work) = work {
-            tidy(&change, work)?;
-        }
-        Ok(change.commit()?)
-    }
-
-    /// The site of this picture is busy: nothing from it before this time,
-    /// also for works that are saved meanwhile.
-    pub fn leave_alone(
-        &mut self,
-        wanted: &Wanted,
-        until: SystemTime,
-        now: SystemTime,
-    ) -> Result<(), Error> {
-        let Some(host) = host(&wanted.address) else {
-            return Ok(());
-        };
-        let change = self
-            .db
-            .transaction_with_behavior(TransactionBehavior::Immediate)?;
-        let sql = "INSERT OR REPLACE INTO busy_sites (host, until, refusals) VALUES (?1, ?2, ?3)";
-        change.execute(sql, params![host, to_ms(until), wanted.refusals + 1])?;
-        nobody_waits(&change, to_ms(now))?;
-        Ok(change.commit()?)
-    }
-
-    /// The picture as `crate::pictures` has written it anew. Nothing happens
-    /// when the work or the picture in it is gone meanwhile.
-    pub fn keep_picture(&mut self, wanted: &Wanted, picture: &[u8]) -> Result<(), Error> {
-        let key = wanted.key;
-        let change = self
-            .db
-            .transaction_with_behavior(TransactionBehavior::Immediate)?;
-        let sql = "SELECT work FROM pictures WHERE key = ?1";
-        let row = change.query_row(sql, [key], |row| row.get::<_, i64>(0));
-        let Some(work) = row.optional()? else {
-            return Ok(());
-        };
-        let sql = "SELECT key, position FROM pictures
-            WHERE work = ?1 AND picture = ?2 ORDER BY position IS NOT NULL LIMIT 1";
-        let same = change.query_row(sql, params![work, picture], |row| {
-            Ok((row.get::<_, i64>(0)?, row.get::<_, Option<i64>>(1)?))
-        });
-        match same.optional()? {
-            None => {
-                let sql = "UPDATE pictures SET picture = ?2, due = NULL, fresh = 0 WHERE key = ?1";
-                change.execute(sql, params![key, picture])?;
-            }
-            // It only has another address now. The reader knows it.
-            Some((old, None)) => moved(&change, key, old)?,
-            // Twice in the chapter: once is enough.
-            Some((twin, Some(_))) => {
-                let sql = "UPDATE pictures SET twin = ?2, due = NULL, fresh = 0 WHERE key = ?1";
-                change.execute(sql, [key, twin])?;
-            }
-        }
-        tidy(&change, work)?;
-        Ok(change.commit()?)
-    }
-
     /// None when there is no such work.
     pub fn covers(&self, site: &str, id: &str) -> Result<Option<Covers>, Error> {
         let Some((work, chosen)) = chosen(&self.db, site, id)? else {
@@ -489,9 +340,4 @@ fn seen(db: &Connection, work: i64, keys: &[i64]) -> Result<(), Error> {
         db.execute(sql, [work, *key])?;
     }
     Ok(())
-}
-
-fn host(address: &str) -> Option<String> {
-    let url = url::Url::parse(address).ok()?;
-    url.host_str().map(Into::into)
 }
