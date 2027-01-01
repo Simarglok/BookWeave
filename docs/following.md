@@ -48,7 +48,7 @@ The list the page asks for from time to time comes from the database, never from
 
 ## In the background
 
-The page may be closed, the program has to run. All waits look at the clock at least once a minute, so after sleep they go on within a minute. macOS may slow the timers of programs without a window (App Nap): the program with the icon asks it not to, which does not keep the Mac awake (`src/tray/macos.rs`). A Mac or PC that sleeps checks nothing.
+The window may be closed, the program has to run. All waits look at the clock at least once a minute, so after sleep they go on within a minute. macOS may slow the timers of programs without an open window (App Nap): the program with the icon asks it not to, which does not keep the Mac awake (`src/tray/macos.rs`). A Mac or PC that sleeps checks nothing.
 
 ## Trying it without the site
 

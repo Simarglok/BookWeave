@@ -8,7 +8,7 @@ mod tray;
 use bookweave::book::Lang;
 use std::process::ExitCode;
 
-/// Starts BookWeave without the icon.
+/// Starts BookWeave without the icon and the window.
 const NO_ICON: &str = "--no-icon";
 
 fn main() -> ExitCode {

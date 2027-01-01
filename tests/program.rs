@@ -24,7 +24,7 @@ impl Drop for Program {
 fn program(folder: &Path) -> Command {
     let mut command = Command::new(env!("CARGO_BIN_EXE_bookweave"));
     command
-        // Without it the icon appears and the browser opens.
+        // Without it the icon appears and the window opens.
         .arg("--no-icon")
         .env("BOOKWEAVE_DATA", folder)
         .env("LC_ALL", "ru_RU.UTF-8");

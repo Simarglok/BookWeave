@@ -6,7 +6,7 @@
 
 BookWeave is a macOS and Windows application for fiction that is published chapter by chapter. You follow a work, and BookWeave keeps one EPUB of it up to date: all chapters, a table of contents, a cover and full metadata.
 
-> **Status: early development.** There is no released version and no download yet. This page describes the plan for the first one. What works so far, [built from source](#build-from-source): an icon in the menu bar of macOS or beside the clock on Windows, and a web interface in your own browser, served by the program on your computer. Add a work from the Archive of Our Own by its link or as a downloaded file, follow it, see what is new on the site and in the book, update by a button, download the EPUB. How to use it, and answers to questions, are in the program itself, under "Help". Ficbook, Calibre, and following tags and series do not work yet. A Docker image is planned for later. Also planned for later is a browser extension that hands the open page of the Archive of Our Own over to BookWeave with one press.
+> **Status: early development.** There is no released version and no download yet. This page describes the plan for the first one. What works so far, [built from source](#build-from-source): an icon in the menu bar of macOS or beside the clock on Windows, and a window with your books. Add a work from the Archive of Our Own by its link or as a downloaded file, follow it, see what is new on the site and in the book, update by a button, download the EPUB. How to use it, and answers to questions, are in the program itself, under "Help". Ficbook, Calibre, and following tags and series do not work yet. A Docker image is planned for later. Also planned for later is a browser extension that hands the open page of the Archive of Our Own over to BookWeave with one press.
 
 ## How it will work
 
@@ -46,7 +46,7 @@ The packages carry no paid signature, so the system does not know who made them 
 3. Open BookWeave from the Applications folder. macOS refuses to open it; close the message without moving the application to the Trash.
 4. Open Apple menu > System Settings > Privacy & Security, scroll down to Security and click Open Anyway. The button is there for about an hour after step 3. Confirm, and enter your login password if macOS asks for it. ([Apple's page](https://support.apple.com/guide/mac-help/mh40616/mac))
 
-From then on it opens like any other application. Its icon is in the menu bar, not in the Dock.
+From then on it opens like any other application. Its icon stays in the menu bar; in the Dock you see it only while its window is open.
 
 **Windows**
 
@@ -56,9 +56,9 @@ From then on it opens like any other application. Its icon is in the menu bar, n
 
 On Windows 11 with Smart App Control turned on, BookWeave does not start: Windows blocks programs without a signature there and [has no exception for a single one](https://support.microsoft.com/en-us/windows/smart-app-control-frequently-asked-questions-285ea03d-fa88-4d56-882e-6698afdb7003). We do not advise turning that protection off for BookWeave.
 
-The icon is beside the clock, perhaps behind the arrow for hidden icons.
+The icon is beside the clock, perhaps behind the arrow for hidden icons. The window needs Microsoft's [WebView2](https://developer.microsoft.com/microsoft-edge/webview2), which Windows 11 and most computers with Windows 10 have. Without it BookWeave opens in your browser.
 
-**Start with the computer.** Off at first. Choose "Start with the computer" in the menu of the icon; a tick shows that it is on, and the same entry turns it off. BookWeave then starts when you log in, shows only its icon and opens no page. This is for your user account alone. On a Mac it needs macOS 13 or newer, and BookWeave has to be in the Applications folder. You can also switch it off in the settings of the system: on macOS under General > Login Items, on Windows under Apps > Startup. If BookWeave says that it is switched off in the settings, it can be switched on again only there. After moving BookWeave on Windows, open it once yourself, so that Windows learns the new place.
+**Start with the computer.** Off at first. Choose "Start with the computer" in the menu of the icon; a tick shows that it is on, and the same entry turns it off. BookWeave then starts when you log in, shows only its icon and opens no window. This is for your user account alone. On a Mac it needs macOS 13 or newer, and BookWeave has to be in the Applications folder. You can also switch it off in the settings of the system: on macOS under General > Login Items, on Windows under Apps > Startup. If BookWeave says that it is switched off in the settings, it can be switched on again only there. After moving BookWeave on Windows, open it once yourself, so that Windows learns the new place.
 
 **Update.** Quit BookWeave in the menu of its icon. On a Mac open the new file, drag BookWeave onto the Applications folder again, choose Replace and eject the disk. On Windows replace the folder `BookWeave` with the new one. Works, books and settings stay. The system may warn once more. BookWeave does not update itself.
 
@@ -71,7 +71,7 @@ Without a copy, deleting this folder deletes the saved works for good, also chap
 
 ## Build from source
 
-Install Git and [Rust](https://rustup.rs/) 1.94 or newer. On macOS and Windows the program shows an icon in the menu bar or beside the clock and opens its page in your browser; the menu of the icon opens the page again and quits the program. With `--no-icon`, and always on Linux, it runs in the terminal instead: it prints an address for the browser, and `Ctrl+C` stops it. A Windows terminal does not wait for `bookweave.exe` when you start it directly; `cargo run --locked -- --no-icon` waits. The page takes links to works on the Archive of Our Own and files downloaded from there, and gives the books. BookWeave asks the site for one page at a time, with pauses; when the site is busy, loading a work can take hours. You can close the page meanwhile, but the program has to keep running. Works for adults are loaded only after you have allowed it in the settings; works for registered users only come as files. Other programs can use the [API](docs/api.md). The environment variable `BOOKWEAVE_DATA` names another folder for its data.
+Install Git and [Rust](https://rustup.rs/) 1.94 or newer. On macOS and Windows the program shows an icon in the menu bar or beside the clock and opens its window; closing the window leaves the program running, and the menu of the icon opens it again and quits the program. With `--no-icon`, and always on Linux, it runs in the terminal instead: it prints an address for the browser, and `Ctrl+C` stops it. A Windows terminal does not wait for `bookweave.exe` when you start it directly; `cargo run --locked -- --no-icon` waits. The page takes links to works on the Archive of Our Own and files downloaded from there, and gives the books. BookWeave asks the site for one page at a time, with pauses; when the site is busy, loading a work can take hours. You can close the window meanwhile, but the program has to keep running. Works for adults are loaded only after you have allowed it in the settings; works for registered users only come as files. Other programs can use the [API](docs/api.md). The environment variable `BOOKWEAVE_DATA` names another folder for its data.
 
 ```sh
 git clone https://github.com/Simarglok/BookWeave.git
@@ -88,7 +88,7 @@ cargo run --locked
 
 BookWeave – приложение для macOS и Windows, которое собирает книги, выходящие по главам. Вы подписываетесь на работу, а BookWeave поддерживает один актуальный EPUB: все главы, оглавление, обложка и метаданные.
 
-> **Проект в начале разработки.** Выпущенной версии пока нет, скачать её нельзя; ниже описан план первой. Пока работает [сборка из исходного кода](#build-from-source): значок в строке меню macOS или у часов Windows и страница в вашем браузере, которую программа предоставляет на вашем компьютере. С параметром `--no-icon`, а на Linux всегда, программа работает в терминале. Уже можно добавить работу с Archive of Our Own по ссылке или скачанным файлом, отслеживать её, видеть, что нового на сайте и в книге, обновлять кнопкой и скачивать EPUB. Инструкция и ответы на вопросы есть в самой программе: кнопка «Помощь». Если сайт занят, загрузка может длиться часами: страницу можно закрыть, но программа должна работать. Работы для взрослых загружаются только после разрешения в настройках, работы для зарегистрированных пользователей добавляются только файлом. Ficbook, Calibre и подписки на теги и серии пока не работают. Образ Docker планируется позже. Также позже планируется расширение для браузера, которое одним нажатием передаёт в BookWeave открытую страницу Archive of Our Own.
+> **Проект в начале разработки.** Выпущенной версии пока нет, скачать её нельзя; ниже описан план первой. Пока работает [сборка из исходного кода](#build-from-source): значок в строке меню macOS или у часов Windows и окно с вашими книгами. С параметром `--no-icon`, а на Linux всегда, программа работает в терминале. Уже можно добавить работу с Archive of Our Own по ссылке или скачанным файлом, отслеживать её, видеть, что нового на сайте и в книге, обновлять кнопкой и скачивать EPUB. Инструкция и ответы на вопросы есть в самой программе: кнопка «Помощь». Если сайт занят, загрузка может длиться часами: окно можно закрыть, но программа должна работать. Работы для взрослых загружаются только после разрешения в настройках, работы для зарегистрированных пользователей добавляются только файлом. Ficbook, Calibre и подписки на теги и серии пока не работают. Образ Docker планируется позже. Также позже планируется расширение для браузера, которое одним нажатием передаёт в BookWeave открытую страницу Archive of Our Own.
 
 ### Как это будет работать
 
@@ -114,7 +114,7 @@ BookWeave – приложение для macOS и Windows, которое со�
 3. Откройте BookWeave из папки «Программы». macOS откажется его открыть; закройте сообщение, не перемещая приложение в Корзину.
 4. Откройте меню Apple > «Системные настройки» > «Конфиденциальность и безопасность», прокрутите вниз до раздела «Безопасность» и нажмите «Все равно открыть». Кнопка видна примерно час после шага 3. Подтвердите и, если macOS попросит, введите пароль для входа. ([Страница Apple](https://support.apple.com/ru-ru/guide/mac-help/mh40616/mac))
 
-Дальше приложение открывается как любое другое. Его значок находится в строке меню, а не в Dock.
+Дальше приложение открывается как любое другое. Его значок остаётся в строке меню, а в Dock BookWeave виден, только пока открыто его окно.
 
 **Windows**
 
@@ -124,9 +124,9 @@ BookWeave – приложение для macOS и Windows, которое со�
 
 Если в Windows 11 включено интеллектуальное управление приложениями, BookWeave не запустится: Windows блокирует там программы без подписи, и [исключений для отдельных программ нет](https://support.microsoft.com/ru-ru/windows/smart-app-control-frequently-asked-questions-285ea03d-fa88-4d56-882e-6698afdb7003). Отключать эту защиту ради BookWeave мы не советуем.
 
-Значок находится у часов, возможно, за стрелкой скрытых значков.
+Значок находится у часов, возможно, за стрелкой скрытых значков. Окну нужен компонент Microsoft [WebView2](https://developer.microsoft.com/microsoft-edge/webview2): он есть в Windows 11 и на большинстве компьютеров с Windows 10. Без него BookWeave откроется в браузере.
 
-**Запуск вместе с компьютером.** Сначала выключен. Выберите в меню значка «Запускать вместе с компьютером»: галочка показывает, что запуск включён, тот же пункт его выключает. После этого BookWeave запускается при входе в систему, показывает только значок и не открывает страницу. Настройка действует только для вашей учётной записи. На Mac нужна macOS 13 или новее, а BookWeave должен лежать в папке «Программы». Выключить запуск можно и в настройках системы: в macOS – «Основные» > «Объекты входа», в Windows – «Приложения» > «Автозагрузка». Если BookWeave сообщает, что запуск выключен в настройках системы, включить его снова можно только там. Если вы перенесли BookWeave в Windows в другую папку, один раз откройте его сами, чтобы Windows узнала новое место.
+**Запуск вместе с компьютером.** Сначала выключен. Выберите в меню значка «Запускать вместе с компьютером»: галочка показывает, что запуск включён, тот же пункт его выключает. После этого BookWeave запускается при входе в систему, показывает только значок и не открывает окно. Настройка действует только для вашей учётной записи. На Mac нужна macOS 13 или новее, а BookWeave должен лежать в папке «Программы». Выключить запуск можно и в настройках системы: в macOS – «Основные» > «Объекты входа», в Windows – «Приложения» > «Автозагрузка». Если BookWeave сообщает, что запуск выключен в настройках системы, включить его снова можно только там. Если вы перенесли BookWeave в Windows в другую папку, один раз откройте его сами, чтобы Windows узнала новое место.
 
 **Обновление.** Завершите BookWeave через меню значка. На Mac откройте новый файл, снова перетащите BookWeave на папку «Программы», выберите «Заменить» и извлеките диск. На Windows замените папку `BookWeave` новой. Работы, книги и настройки сохранятся. Система может предупредить ещё раз. Сам BookWeave не обновляется.
 
