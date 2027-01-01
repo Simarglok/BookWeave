@@ -185,10 +185,15 @@ def make_app(version, folder, built_program, bundle=BUNDLE):
 
 def make_image(content, goal):
     (content / "Applications").symlink_to("/Applications")
-    # With the usual level of compression `hdiutil` does not recognise its own image when the content has
-    # certain sizes: "corrupt image", each time anew (#88). This level also makes it smaller.
-    hdiutil("create", "-volname", "BookWeave", "-srcfolder", content, "-fs", "HFS+", "-format", "UDZO",
-            "-imagekey", "zlib-level=9", "-ov", goal)
+    # `hdiutil` cannot read some of its own images: "corrupt image", with the same content each time (#88).
+    # Another level of compression helps.
+    for level in (9, 1):
+        hdiutil("create", "-volname", "BookWeave", "-srcfolder", content, "-fs", "HFS+", "-format", "UDZO",
+                "-imagekey", f"zlib-level={level}", "-ov", goal)
+        if not subprocess.run(["hdiutil", "verify", "-quiet", goal]).returncode:
+            return
+        print(f"hdiutil cannot read its own image, made with level {level}")
+    raise RuntimeError("no readable disk image")
 
 
 def make_mac(version, folder, goal):
