@@ -35,15 +35,16 @@ When chapter 13 comes out, your library still has one book, now with chapters 1�
 
 *There is nothing to download yet. These steps apply from the first beta on; its files will be on the [releases page](https://github.com/Simarglok/BookWeave/releases).*
 
-BookWeave comes as a ZIP file, without an installer: `…-macos-arm64.zip` for a Mac with Apple silicon (M1 or newer), `…-windows-x64.zip` for Windows on an Intel or AMD processor. There is no package for Macs with an Intel processor.
+BookWeave has no installer. The file for a Mac with Apple silicon (M1 or newer) is the disk image `…-macos-arm64.dmg`, the one for Windows on an Intel or AMD processor is `…-windows-x64.zip`. There is no package for Macs with an Intel processor.
 
 The packages carry no paid signature, so the system does not know who made them and warns at the first start. Open BookWeave only if you downloaded it from the releases page. The SHA-256 of each file is there too.
 
 **macOS**
 
-1. Open the ZIP file and move BookWeave to the Applications folder.
-2. Open BookWeave. macOS refuses to open it; close the message without moving the application to the Trash.
-3. Open Apple menu > System Settings > Privacy & Security, scroll down to Security and click Open Anyway. The button is there for about an hour after step 2. Confirm, and enter your login password if macOS asks for it. ([Apple's page](https://support.apple.com/guide/mac-help/mh40616/mac))
+1. Open the downloaded file. In the window that appears, drag BookWeave onto the Applications folder.
+2. Close the window and eject the BookWeave disk: click ⏏ beside its name in the sidebar of the Finder. You can delete the downloaded file now.
+3. Open BookWeave from the Applications folder. macOS refuses to open it; close the message without moving the application to the Trash.
+4. Open Apple menu > System Settings > Privacy & Security, scroll down to Security and click Open Anyway. The button is there for about an hour after step 3. Confirm, and enter your login password if macOS asks for it. ([Apple's page](https://support.apple.com/guide/mac-help/mh40616/mac))
 
 From then on it opens like any other application. Its icon is in the menu bar, not in the Dock.
 
@@ -59,7 +60,7 @@ The icon is beside the clock, perhaps behind the arrow for hidden icons.
 
 **Start with the computer.** Off at first. Choose "Start with the computer" in the menu of the icon; a tick shows that it is on, and the same entry turns it off. BookWeave then starts when you log in, shows only its icon and opens no page. This is for your user account alone. On a Mac it needs macOS 13 or newer, and BookWeave has to be in the Applications folder. You can also switch it off in the settings of the system: on macOS under General > Login Items, on Windows under Apps > Startup. If BookWeave says that it is switched off in the settings, it can be switched on again only there. After moving BookWeave on Windows, open it once yourself, so that Windows learns the new place.
 
-**Update.** Quit BookWeave in the menu of its icon, then replace the application, on Windows the folder `BookWeave`, with the new one. Works, books and settings stay. The system may warn once more. BookWeave does not update itself.
+**Update.** Quit BookWeave in the menu of its icon. On a Mac open the new file, drag BookWeave onto the Applications folder again, choose Replace and eject the disk. On Windows replace the folder `BookWeave` with the new one. Works, books and settings stay. The system may warn once more. BookWeave does not update itself.
 
 **Remove.** Turn off "Start with the computer" if it is on. Otherwise its entry stays in the settings of the system; it does nothing, but it is still there. Quit BookWeave and delete the application or the folder. Your works and books stay in the data folder until you delete it as well:
 
@@ -102,15 +103,16 @@ BookWeave – приложение для macOS и Windows, которое со�
 
 *Скачивать пока нечего. Эти шаги действуют начиная с первой бета-версии: её файлы появятся на [странице выпусков](https://github.com/Simarglok/BookWeave/releases).*
 
-BookWeave поставляется ZIP-файлом, без установщика: `…-macos-arm64.zip` для Mac с процессором Apple (M1 и новее), `…-windows-x64.zip` для Windows на процессоре Intel или AMD. Для Mac с процессором Intel пакета нет.
+Установщика у BookWeave нет. Файл для Mac с процессором Apple (M1 и новее) – образ диска `…-macos-arm64.dmg`, для Windows на процессоре Intel или AMD – `…-windows-x64.zip`. Для Mac с процессором Intel пакета нет.
 
 У пакетов нет платной подписи, поэтому система не знает, кто их сделал, и предупреждает при первом запуске. Открывайте BookWeave, только если скачали его со страницы выпусков. Там же указан SHA-256 каждого файла.
 
 **macOS**
 
-1. Откройте ZIP-файл и перенесите BookWeave в папку «Программы».
-2. Откройте BookWeave. macOS откажется его открыть; закройте сообщение, не перемещая приложение в Корзину.
-3. Откройте меню Apple > «Системные настройки» > «Конфиденциальность и безопасность», прокрутите вниз до раздела «Безопасность» и нажмите «Все равно открыть». Кнопка видна примерно час после шага 2. Подтвердите и, если macOS попросит, введите пароль для входа. ([Страница Apple](https://support.apple.com/ru-ru/guide/mac-help/mh40616/mac))
+1. Откройте скачанный файл. В появившемся окне перетащите BookWeave на папку «Программы» (она может называться Applications).
+2. Закройте окно и извлеките диск BookWeave: нажмите ⏏ рядом с его именем в боковом меню Finder. Скачанный файл теперь можно удалить.
+3. Откройте BookWeave из папки «Программы». macOS откажется его открыть; закройте сообщение, не перемещая приложение в Корзину.
+4. Откройте меню Apple > «Системные настройки» > «Конфиденциальность и безопасность», прокрутите вниз до раздела «Безопасность» и нажмите «Все равно открыть». Кнопка видна примерно час после шага 3. Подтвердите и, если macOS попросит, введите пароль для входа. ([Страница Apple](https://support.apple.com/ru-ru/guide/mac-help/mh40616/mac))
 
 Дальше приложение открывается как любое другое. Его значок находится в строке меню, а не в Dock.
 
@@ -126,7 +128,7 @@ BookWeave поставляется ZIP-файлом, без установщик
 
 **Запуск вместе с компьютером.** Сначала выключен. Выберите в меню значка «Запускать вместе с компьютером»: галочка показывает, что запуск включён, тот же пункт его выключает. После этого BookWeave запускается при входе в систему, показывает только значок и не открывает страницу. Настройка действует только для вашей учётной записи. На Mac нужна macOS 13 или новее, а BookWeave должен лежать в папке «Программы». Выключить запуск можно и в настройках системы: в macOS – «Основные» > «Объекты входа», в Windows – «Приложения» > «Автозагрузка». Если BookWeave сообщает, что запуск выключен в настройках системы, включить его снова можно только там. Если вы перенесли BookWeave в Windows в другую папку, один раз откройте его сами, чтобы Windows узнала новое место.
 
-**Обновление.** Завершите BookWeave через меню значка и замените приложение, на Windows – папку `BookWeave`, новым. Работы, книги и настройки сохранятся. Система может предупредить ещё раз. Сам BookWeave не обновляется.
+**Обновление.** Завершите BookWeave через меню значка. На Mac откройте новый файл, снова перетащите BookWeave на папку «Программы», выберите «Заменить» и извлеките диск. На Windows замените папку `BookWeave` новой. Работы, книги и настройки сохранятся. Система может предупредить ещё раз. Сам BookWeave не обновляется.
 
 **Удаление.** Если включён запуск вместе с компьютером, сначала выключите его. Иначе запись о нём останется в настройках системы: она ничего не делает, но видна. Завершите BookWeave и удалите приложение или папку. Работы и книги остаются в папке данных, пока вы не удалите и её:
 

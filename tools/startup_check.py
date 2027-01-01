@@ -23,6 +23,8 @@ import zipfile
 from pathlib import Path
 from urllib.parse import unquote
 
+from package import copy_from_image
+
 ROOT = Path(__file__).resolve().parent.parent
 PICTURES = ROOT / "dist" / "pictures"
 TITLE = re.compile("Start with the computer|Запускать вместе с компьютером")
@@ -56,13 +58,14 @@ def expect(what, got, want):
 
 
 class Mac:
+    package = "BookWeave-*.dmg"
     data = Path.home() / "Library" / "Application Support" / "BookWeave"
     browsers = ("Safari", "Google Chrome", "firefox", "Microsoft Edge")
     app = Path("/Applications/BookWeave.app")
     other_place = Path.home() / "Applications" / "BookWeave.app"
 
     def install(self, package):
-        read("ditto", "-x", "-k", package, self.app.parent)
+        copy_from_image(package, self.app.parent)
 
     def newer(self):
         """Another version, with another signature."""
@@ -154,6 +157,7 @@ class Mac:
 
 
 class Windows:
+    package = "BookWeave-*.zip"
     data = Path(os.environ.get("LOCALAPPDATA", "")) / "BookWeave"
     browsers = ("msedge.exe", "chrome.exe", "firefox.exe", "iexplore.exe")
     app = Path.home() / "Book Weave" / "BookWeave"
@@ -275,7 +279,7 @@ def main():
     if os.environ.get("GITHUB_ACTIONS") != "true":
         sys.exit("This changes what starts with the computer, so it runs only on GitHub's machines.")
     system = {"Darwin": Mac, "Windows": Windows}[platform.system()]()
-    package = next((ROOT / "dist").glob("BookWeave-*.zip"))
+    package = next((ROOT / "dist").glob(system.package))
     PICTURES.mkdir(exist_ok=True)
     system.app.parent.mkdir(exist_ok=True)
     system.install(package)
