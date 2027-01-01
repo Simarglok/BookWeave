@@ -30,7 +30,7 @@ Messages are in Russian or English: `?lang=ru` or `?lang=en`, else by `Accept-La
 | `POST /api/update` | Downloads it and lets it take the place of this one. 202 with the state. Only at the user's wish: the program ends and starts again |
 | `DELETE /api/update` | Stops that, as long as the state is not `restarting`, or takes note of `failed` |
 | `POST /api/works/SITE/ID/book` | Builds the book anew from what is saved: `{"work": WORK}` |
-| `DELETE /api/works/SITE/ID` | Removes the work for good: all its chapters with their earlier texts, also those gone from the site, its book, its following and its order. Ask the user first; there is no way back. Copies in `backups/` from before an update of the database keep it. `{"removed": true}`. Added again, it is a new work |
+| `DELETE /api/works/SITE/ID` | Removes the work for good: all its chapters with their earlier texts, also those gone from the site, its book, its following and its order. Ask the user first; there is no way back. Copies of the database in `backups/` from before an update keep its texts, but not its pictures. `{"removed": true}`. Added again, it is a new work |
 
 The calls about covers are [below](#covers).
 

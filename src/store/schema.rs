@@ -353,6 +353,7 @@ fn back_up(db: &Connection, folder: &Path, version: i64) -> Result<std::path::Pa
     if let Err(error) = write() {
         // It may have taken the last room on the disk.
         let _ = fs::remove_file(&part);
+        let _ = fs::remove_file(backups.join("unfinished.part-journal"));
         return Err(error);
     }
     super::books::sync_folder(&backups);
