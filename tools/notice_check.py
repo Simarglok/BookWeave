@@ -5,6 +5,7 @@ chapter (feature `update-test`), and the works that it follows are not due for a
 package cannot be told: there the permission, a notification left by the older one and, on Windows,
 the one that is put back after a start are tried. Pictures go to dist/pictures/notice-*.png.
 """
+import ctypes
 import json
 import os
 import re
@@ -87,7 +88,8 @@ class Mac:
                              lambda: read("pgrep", "-x", "NotificationCenter", check=False).split())[0]
 
     def shown(self):
-        return [text for text in read(self.tool, self.process).splitlines() if "BookWeave" in text]
+        return [text for text in read(self.tool, self.process).splitlines()
+                if "BookWeave" in text and not text.startswith("Login Item")]
 
     def act(self, text, action):
         expect(f"{action} on {text!r}", read(self.tool, self.process, text, action).strip(), "done")
@@ -115,11 +117,16 @@ class Windows:
 
     def __init__(self, system):
         self.system = system
+        find, handle = system.user.FindWindowExW, ctypes.c_void_p
+        find.argtypes, find.restype = [handle, handle, ctypes.c_wchar_p, ctypes.c_wchar_p], handle
+        system.user.GetWindowTextW.argtypes = [handle, ctypes.c_wchar_p, ctypes.c_int]
         # "Do not disturb" is on at GitHub. Its button has the focus when the centre opens.
         self.centre()
-        if "Do not disturb is on" in " ".join(self.texts("Notification Center")):
-            self.key(0x20)
-            time.sleep(1)
+        print("the notification centre:", self.windows())
+        self.key(0x20)
+        time.sleep(1)
+        print("after the switch:", self.windows())
+        system.picture(PICTURES / "notice-centre.png")
         self.key(0x1B)
         time.sleep(1)
 
@@ -132,6 +139,16 @@ class Windows:
     def centre(self):
         self.key(0x5B, 0x4E)
         time.sleep(2)
+
+    def windows(self):
+        """Every window of the kind that shows notifications, with its texts."""
+        found, last = {}, None
+        while last := self.system.user.FindWindowExW(None, last, "Windows.UI.Core.CoreWindow", None):
+            name = ctypes.create_unicode_buffer(200)
+            self.system.user.GetWindowTextW(last, name, 200)
+            if "otification" in name.value:
+                found[name.value] = self.texts(name.value)
+        return found
 
     def texts(self, title):
         window = self.system.user.FindWindowW("Windows.UI.Core.CoreWindow", title)
@@ -208,8 +225,12 @@ def try_older(system, call, start, quit_program, see):
         call(f"/api/news/ao3/{number}", "POST")
 
     def until_shown(*words):
-        said = until(f"a notification with {words}", lambda: [
-            text for text in notices.shown() if all(word in text for word in words)])
+        try:
+            said = until(f"a notification with {words}", lambda: [
+                text for text in notices.shown() if all(word in text for word in words)])
+        except RuntimeError:
+            print("instead:", notices.windows() if isinstance(notices, Windows) else notices.shown())
+            raise
         print("ok: a notification:", said)
 
     def close_window():
