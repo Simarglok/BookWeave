@@ -1,11 +1,12 @@
 #!/usr/bin/env python3
-"""Builds the package for the system it runs on, and checks the finished ZIP file:
+"""Builds the package for the system it runs on, and checks the finished file:
 
-- on a Mac with Apple silicon dist/BookWeave-VERSION-macos-arm64.zip with BookWeave.app;
+- on a Mac with Apple silicon the disk image dist/BookWeave-VERSION-macos-arm64.dmg with
+  BookWeave.app and a link to the Applications folder;
 - on Windows x64 dist/BookWeave-VERSION-windows-x64.zip with a folder BookWeave.
 
-Beside it lies its SHA-256. Nothing is installed or published. The program is started from the
-unpacked ZIP file with a data folder of its own, which is deleted afterwards.
+Beside it lies its SHA-256. Nothing is installed or published. The program is taken out of the
+finished file and started with a data folder of its own, which is deleted afterwards.
 
     python3 -B tools/package.py
 
@@ -26,6 +27,7 @@ import time
 import traceback
 import urllib.request
 import zipfile
+from contextlib import contextmanager
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -41,6 +43,8 @@ WINDOWS_LIBRARIES = {
 }
 ADDRESS = re.compile(r"(http://127\.0\.0\.1:\d+)/\?token=([0-9a-f]+)")
 SECONDS = 60
+# hdiutil sometimes fails with "Resource busy" while another program looks at the new volume.
+TRIES = 4
 
 
 def run(*command, **more):
@@ -55,6 +59,53 @@ def expect(what, got, want):
     if got != want:
         sys.exit(f"{what}: {got!r} instead of {want!r}")
     print(f"{what}: {got}")
+
+
+def hdiutil(*command, before_again=None):
+    """Tries a few times, with longer and longer pauses. The last failure counts."""
+    for attempt in range(1, TRIES + 1):
+        done = subprocess.run(["hdiutil", *command], stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+                              encoding="utf-8", errors="replace")
+        if not done.returncode:
+            return
+        print(f"hdiutil {command[0]}, attempt {attempt} of {TRIES}: exit code {done.returncode}, {done.stdout.strip()}")
+        if attempt < TRIES:
+            time.sleep(5 * attempt)
+            if before_again:
+                before_again()
+    raise RuntimeError(f"hdiutil {command[0]} failed {TRIES} times")
+
+
+def detach(image):
+    """Detaches this image if it is attached, also after half an attachment, and no other."""
+    for one in plistlib.loads(read("hdiutil", "info", "-plist").encode())["images"]:
+        path = Path(one.get("image-path", ""))
+        if path.is_file() and path.samefile(image):
+            # The shortest name is the whole disk.
+            disk = min((part["dev-entry"] for part in one["system-entities"]), key=len)
+            try:
+                hdiutil("detach", disk)
+            except RuntimeError:
+                # Nothing is lost: the image is read-only. Better than leaving it there.
+                hdiutil("detach", disk, "-force")
+
+
+@contextmanager
+def attached(image):
+    """The folder with the content of the image: in a place of its own and unseen by the Finder."""
+    with tempfile.TemporaryDirectory() as place:
+        try:
+            hdiutil("attach", image, "-readonly", "-nobrowse", "-noautoopen", "-mountpoint", place,
+                    before_again=lambda: detach(image))
+            yield Path(place)
+        finally:
+            detach(image)
+
+
+def copy_from_image(image, goal):
+    """What the user does with the mouse: the application goes into the folder `goal`."""
+    with attached(image) as volume:
+        run("ditto", volume / "BookWeave.app", goal / "BookWeave.app")
 
 
 def built(**more):
@@ -76,7 +127,8 @@ def check_licences(folder):
 
 
 def make_mac(version, folder, goal):
-    app = folder / "BookWeave.app"
+    content = folder / "content"
+    app = content / "BookWeave.app"
     resources = app / "Contents" / "Resources"
     program = app / "Contents" / "MacOS" / "BookWeave"
     resources.mkdir(parents=True)
@@ -105,13 +157,21 @@ def make_mac(version, folder, goal):
     }))
     # Signed by nobody: Apple silicon starts no program without at least this.
     run("codesign", "--force", "--sign", "-", app)
-    run("ditto", "-c", "-k", "--norsrc", "--noextattr", "--noqtn", "--keepParent", app, goal)
+    (content / "Applications").symlink_to("/Applications")
+    hdiutil("create", "-volname", "BookWeave", "-srcfolder", content, "-fs", "HFS+", "-format", "UDZO", "-ov", goal)
 
 
 def check_mac(version, package, folder):
-    run("ditto", "-x", "-k", package, folder)
+    run("hdiutil", "verify", "-quiet", package)
+    # UDZO is compressed and cannot be written to.
+    expect("format of the image", plistlib.loads(read("hdiutil", "imageinfo", "-plist", package).encode())["Format"], "UDZO")
+    with attached(package) as volume:
+        about = plistlib.loads(read("diskutil", "info", "-plist", volume).encode())
+        expect("name of the volume", about["VolumeName"], "BookWeave")
+        expect("files in the image", sorted(path.name for path in volume.iterdir()), ["Applications", "BookWeave.app"])
+        expect("the link leads to", os.readlink(volume / "Applications"), "/Applications")
+    copy_from_image(package, folder)
     app = folder / "BookWeave.app"
-    expect("files in the ZIP", [path.name for path in folder.iterdir()], ["BookWeave.app"])
     run("codesign", "--verify", "--deep", "--strict", app)
     shown = subprocess.run(["codesign", "-dvv", app], check=True, stderr=subprocess.PIPE, encoding="utf-8").stderr
     expect("signature", re.findall(r"^(?:Signature|Authority|TeamIdentifier)=.*", shown, re.M),
@@ -304,8 +364,8 @@ def screen():
 def main():
     machine = (platform.system(), platform.machine())
     kinds = {
-        ("Darwin", "arm64"): ("macos-arm64", make_mac, check_mac),
-        ("Windows", "AMD64"): ("windows-x64", make_windows, check_windows),
+        ("Darwin", "arm64"): ("macos-arm64.dmg", make_mac, check_mac),
+        ("Windows", "AMD64"): ("windows-x64.zip", make_windows, check_windows),
     }
     if machine not in kinds:
         sys.exit("Packages are made on a Mac with Apple silicon and on Windows x64, not on " + " ".join(machine))
@@ -314,13 +374,13 @@ def main():
     changed = " with changes that are not in it" if read("git", "status", "--porcelain").strip() else ""
     print(f"BookWeave {version}, commit {read('git', 'rev-parse', 'HEAD').strip()}{changed}", flush=True)
 
-    goal = ROOT / "dist" / f"BookWeave-{version}-{name}.zip"
+    goal = ROOT / "dist" / f"BookWeave-{version}-{name}"
     goal.parent.mkdir(exist_ok=True)
     digest = goal.with_name(goal.name + ".sha256")
     for old in (goal, digest):
         old.unlink(missing_ok=True)
     # Under another name until all checks have passed.
-    draft = goal.with_name("unchecked.zip")
+    draft = goal.with_name("unchecked" + goal.suffix)
     draft.unlink(missing_ok=True)
     with tempfile.TemporaryDirectory() as folder:
         parts, unpacked, start = (Path(folder) / part for part in ("parts", "unpacked", "start"))
