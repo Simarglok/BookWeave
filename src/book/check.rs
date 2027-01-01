@@ -143,7 +143,9 @@ fn inspect(files: &[(String, Vec<u8>)]) -> Result<Contents, String> {
                 }
                 let (file, anchor) = link.split_once('#').unwrap_or((link, ""));
                 let file = if file.is_empty() { href } else { file };
-                let known = items.values().any(|(h, _)| *h == file);
+                // A picture has to be one.
+                let fits = |m: &str| e.name != "img" || m.starts_with("image/");
+                let known = items.values().any(|(h, m)| *h == file && fits(m));
                 let there = |ids: &HashSet<String>| ids.contains(anchor);
                 if !known || !anchor.is_empty() && !anchors.get(file).is_some_and(there) {
                     return Err(format!("{href}: {link} leads nowhere"));
@@ -185,6 +187,9 @@ fn inspect(files: &[(String, Vec<u8>)]) -> Result<Contents, String> {
 fn harmless(e: &xml::El) -> Result<(), String> {
     if FORBIDDEN.contains(&e.name) {
         return Err(format!("<{}> is not allowed", e.name));
+    }
+    if e.name == "img" && (e.attr("src").is_none() || e.attr("alt").is_none()) {
+        return Err("a picture without its file or description".into());
     }
     for (n, v) in &e.attrs {
         let loads = matches!(*n, "srcset" | "poster" | "background" | "data" | "action");

@@ -43,6 +43,8 @@ impl Library {
                 "saved_files",
                 "covers",
                 "pictures",
+                "illustrations",
+                "illustrated",
             ] {
                 change.execute(&format!("DELETE FROM {table} WHERE work = ?1"), [key])?;
             }

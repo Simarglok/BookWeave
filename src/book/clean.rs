@@ -33,6 +33,8 @@ pub struct Cleaner<'a> {
     pub lang: Lang,
     /// The most parts of one text, see [`soup::PAGE`].
     pub limit: usize,
+    /// The pictures that are in the book.
+    pub files: &'a media::Files,
     /// Whether formatting around blocks is copied into them.
     copies: bool,
     ids: HashSet<String>,
@@ -58,11 +60,12 @@ const TITLE: usize = 1000;
 const COPIED: usize = 300;
 
 impl<'a> Cleaner<'a> {
-    pub fn new(base: &'a str, lang: Lang, copies: bool) -> Self {
+    pub fn new(base: &'a str, lang: Lang, copies: bool, files: &'a media::Files) -> Self {
         Cleaner {
             base,
             lang,
             limit: soup::PAGE,
+            files,
             copies,
             ids: HashSet::new(),
             budget: 0,
@@ -113,7 +116,7 @@ impl<'a> Cleaner<'a> {
     }
 
     fn element(&mut self, mut el: El, in_link: bool, out: &mut Vec<Node>) {
-        if let Some(shown) = media::replace(&el, self.base, self.lang, in_link) {
+        if let Some(shown) = media::replace(&el, self.base, self.lang, in_link, self.files) {
             out.extend(shown);
             // What a player shows when it cannot play.
             append(out, self.flow(el.kids, in_link));
@@ -299,7 +302,8 @@ fn is_phrasing(n: &Node) -> bool {
     match n {
         Node::Text(_) => true,
         Node::El(e) => {
-            matches!(e.name.as_str(), "br" | "wbr") || soup::INLINE.contains(&e.name.as_str())
+            matches!(e.name.as_str(), "br" | "img" | "wbr")
+                || soup::INLINE.contains(&e.name.as_str())
         }
     }
 }
@@ -310,7 +314,7 @@ fn is_blank(n: &Node) -> bool {
 fn visible(n: &Node) -> bool {
     match n {
         Node::Text(_) => !is_blank(n),
-        Node::El(e) => e.name == "hr" || e.kids.iter().any(visible),
+        Node::El(e) => matches!(e.name.as_str(), "hr" | "img") || e.kids.iter().any(visible),
     }
 }
 fn blank_out(nodes: Vec<Node>) -> Vec<Node> {
@@ -864,7 +868,7 @@ fn write(n: &Node, ids: &HashSet<String>, out: &mut String) {
         }
         out.push_str(&format!(" {n}=\"{}\"", escape(v)));
     }
-    if matches!(el.name.as_str(), "br" | "hr" | "wbr") {
+    if matches!(el.name.as_str(), "br" | "hr" | "img" | "wbr") {
         return out.push_str("/>");
     }
     out.push('>');

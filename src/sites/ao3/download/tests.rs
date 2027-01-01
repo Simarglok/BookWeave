@@ -206,6 +206,7 @@ fn becomes_a_book() {
         lang: Lang::En,
         modified: std::time::UNIX_EPOCH + std::time::Duration::from_secs(1_798_329_600),
         cover: None,
+        illustrations: &[],
     };
     let epub = book::build(&w, &options).unwrap();
     assert_eq!(book::check(&epub).unwrap().toc.len(), 4);

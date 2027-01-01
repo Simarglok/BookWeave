@@ -10,7 +10,7 @@
 //! data are always in `target/scratch/invented-site-STATE`, emptied at each start.
 //! Links to add: archiveofourown.org/works/20 (loads), /21 (for adults), /22
 //! (registered users), any other number (not there). Works 1, 2 and 20 begin with
-//! pictures of their authors, see `scenes.rs`.
+//! pictures of their authors, see `scenes.rs`; 4 and 20 have some in the text.
 
 use super::scenes::{element, Scenes};
 use super::*;
@@ -157,6 +157,14 @@ fn past(folder: PathBuf) -> Test {
         t.change(id, |w| w.chapters[0].2.insert_str(0, &pictures));
     }
 
+    let inside = |names: &[&str]| -> String { names.iter().map(|n| element(n)).collect() };
+    for (id, names) in [
+        ("20", &["1280x720-dusk", "640x360-sea"][..]),
+        ("4", &["1280x720-sea", "gone"]),
+    ] {
+        t.change(id, |w| w.chapters[1].2.push_str(&inside(names)));
+    }
+
     t.save_file("6", &[("Компас", "north"), ("Привал", "camp")]);
     t.save_file("7", &[("Рассада", "seed"), ("Дождь", "rain")]);
     let link = |t: &Test, id: &str| {
@@ -223,7 +231,7 @@ fn invented_site() {
         _ => {}
     }
     let (library, follower) = t.parts();
-    crate::pictures::covers::start(&library, Box::new(Scenes)).unwrap();
+    crate::pictures::loader::start(&library, Box::new(Scenes)).unwrap();
     let mut server = open(&t.folder, 0, library, follower).unwrap();
     // As with the icon, which only says here what it is asked to do.
     let allowed = match std::env::var("BOOKWEAVE_NOTIFICATIONS").as_deref() {

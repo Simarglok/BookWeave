@@ -42,6 +42,7 @@ fn three_hundred_chapters() {
         lang: Lang::Ru,
         modified: SystemTime::now(),
         cover: None,
+        illustrations: &[],
     };
     let start = Instant::now();
     let book = build(&work, &options).unwrap();

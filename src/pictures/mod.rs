@@ -1,5 +1,5 @@
 //! Pictures from other sites: the covers that authors put at the beginning of
-//! a work (`covers.rs`).
+//! a work, and the pictures in its text (`loader.rs`).
 //!
 //! An author's page names the address, so nothing here trusts it. `address.rs`
 //! says what may be asked, also after a redirect and after the name was looked
@@ -11,7 +11,7 @@
 //! business of their queue (`src/sites/`).
 
 mod address;
-pub mod covers;
+pub mod loader;
 pub mod still;
 #[cfg(test)]
 mod tests;
@@ -32,6 +32,8 @@ pub struct Trouble {
     pub again: Option<Duration>,
     /// The site wants to be left alone, not only about this address.
     pub busy: bool,
+    /// The file itself is at fault: it would be loaded for nothing again.
+    pub useless: bool,
 }
 impl Trouble {
     fn lasting(why: &str) -> Self {
@@ -39,6 +41,13 @@ impl Trouble {
             why: why.into(),
             again: None,
             busy: false,
+            useless: false,
+        }
+    }
+    fn useless(why: &str) -> Self {
+        Self {
+            useless: true,
+            ..Self::lasting(why)
         }
     }
     fn passing(why: &str) -> Self {
@@ -46,6 +55,7 @@ impl Trouble {
             why: why.into(),
             again: Some(Duration::ZERO),
             busy: false,
+            useless: false,
         }
     }
 }

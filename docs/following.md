@@ -57,7 +57,7 @@ The window may be closed, the program has to run. All waits look at the clock at
 
 ## Trying it without the site
 
-`src/server/tests/by_hand.rs` runs the real server and page with an invented AO3: new chapters, a possible correction, a removed chapter, a question, works for adults and for registered users, a vanished work, a damaged page. Three of its works begin with invented pictures, for the choice of a cover. It exists only in the tests, so the program itself cannot be started with it, and it can reach no site.
+`src/server/tests/by_hand.rs` runs the real server and page with an invented AO3: new chapters, a possible correction, a removed chapter, a question, works for adults and for registered users, a vanished work, a damaged page. Three of its works begin with invented pictures, for the choice of a cover, and two have some in the text, one of which cannot be loaded. It exists only in the tests, so the program itself cannot be started with it, and it can reach no site.
 
 ```sh
 cargo test --locked --lib invented_site -- --ignored --nocapture
