@@ -34,11 +34,25 @@ class Mac:
             found.append(e)
             for child in get(e, "AXChildren") as? [AXUIElement] ?? [] { all(child, &found) }
         }
-        // PID: what is shown. PID TEXT ACTION: does it to the one with this text.
+        // PID: what is shown. PID TEXT: the middle of this text and the window around it.
+        // PID TEXT ACTION: does it to the one with this text.
         let words = CommandLine.arguments
         let app = AXUIElementCreateApplication(pid_t(words[1])!)
         var found: [AXUIElement] = []
         for window in get(app, "AXWindows") as? [AXUIElement] ?? [] { all(window, &found) }
+        func area(_ e: AXUIElement) -> CGRect? {
+            guard let at = get(e, "AXPosition"), let size = get(e, "AXSize") else { return nil }
+            var corner = CGPoint.zero, extent = CGSize.zero
+            AXValueGetValue(at as! AXValue, .cgPoint, &corner)
+            AXValueGetValue(size as! AXValue, .cgSize, &extent)
+            return CGRect(origin: corner, size: extent)
+        }
+        if words.count == 3 {
+            guard let one = found.first(where: { get($0, "AXValue") as? String == words[2] }),
+                let text = area(one), let window = area(found[0]) else { exit(0) }
+            print([text.midX, text.midY, window.minX, window.minY, window.maxX, window.maxY].map { "\\(Int($0))" }.joined(separator: " "))
+            exit(0)
+        }
         for one in found where (get(one, "AXSubrole") as? String ?? "").hasPrefix("AXNotificationCenter") {
             let text = (get(one, "AXDescription") as? String ?? "").replacingOccurrences(of: "\\n", with: " / ")
             if words.count == 2 { print(text); continue }
@@ -89,6 +103,9 @@ class Mac:
         self.system.picture(PICTURES / "notice-question.png")
         self.act("BookWeave", "Allow")
 
+    def place(self, text):
+        return read(self.tool, read("pgrep", "-x", "BookWeave").split()[0], text)
+
     def nothing_left(self):
         pass
 
@@ -138,6 +155,14 @@ class Windows:
         self.system.user.mouse_event(0x2, 0, 0, 0, 0)
         self.system.user.mouse_event(0x4, 0, 0, 0, 0)
 
+    def place(self, text):
+        return self.system.powershell(self.system.FIND % self.system.window() + f"""
+            foreach ($one in $all) {{ if ($one.Current.Name -eq '{text}') {{ $found = $one; break }} }}
+            if ($found) {{
+                $a = $found.Current.BoundingRectangle; $w = $window.Current.BoundingRectangle
+                "$([int]($a.X + $a.Width / 2)) $([int]($a.Y + $a.Height / 2)) $([int]$w.Left) $([int]$w.Top) $([int]$w.Right) $([int]$w.Bottom)"
+            }}""")
+
     def allow(self, settings):
         """Windows asks nobody."""
         expect("the system", settings()["system"], "allowed")
@@ -167,6 +192,11 @@ def follow(folder):
     db.close()
 
 
+def in_sight(notices, text):
+    x, y, left, top, right, bottom = map(int, notices.place(text).split() or [0] * 6)
+    return left < x < right and top < y < bottom
+
+
 def try_older(system, call, start, quit_program, see):
     """With the program that can be told of news. It runs, and its window is open."""
     notices = {"Mac": Mac, "Windows": Windows}[type(system).__name__](system)
@@ -193,6 +223,7 @@ def try_older(system, call, start, quit_program, see):
     start()
     call("/api/settings?language=ru", "POST")
     see("Тихая вода")
+    expect("the last work of the list in sight", in_sight(notices, "Тихая вода"), False)
 
     close_window()
     until("the message about the permission", system.message)
@@ -209,7 +240,7 @@ def try_older(system, call, start, quit_program, see):
     notices.press("Тихая вода")
     until("the window after the press", system.window)
     see("Тихая вода")
-    time.sleep(2)
+    until("the work in sight", lambda: in_sight(notices, "Тихая вода"))
     system.picture(PICTURES / "notice-pressed.png")
     until("the notification has gone", lambda: not notices.shown())
 
@@ -271,7 +302,7 @@ def try_newer(system, notices, call, quit_program, older, finished):
         system.picture(PICTURES / "notice-finished.png")
         notices.press("Тихая вода")
     until("the window of the finished program", system.window)
-    time.sleep(4)
+    until("the work in sight", lambda: in_sight(notices, "Тихая вода"))
     system.picture(PICTURES / "notice-finished-pressed.png")
     print("ok: the finished program hears of a press")
     until("the list is empty", lambda: not (system.data / "unread.json").exists())

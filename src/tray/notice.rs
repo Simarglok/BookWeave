@@ -108,6 +108,8 @@ impl Unread {
             Lang::Ru => format!("«{title}»"),
             Lang::En => format!("“{title}”"),
         };
+        // Without a title, which a broken library may cause, it only says how many.
+        let named = |w: &&Fresh| !w.title.is_empty();
         if let [work] = &self.works[..] {
             let text = match (lang, work.new) {
                 (Lang::Ru, 1) => "Вышла новая глава".into(),
@@ -115,7 +117,10 @@ impl Unread {
                 (Lang::En, 1) => "A new chapter is out".into(),
                 (Lang::En, n) => format!("{} are out", chapters(lang, n)),
             };
-            return (quoted(&work.title), text);
+            return match work.title.is_empty() {
+                true => (text, String::new()),
+                false => (quoted(&work.title), text),
+            };
         }
         let count = self.works.len();
         let title = match lang {
@@ -125,9 +130,16 @@ impl Unread {
         };
         let line = |w: &Fresh| format!("{} – {}", quoted(&w.title), chapters(lang, w.new));
         // The newest ones first.
-        let mut lines: Vec<String> = self.works.iter().rev().take(NAMED).map(line).collect();
-        if count > NAMED {
-            let more = count - NAMED;
+        let mut lines: Vec<String> = self
+            .works
+            .iter()
+            .rev()
+            .filter(named)
+            .take(NAMED)
+            .map(line)
+            .collect();
+        if count > lines.len() && !lines.is_empty() {
+            let more = count - lines.len();
             lines.push(match lang {
                 Lang::Ru => format!("и ещё {more}"),
                 Lang::En => format!("and {more} more"),

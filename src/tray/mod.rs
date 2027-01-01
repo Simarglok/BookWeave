@@ -30,6 +30,7 @@ use place::Kept;
 use std::panic::{catch_unwind, AssertUnwindSafe};
 use std::path::PathBuf;
 use std::process::ExitCode;
+use std::sync::atomic::{AtomicBool, Ordering::Relaxed};
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 use system::Tone;
@@ -85,6 +86,8 @@ enum Event {
     /// Notifications were turned on or off in the settings of BookWeave.
     Notify(bool),
     NotificationSettings,
+    /// What is unread is to be in the notification centre again, in this language.
+    PutBack(Lang),
     /// The user knows what the permission for notifications is for.
     Asked,
     Quit,
@@ -119,6 +122,7 @@ pub fn run() -> ExitCode {
         proxy: events.create_proxy(),
         poster: Poster::new(events.create_proxy(), &folder),
         kept,
+        asking: Arc::default(),
         unread,
         seen: vec![],
         pressed: false,
@@ -183,6 +187,8 @@ struct Program {
     /// the server does not start either.
     folder: PathBuf,
     kept: Kept,
+    /// While a message explains the permission, closing the window again brings no second one.
+    asking: Arc<AtomicBool>,
     poster: Poster,
     /// New chapters the reader does not know of yet.
     unread: Unread,
@@ -280,6 +286,13 @@ impl Program {
             }
             Event::Notify(false) => self.poster.off(),
             Event::NotificationSettings => notice::open_settings(),
+            Event::PutBack(lang) => {
+                // The reader may have opened the list meanwhile.
+                if !self.unread.is_empty() {
+                    let (title, text) = self.unread.text(lang);
+                    self.poster.post(&title, &text, false);
+                }
+            }
             Event::Asked => self.explained(),
             Event::Newer(label) => {
                 if let Some(shown) = &mut self.shown {
@@ -377,13 +390,18 @@ impl Program {
     /// macOS keeps its notification, Windows needs it again. Quietly: it was
     /// announced before.
     fn put_back(&mut self) {
-        let on = || self.choices.as_ref().filter(|choices| choices.notifies());
+        let Some(choices) = self.choices.clone() else {
+            return;
+        };
         if cfg!(windows) && !self.unread.is_empty() {
-            if let Some(choices) = on() {
-                let lang = choices.language().unwrap_or(self.lang);
-                let (title, text) = self.unread.text(lang);
-                self.poster.post(&title, &text, false);
-            }
+            let (lang, proxy) = (self.lang, self.proxy.clone());
+            // The library may be busy with a book, and the icon is not to wait for it.
+            std::thread::spawn(move || {
+                if choices.notifies() {
+                    let lang = choices.language().unwrap_or(lang);
+                    let _ = proxy.send_event(Event::PutBack(lang));
+                }
+            });
         }
     }
 
@@ -418,13 +436,15 @@ impl Program {
             self.kept.write(&self.folder);
         }
         let (lang, proxy) = (self.lang, self.proxy.clone());
+        let asking = self.asking.clone();
         let choices = self.choices.clone().filter(|_| !self.kept.asked);
+        let choices = choices.filter(|_| !asking.load(Relaxed));
         std::thread::spawn(move || {
             let asks = choices.is_some_and(|choices| {
                 notice::allowed() == server::Allowed::Unasked
                     && choices.notifies()
                     && choices.follows()
-            });
+            }) && !asking.swap(true, Relaxed);
             let texts = [(first, goes_on(lang)), (asks, notice::why(lang))];
             let texts = texts.iter().filter(|(there, _)| *there);
             let text = texts.map(|(_, text)| *text).collect::<Vec<_>>();
@@ -434,6 +454,7 @@ impl Program {
             if asks {
                 let _ = proxy.send_event(Event::Asked);
                 notice::ask();
+                asking.store(false, Relaxed);
             }
         });
     }

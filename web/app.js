@@ -99,8 +99,15 @@ async function whole(reading) {
 }
 
 let asked = 0;
+let newest;
 
-async function load() {
+/** Done when the list shows what the newest call has found, also for an earlier one. */
+function load() {
+  newest = loadNow();
+  return newest;
+}
+
+async function loadNow() {
   asked += 1;
   const mine = asked;
   let answer = null;
@@ -111,7 +118,7 @@ async function load() {
     why = error.message;
   }
   // A later call knows more.
-  if (mine !== asked) return;
+  if (mine !== asked) return newest;
   if (answer && list) announce(list, answer);
   list = answer;
   trouble = why;
@@ -812,12 +819,13 @@ byId("settings").onclick = async () => {
     showUpdate();
     tellLanguage(call, lang);
   }
-  const turned = notify && chosen.notify !== null && chosen.notify !== notify.on;
+  // On, but macOS has not asked yet: saving brings its question.
+  const asks = chosen.notify && notify?.system === "unasked";
+  const turned = notify && chosen.notify !== null && (chosen.notify !== notify.on || asks);
   if (chosen.adult !== adult || turned) leaveHelp();
   try {
     if (turned) {
       await call("/api/settings", [["notifications", chosen.notify ? "yes" : "no"]], { method: "POST" });
-      const asks = chosen.notify && notify.system === "unasked";
       tell(asks ? t.notifyAsks : chosen.notify ? t.notifyOn : t.notifyOff);
     }
     if (chosen.adult !== adult) await setAdult(chosen.adult);

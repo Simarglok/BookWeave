@@ -136,6 +136,7 @@ function notifications(t, state, openSettings) {
     el("input", { type: "checkbox", name: "notifications", checked: state.on }),
     el("span", {}, t.notify, el("span", { className: "begins" }, t.notifyWhat)),
   );
+  if (state.system === "unasked" && state.on) return el("div", {}, choice, el("p", {}, t.notifyUnasked));
   if (state.system !== "denied") return choice;
   const open = el("button", { type: "button", onclick: openSettings }, t.notifyOpen);
   return el("div", {}, choice, el("p", {}, mac ? t.notifyDeniedMac : t.notifyDeniedWindows), open);
