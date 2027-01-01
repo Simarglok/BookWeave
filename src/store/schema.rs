@@ -149,6 +149,11 @@ CREATE TABLE removed_works (
     PRIMARY KEY (site, id)
 ) STRICT, WITHOUT ROWID;
 ",
+    "
+-- IDs of the chapters the user was told about before they were loaded, with a space
+-- between them. One that vanishes from the site and comes back is not told again.
+ALTER TABLE follows ADD COLUMN announced TEXT NOT NULL DEFAULT '';
+",
 ];
 
 fn number(db: &Connection, pragma: &str) -> Result<i64, Error> {

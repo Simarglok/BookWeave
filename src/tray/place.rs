@@ -1,6 +1,6 @@
 //! What is kept of the window between two starts: size, place, and whether the
-//! reader has been told that closing it does not end the program. In
-//! `window.json` in the data folder. Without it, or with nonsense in it, the
+//! reader has been told that closing it does not end the program, and what the
+//! permission for notifications is for. In `window.json` in the data folder. Without it, or with nonsense in it, the
 //! window opens as at the first start.
 
 use serde_json::{json, Value};
@@ -21,6 +21,8 @@ pub struct Kept {
     pub corner: Option<(f64, f64)>,
     pub maximized: bool,
     pub told: bool,
+    /// The permission for notifications has been explained once.
+    pub asked: bool,
 }
 
 /// A screen, in the unit of [`Kept::corner`], and its size in points.
@@ -44,12 +46,14 @@ impl Kept {
             corner: pair("x", "y"),
             maximized: value["maximized"] == true,
             told: value["told"] == true,
+            asked: value["asked"] == true,
         }
     }
 
     /// Losing this is no reason to disturb the reader.
     pub fn write(&self, folder: &Path) {
-        let mut value = json!({ "maximized": self.maximized, "told": self.told });
+        let mut value =
+            json!({ "maximized": self.maximized, "told": self.told, "asked": self.asked });
         if let Some((width, height)) = self.size {
             value["width"] = width.into();
             value["height"] = height.into();
@@ -114,7 +118,7 @@ mod tests {
         fs::create_dir(&folder).unwrap();
         assert_eq!(Kept::read(&folder), Kept::default());
         let mut all = kept((800.5, 600.0), (-1200.0, 40.0));
-        (all.maximized, all.told) = (true, true);
+        (all.maximized, all.told, all.asked) = (true, true, true);
         all.write(&folder);
         assert_eq!(Kept::read(&folder), all);
         for nonsense in ["", "[]", r#"{"width":-5,"height":"x","x":1e300,"y":1}"#] {

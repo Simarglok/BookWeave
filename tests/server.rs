@@ -4,7 +4,7 @@
 
 mod common;
 
-use bookweave::server::{show, start, Desktop, Server, Start, Wish};
+use bookweave::server::{show, start, Allowed, Desktop, Server, Start, Wish};
 use bookweave::store::Library;
 use bookweave::work::{Chapter, Work};
 use common::{parts, send, Answer, Client, Folder};
@@ -448,7 +448,7 @@ fn the_window_has_the_program_save_a_book_and_show_it() {
     fs::create_dir(&downloads.0).unwrap();
     let (sender, wishes) = channel();
     let act = move |wish| sender.send(wish).unwrap();
-    let desktop = Desktop::new(Some(downloads.0.clone()), act);
+    let desktop = Desktop::new(Some(downloads.0.clone()), act, || Allowed::Unasked);
     let client = Client::with(&folder.0, |server| server.with(desktop));
     let address = format!("http://{}/?token={}", client.host, client.token);
     assert!(show(&address));

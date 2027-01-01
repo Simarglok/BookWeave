@@ -71,7 +71,8 @@ const ru = (t) => ({
             ],
           },
           `Не хотите ждать проверки – нажмите «${t.check}». Если работа добавлена файлом, её можно обновить и без загрузки с сайта: скачайте с AO3 новый файл и добавьте его. Вторая книга не появится, обновится прежняя.`,
-          "Уведомлений BookWeave не присылает: о новых главах вы узнаете, когда откроете его.",
+          "Когда проверка находит новые главы, BookWeave присылает уведомление, даже если его окно закрыто. Нажмите на уведомление, и откроется список с этой работой.",
+          { link: ["Об уведомлениях", "#help-notify"] },
         ],
       },
       {
@@ -225,6 +226,17 @@ const ru = (t) => ({
         ],
       },
       {
+        id: "help-notify",
+        title: "Как включить или выключить уведомления о новых главах?",
+        body: [
+          `Откройте «${t.settings}», поставьте или снимите отметку «${t.notify}» и нажмите «${t.save}».`,
+          "На Mac нужно ещё ваше разрешение. BookWeave попросит о нём, когда вы закроете окно, а в списке будет работа, которую он отслеживает. Вопрос macOS появится справа вверху экрана: наведите на него мышь, нажмите «Параметры» и выберите «Разрешить». Если вы отказались или не заметили вопрос, уведомления можно разрешить позже: «Системные настройки» > «Уведомления» > BookWeave.",
+          `О каждой главе BookWeave сообщает один раз. Уведомления не будет, если вы сами нажали «${t.check}», если в это время смотрите на список или если автор только исправил или удалил главу. Когда новые главы выходят сразу у нескольких работ, уведомление одно на всех.`,
+          "Кроме того, на значке BookWeave появляется точка. Она видна и без уведомлений и исчезает, когда вы откроете окно.",
+          "Уведомления не приходят, хотя включены? Посмотрите, не включён ли на компьютере режим «Не беспокоить».",
+        ],
+      },
+      {
         id: "help-gone",
         title: "Что будет с книгой, если работу или главы удалят с сайта?",
         body: [
@@ -325,6 +337,7 @@ const ru = (t) => ({
           {
             steps: [
               "Если в меню значка отмечено «Запускать вместе с компьютером», снимите отметку.",
+              `В Windows откройте «${t.settings}», снимите отметку «${t.notify}» и нажмите «${t.save}». Тогда в Windows не останется записи для уведомлений.`,
               "Выберите там же «Завершить».",
               "На Mac удалите BookWeave из папки «Программы», в Windows удалите папку, где он лежит.",
             ],
@@ -336,7 +349,7 @@ const ru = (t) => ({
       {
         id: "help-language",
         title: "Как сменить язык?",
-        body: [`Нажмите «${t.settings}», выберите язык и нажмите «${t.save}». Меню значка всегда на языке системы: по-русски, если она на русском, иначе по-английски.`],
+        body: [`Нажмите «${t.settings}», выберите язык и нажмите «${t.save}». Уведомления о новых главах будут на том же языке. Меню значка всегда на языке системы: по-русски, если она на русском, иначе по-английски.`],
       },
       {
         id: "help-not-yet",
@@ -349,7 +362,6 @@ const ru = (t) => ({
               "добавлять работы с Фикбука;",
               "отслеживать серии, авторов и метки (теги) – только отдельные работы;",
               "передавать книги в Calibre, программу для домашней библиотеки;",
-              "получать уведомления о новых главах;",
               "видеть в книге картинки: вместо них стоит описание и ссылка.",
             ],
           },
@@ -413,7 +425,8 @@ const en = (t) => ({
             ],
           },
           `If you do not want to wait for the next check, press “${t.check}”. A work that you added as a file can also be updated without loading it from the site: download a new file from AO3 and add it. You do not get a second book, the one you have is updated.`,
-          "BookWeave sends no notifications: you learn of new chapters when you open it.",
+          "When a check finds new chapters, BookWeave sends you a notification, even while its window is closed. Click it, and the list opens at this work.",
+          { link: ["About notifications", "#help-notify"] },
         ],
       },
       {
@@ -567,6 +580,17 @@ const en = (t) => ({
         ],
       },
       {
+        id: "help-notify",
+        title: "How do I turn notifications about new chapters on or off?",
+        body: [
+          `Open “${t.settings}”, set or take away the tick at “${t.notify}” and press “${t.save}”.`,
+          "On a Mac your permission is needed too. BookWeave asks for it when you close the window while there is a work in the list that it follows. The question of macOS appears at the top right of the screen: point at it with the mouse, click Options and choose Allow. If you refused or missed it, you can allow notifications later in System Settings > Notifications > BookWeave.",
+          `BookWeave tells you about each chapter once. There is no notification when you pressed “${t.check}” yourself, when you are looking at the list at that moment, or when the author has only corrected or deleted a chapter. When several works have new chapters at about the same time, there is one notification for all of them.`,
+          "Besides, a dot appears on the icon of BookWeave. It is there without notifications too, and goes away when you open the window.",
+          "They are on, but none come? See whether the computer is set to “Do not disturb”.",
+        ],
+      },
+      {
         id: "help-gone",
         title: "What happens to the book when the work or chapters are deleted from the site?",
         body: [
@@ -667,6 +691,7 @@ const en = (t) => ({
           {
             steps: [
               "If “Start with the computer” is ticked in the menu of the icon, take the tick away.",
+              `On Windows, open “${t.settings}”, take away the tick at “${t.notify}” and press “${t.save}”. Then no entry for notifications stays in Windows.`,
               "Choose “Quit” there.",
               "On a Mac, delete BookWeave from the Applications folder; on Windows, delete the folder it is in.",
             ],
@@ -678,7 +703,7 @@ const en = (t) => ({
       {
         id: "help-language",
         title: "How do I change the language?",
-        body: [`Press “${t.settings}”, choose the language and press “${t.save}”. The menu of the icon always follows the system: Russian if the system is in Russian, otherwise English.`],
+        body: [`Press “${t.settings}”, choose the language and press “${t.save}”. Notifications about new chapters have the same language. The menu of the icon always follows the system: Russian if the system is in Russian, otherwise English.`],
       },
       {
         id: "help-not-yet",
@@ -691,7 +716,6 @@ const en = (t) => ({
               "add works from Ficbook;",
               "follow series, authors or tags, only single works;",
               "hand books over to Calibre, a program for a library at home;",
-              "get notifications about new chapters;",
               "see pictures in the book: a description and a link stand in their place.",
             ],
           },

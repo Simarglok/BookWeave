@@ -4,6 +4,7 @@
 //! What has to survive the end of the program is in the database before it
 //! counts; here are only the requests on their way.
 
+use super::announce::{announce, Fresh};
 use super::course::{Stage, Step};
 use super::problem::Problem;
 use super::settle::{settle, Decisions, Unsettled};
@@ -310,12 +311,28 @@ impl Worker {
                 }
             }
             Step::Seen(seen) => {
-                let follow = Follow {
+                let before = follow.seen.clone();
+                let mut follow = Follow {
                     seen,
                     checked_at: Some(now),
                     ..done(follow, saved.as_ref(), now)
                 };
-                self.record(&mut library, &follow);
+                // The user looks at the list after an order of their own.
+                let new = match (&saved, order) {
+                    (Some(saved), None) => announce(&before, &mut follow, saved),
+                    _ => 0,
+                };
+                let recorded = self.record(&mut library, &follow);
+                if let (1.., true, Some(tell)) = (new, recorded, core.tell.get()) {
+                    let work = library.listed_work(&follow.site, &follow.id);
+                    drop(library);
+                    tell(Fresh {
+                        title: work.ok().flatten().map(|w| w.title).unwrap_or_default(),
+                        site: follow.site,
+                        id: follow.id,
+                        new,
+                    });
+                }
             }
             Step::Loaded(loaded) => self.loaded(&mut library, follow, *loaded, now),
             // Asked before the user has allowed it: it is asked again.
@@ -380,10 +397,13 @@ impl Worker {
         self.record(library, &new);
     }
 
-    fn record(&mut self, library: &mut Library, follow: &Follow) {
-        if library.put_follow(follow).is_err() {
+    /// Gives false when it could not be saved.
+    fn record(&mut self, library: &mut Library, follow: &Follow) -> bool {
+        let saved = library.put_follow(follow).is_ok();
+        if !saved {
             self.stuck.insert(key(follow));
         }
+        saved
     }
 }
 

@@ -11,7 +11,7 @@ use tao::dpi::{PhysicalPosition, Position};
 use tao::event_loop::{EventLoop, EventLoopProxy};
 use tao::platform::windows::{IconExtWindows, WindowBuilderExtWindows};
 use tao::window::WindowBuilder;
-use tray_icon::{BadIcon, Icon, TrayIconBuilder};
+use tray_icon::{BadIcon, Icon, TrayIcon, TrayIconBuilder};
 use windows_sys::core::w;
 use windows_sys::Win32::Globalization::GetUserDefaultUILanguage;
 use windows_sys::Win32::System::Com::CoTaskMemFree;
@@ -24,6 +24,8 @@ use wry::WebViewBuilder;
 
 /// The violet of `web/icon.svg`.
 const VIOLET: [u8; 3] = [0x8a, 0x63, 0xd2];
+/// For the dot: it has to be seen on a light and on a dark task bar.
+const RED: [u8; 3] = [0xe8, 0x3a, 0x46];
 
 /// The language of the user's Windows.
 pub fn lang() -> Lang {
@@ -42,12 +44,26 @@ pub fn prepare(_: &mut EventLoop<Event>) {}
 /// Windows does not stop programs without a window.
 pub fn stay_awake() -> impl Sized {}
 
-pub fn draw(icon: TrayIconBuilder) -> Result<TrayIconBuilder, BadIcon> {
+fn picture(marked: bool) -> Result<Icon, BadIcon> {
     // SAFETY: takes and gives only numbers. 0 is a failure.
     let size = unsafe { GetSystemMetrics(SM_CXSMICON) };
     let size = u32::try_from(size).unwrap_or_default().max(16);
-    let picture = Icon::from_rgba(drawing::book(size, VIOLET), size, size)?;
-    Ok(icon.with_icon(picture))
+    let picture = match marked {
+        true => drawing::marked(size, VIOLET, RED),
+        false => drawing::book(size, VIOLET),
+    };
+    Icon::from_rgba(picture, size, size)
+}
+
+pub fn draw(icon: TrayIconBuilder) -> Result<TrayIconBuilder, BadIcon> {
+    Ok(icon.with_icon(picture(false)?))
+}
+
+/// With or without the dot.
+pub fn mark(icon: &TrayIcon, marked: bool) {
+    if let Ok(picture) = picture(marked) {
+        let _ = icon.set_icon(Some(picture));
+    }
 }
 
 /// The address holds the token. The browser may get it as an argument; Windows

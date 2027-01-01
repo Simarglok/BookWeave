@@ -12,7 +12,7 @@ BookWeave is a macOS and Windows application for fiction that is published chapt
 >
 > What has not been tried: no person has loaded a work from the live site of the Archive of Our Own yet; this has been tested only without the site. If it fails, add the work as a downloaded file.
 >
-> What does not work yet: Ficbook, Calibre, following tags and series, notifications, covers and pictures in the books. Planned for later are a Docker image and a browser extension that hands the open page of the Archive of Our Own over to BookWeave with one press.
+> What does not work yet: Ficbook, Calibre, following tags and series, covers and pictures in the books. Planned for later are a Docker image and a browser extension that hands the open page of the Archive of Our Own over to BookWeave with one press.
 
 ## How it works
 
@@ -66,11 +66,13 @@ The icon is beside the clock, perhaps behind the arrow for hidden icons. The win
 
 **Start with the computer.** Off at first. Choose "Start with the computer" in the menu of the icon; a tick shows that it is on, and the same entry turns it off. BookWeave then starts when you log in, shows only its icon and opens no window. This is for your user account alone. On a Mac it needs macOS 13 or newer, and BookWeave has to be in the Applications folder. You can also switch it off in the settings of the system: on macOS under General > Login Items, on Windows under Apps > Startup. If BookWeave says that it is switched off in the settings, it can be switched on again only there. After moving BookWeave on Windows, open it once yourself, so that Windows learns the new place.
 
+**Notifications.** When a work you follow has new chapters, BookWeave shows a notification, even while its window is closed, and a dot on its icon. macOS asks for your permission first; BookWeave explains it when you close the window. You can turn notifications off in the settings of BookWeave.
+
 **Update.** When a newer version is out, BookWeave shows the button "Update to …" above the list of books, and a line in the menu of its icon. Press the button: BookWeave downloads the new version, compares it with the published SHA-256, replaces itself and opens again. Nothing is downloaded before that. Works, books and settings stay, and so does "Start with the computer". To hear of new versions, BookWeave asks GitHub for the list of releases when it starts and then once a day; it sends its own name and version and nothing about you. After a beta you are offered betas and stable releases, after a stable release only stable ones.
 
 If BookWeave cannot replace itself, for example because you may not change the folder it is in, it says so and offers the download page. Then do it yourself: quit BookWeave in the menu of its icon. On a Mac open the new file, drag BookWeave onto the Applications folder again, choose Replace and eject the disk. On Windows replace the folder `BookWeave` with the new one. Works, books and settings stay. The system may warn once more.
 
-**Remove.** Turn off "Start with the computer" if it is on. Otherwise its entry stays in the settings of the system; it does nothing, but it is still there. Quit BookWeave and delete the application or the folder. Your works and books stay in the data folder until you delete it as well:
+**Remove.** Turn off "Start with the computer" if it is on, and on Windows the notifications too. Otherwise their entries stay in the system; they do nothing, but they are still there. Quit BookWeave and delete the application or the folder. Your works and books stay in the data folder until you delete it as well:
 
 - macOS: `~/Library/Application Support/BookWeave` (in the Finder: Go > Go to Folder)
 - Windows: `%LOCALAPPDATA%\BookWeave` (paste it into the address bar of File Explorer)
@@ -102,7 +104,7 @@ BookWeave – приложение для macOS и Windows, которое со�
 >
 > Что не проверено: никто из людей ещё не загружал работы с настоящего сайта Archive of Our Own, проверки шли без обращения к сайту. Если загрузка не получится, добавьте работу скачанным файлом.
 >
-> Что пока не работает: Ficbook, Calibre, подписки на теги и серии, уведомления, обложки и картинки в книгах. Позже планируются образ Docker и расширение для браузера, которое одним нажатием передаёт в BookWeave открытую страницу Archive of Our Own.
+> Что пока не работает: Ficbook, Calibre, подписки на теги и серии, обложки и картинки в книгах. Позже планируются образ Docker и расширение для браузера, которое одним нажатием передаёт в BookWeave открытую страницу Archive of Our Own.
 >
 > Программу можно и [собрать из исходного кода](#build-from-source). С параметром `--no-icon`, а на Linux всегда, она работает в терминале.
 
@@ -144,11 +146,13 @@ BookWeave – приложение для macOS и Windows, которое со�
 
 **Запуск вместе с компьютером.** Сначала выключен. Выберите в меню значка «Запускать вместе с компьютером»: галочка показывает, что запуск включён, тот же пункт его выключает. После этого BookWeave запускается при входе в систему, показывает только значок и не открывает окно. Настройка действует только для вашей учётной записи. На Mac нужна macOS 13 или новее, а BookWeave должен лежать в папке «Программы». Выключить запуск можно и в настройках системы: в macOS – «Основные» > «Объекты входа», в Windows – «Приложения» > «Автозагрузка». Если BookWeave сообщает, что запуск выключен в настройках системы, включить его снова можно только там. Если вы перенесли BookWeave в Windows в другую папку, один раз откройте его сами, чтобы Windows узнала новое место.
 
+**Уведомления.** Когда у работы, которую вы отслеживаете, выходят новые главы, BookWeave показывает уведомление, даже если его окно закрыто, и точку на своём значке. На Mac для этого нужно ваше разрешение: BookWeave расскажет о нём, когда вы закроете окно. Уведомления можно выключить в настройках BookWeave.
+
 **Обновление.** Когда выходит новая версия, над списком книг появляется кнопка «Обновить до …», а в меню значка – строка о новой версии. Нажмите кнопку: BookWeave скачает новую версию, сверит её с опубликованным SHA-256, заменит себя и откроется снова. Без нажатия ничего не скачивается. Работы, книги, настройки и запуск вместе с компьютером сохранятся. Чтобы узнать о новых версиях, BookWeave при запуске и затем раз в день запрашивает у GitHub список выпусков; он передаёт только своё название и версию и ничего о вас. После бета-версии предлагаются и бета-версии, и стабильные выпуски, после стабильной – только стабильные.
 
 Если BookWeave не может заменить себя, например у вас нет права менять папку, где он лежит, он скажет об этом и предложит страницу загрузки. Тогда сделайте это сами: завершите BookWeave через меню значка. На Mac откройте новый файл, снова перетащите BookWeave на папку «Программы», выберите «Заменить» и извлеките диск. На Windows замените папку `BookWeave` новой. Система может предупредить ещё раз.
 
-**Удаление.** Если включён запуск вместе с компьютером, сначала выключите его. Иначе запись о нём останется в настройках системы: она ничего не делает, но видна. Завершите BookWeave и удалите приложение или папку. Работы и книги остаются в папке данных, пока вы не удалите и её:
+**Удаление.** Если включён запуск вместе с компьютером, сначала выключите его, а в Windows ещё и уведомления. Иначе записи о них останутся в системе: они ничего не делают, но лежат там. Завершите BookWeave и удалите приложение или папку. Работы и книги остаются в папке данных, пока вы не удалите и её:
 
 - macOS: `~/Library/Application Support/BookWeave` (в Finder: «Переход» > «Переход к папке»)
 - Windows: `%LOCALAPPDATA%\BookWeave` (вставьте в адресную строку Проводника)

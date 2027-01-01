@@ -19,7 +19,7 @@ use tao::dpi::{LogicalPosition, Position};
 use tao::event_loop::{EventLoop, EventLoopProxy};
 use tao::platform::macos::{ActivationPolicy, EventLoopExtMacOS};
 use tao::window::WindowBuilder;
-use tray_icon::{BadIcon, Icon, TrayIconBuilder};
+use tray_icon::{BadIcon, Icon, TrayIcon, TrayIconBuilder};
 use wry::{WebViewBuilder, WebViewBuilderExtDarwin};
 
 /// The first of the languages chosen in the settings of the system.
@@ -54,12 +54,26 @@ pub fn stay_awake() -> impl Sized {
 }
 
 /// Only the shape: the system gives it the colour of the menu bar.
-pub fn draw(icon: TrayIconBuilder) -> Result<TrayIconBuilder, BadIcon> {
+fn picture(marked: bool) -> Result<Icon, BadIcon> {
     const POINTS: u32 = 18;
     const SCALE: u32 = 2;
     let size = POINTS * SCALE;
-    let picture = Icon::from_rgba_with_scale(drawing::book(size, [0; 3]), size, size, SCALE.into());
-    Ok(icon.with_icon_templated(picture?))
+    let picture = match marked {
+        true => drawing::marked(size, [0; 3], [0; 3]),
+        false => drawing::book(size, [0; 3]),
+    };
+    Icon::from_rgba_with_scale(picture, size, size, SCALE.into())
+}
+
+pub fn draw(icon: TrayIconBuilder) -> Result<TrayIconBuilder, BadIcon> {
+    Ok(icon.with_icon_templated(picture(false)?))
+}
+
+/// With or without the dot.
+pub fn mark(icon: &TrayIcon, marked: bool) {
+    if let Ok(picture) = picture(marked) {
+        let _ = icon.set_icon_templated(Some(picture));
+    }
 }
 
 /// The address holds the token. The command `open` would show it to all users

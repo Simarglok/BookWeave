@@ -8,6 +8,30 @@ const PIECES: u32 = 16;
 
 type Point = (f32, f32);
 
+/// The dot for something new, in the free corner beside the top of the left page
+/// at the right: middle and radius in the SVG, and the gap around it.
+const DOT: (Point, f32, f32) = ((27.5, 6.5), 6.0, 2.0);
+
+/// The book with a dot of this colour.
+pub fn marked(size: u32, colour: [u8; 3], dot: [u8; 3]) -> Vec<u8> {
+    let mut picture = book(size, colour);
+    let pixel = number(between("viewBox=\"0 0 ", " ")) / size as f32;
+    let (middle, radius, gap) = DOT;
+    for (i, rgba) in picture.chunks_exact_mut(4).enumerate() {
+        let (x, y) = (i as u32 % size, i as u32 / size);
+        let at = ((x as f32 + 0.5) * pixel, (y as f32 + 0.5) * pixel);
+        let away = distance(at, middle, middle);
+        let covered = |radius: f32| ((radius - away) / pixel + 0.5).clamp(0.0, 1.0);
+        if covered(radius) > 0.0 {
+            rgba[..3].copy_from_slice(&dot);
+            rgba[3] = (covered(radius) * 255.0).round() as u8;
+        } else {
+            rgba[3] = (f32::from(rgba[3]) * (1.0 - covered(radius + gap))).round() as u8;
+        }
+    }
+    picture
+}
+
 /// `size` x `size` pixels of red, green, blue and opacity.
 pub fn book(size: u32, colour: [u8; 3]) -> Vec<u8> {
     let side = number(between("viewBox=\"0 0 ", " "));
@@ -130,6 +154,23 @@ mod tests {
             for place in [(1.0, 1.0), (33.0, 1.0), (17.0, 3.0), (1.0, 33.0)] {
                 assert_eq!(opacity(&picture, size, place), 0, "{size}: {place:?}");
             }
+        }
+    }
+
+    #[test]
+    fn the_dot_stands_free_of_the_book() {
+        for size in [16, 20, 32, 36, 64] {
+            let picture = marked(size, [1, 2, 3], [9, 8, 7]);
+            assert!(opacity(&picture, size, DOT.0) > 250, "{size}");
+            let pixels: Vec<&[u8]> = picture.chunks_exact(4).collect();
+            let dots = pixels.iter().filter(|p| p[..3] == [9, 8, 7]).count();
+            let whole = (size * size) as usize;
+            assert!((whole / 20..whole / 8).contains(&dots), "{size}: {dots}");
+            // The left page is as before.
+            let left = (3.0, 22.0);
+            let plain = book(size, [1, 2, 3]);
+            let (now, before) = (opacity(&picture, size, left), opacity(&plain, size, left));
+            assert_eq!(now, before);
         }
     }
 

@@ -9,7 +9,7 @@ publish = false
 
 [features]
 # The program that tools/update_check.py builds for itself: a server of this computer stands in for
-# GitHub. Never in a package.
+# GitHub, and the script can invent new chapters for a notification. Never in a package.
 update-test = []
 
 [dependencies]
@@ -34,8 +34,11 @@ objc2 = "0.6"
 objc2-app-kit = { version = "0.3.2", default-features = false, features = ["NSApplication", "NSMenu", "NSResponder", "NSWorkspace"] }
 objc2-core-foundation = { version = "0.3.2", default-features = false, features = ["CFDate", "CFString", "CFURL", "CFUserNotification"] }
 objc2-foundation = { version = "0.3.2", default-features = false, features = ["NSAppleEventDescriptor", "NSAppleEventManager", "NSArray", "NSBundle", "NSError", "NSLocale", "NSNotification", "NSOperation", "NSPathUtilities", "NSProcessInfo", "NSString", "NSURL", "block2"] }
+objc2-user-notifications = { version = "0.3.2", default-features = false, features = ["UNNotification", "UNNotificationContent", "UNNotificationRequest", "UNNotificationResponse", "UNNotificationSettings", "UNNotificationTrigger", "UNUserNotificationCenter", "bitflags", "block2"] }
 
 [target.'cfg(target_os = "windows")'.dependencies]
+# wry brings it anyway. Only for notifications, which windows-sys does not have.
+windows = { version = "0.62.2", default-features = false, features = ["Data_Xml_Dom", "Foundation", "UI_Notifications", "std"] }
 windows-sys = { version = "0.61.2", features = ["Win32_Globalization", "Win32_System_Com", "Win32_System_Console", "Win32_System_Registry", "Win32_UI_Shell", "Win32_UI_WindowsAndMessaging"] }
 
 # Icon, name and version in the file of Windows (build.rs).

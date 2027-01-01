@@ -17,6 +17,8 @@ No call waits for a site: it takes the order and returns. Ask for the state afte
 | `site()` with `site_message` | Whether AO3 can be asked now, and if not, when again. One line for all works, never an error of a work |
 | `question(site, id)`, `answer(site, id, decisions, lang)` | [Which chapter is which](chapters.md), with the same `Decisions` as for a file |
 | `loads_adult()`, `load_adult(yes)` | The one setting for works for adults, at first no |
+| `on_news(tell)` | Who hears of new chapters that a check has found: [notifications](notifications.md) |
+| `notifies()`, `notify(yes)`, `language()`, `speak(lang)` | Whether the user wants them, at first yes, and in which language |
 
 - `found` is what the site has and the saved work lacks: `new`, `gone`, `returned` and `possible_correction`. The last is never called a correction before loading. `news` of the [API](api.md) says what was saved since the last download, by file or from the site.
 - `compared` is empty when the saved texts came by file: only loading shows whether they are those of the site.
@@ -44,6 +46,8 @@ What a button of the page asks for, when AO3 lets it:
 | "Follow" | A check, when one is due |
 | "Allow…" for works for adults | Loads that work. All other followed works that were refused for this reason are loaded, if not saved yet, or checked |
 | "Stop following", "Cancel", "Remove from the list", "Answer", "Download EPUB", "Build the book", adding a file, the settings without a new yes for adults | None. Stopping takes back a request that has not been sent. After an answer that came later than the next check, a followed work is due for one |
+
+What a check finds is [announced](notifications.md) when the user has not asked for it.
 
 The list the page asks for from time to time comes from the database, never from the site.
 

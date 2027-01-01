@@ -161,6 +161,19 @@ impl Window {
         })
     }
 
+    /// The reader has it before them, or could at least see it.
+    pub fn is_in_front(&self) -> bool {
+        self.shown && self.window.is_focused() && !self.window.is_minimized()
+    }
+
+    /// Leads the page to a part of itself, such as "#new=ao3/1".
+    pub fn lead(&self, place: &str) {
+        let place = serde_json::Value::from(place);
+        let _ = self
+            .page
+            .evaluate_script(&format!("location.hash = {place}"));
+    }
+
     pub fn is_shown(&self) -> bool {
         self.shown
     }
@@ -183,7 +196,7 @@ impl Window {
 
     #[cfg(target_os = "macos")]
     pub fn help(&self) {
-        let _ = self.page.evaluate_script("location.hash = '#help'");
+        self.lead("#help");
     }
 
     /// In steps, as browsers do it; 0 is the usual size. On Windows WebView2 has

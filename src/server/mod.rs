@@ -37,7 +37,7 @@ use std::path::Path;
 use std::sync::{Arc, Mutex, OnceLock};
 use std::time::{Duration, Instant};
 
-pub use desktop::{Desktop, Wish};
+pub use desktop::{Allowed, Desktop, Wish};
 pub use running::show;
 
 /// Tried first, so that the address usually stays the same. Below the ports
@@ -164,7 +164,18 @@ impl Server {
     /// Lets the calls in `desktop.rs` work. Before [`Server::run`].
     pub fn with(self, desktop: Desktop) -> Self {
         let _ = self.shared.desktop.set(desktop);
+        let shared = Arc::downgrade(&self.shared);
+        self.shared.follower.on_news(move |fresh| {
+            if let Some(desktop) = shared.upgrade().as_ref().and_then(|s| s.desktop.get()) {
+                (desktop.act)(Wish::News(fresh));
+            }
+        });
         self
+    }
+
+    /// What the program has to know of the user's choices.
+    pub fn choices(&self) -> Choices {
+        Choices(self.shared.follower.clone())
     }
 
     /// Looks for newer versions of BookWeave from now on, and can replace it.
@@ -188,6 +199,28 @@ impl Server {
             let listener = tokio::net::TcpListener::from_std(self.listener)?;
             axum::serve(listener, api::routes(self.shared)).await
         })
+    }
+}
+
+/// The calls may wait for the library.
+#[derive(Clone)]
+pub struct Choices(Arc<Follower>);
+
+impl Choices {
+    /// Whether the user wants notifications about new chapters.
+    pub fn notifies(&self) -> bool {
+        self.0.notifies().unwrap_or(false)
+    }
+
+    /// Whether there is a work whose new chapters can be found at all.
+    pub fn follows(&self) -> bool {
+        let works = self.0.works().unwrap_or_default();
+        works.iter().any(|work| work.followed)
+    }
+
+    /// The language of the page, when one was open already.
+    pub fn language(&self) -> Option<Lang> {
+        self.0.language().ok().flatten()
     }
 }
 

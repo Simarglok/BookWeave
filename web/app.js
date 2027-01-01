@@ -3,6 +3,7 @@
 // the list then tells what has become of it.
 
 import { showHelp } from "./help.js";
+import { leadToNews, tellLanguage } from "./news.js";
 import { TEXTS } from "./texts.js";
 import { showUpdate, updating, watchUpdates } from "./update.js";
 import { askAdult, askChapters, askOlder, askRemove, askSettings, el } from "./questions.js";
@@ -712,13 +713,15 @@ addEventListener("drop", (event) => {
 });
 byId("settings").onclick = async () => {
   let adult = null;
+  let notify = null;
   try {
-    adult = (await whole((await call("/api/settings")).json())).loads_adult;
+    ({ loads_adult: adult, notifications: notify } = await whole((await call("/api/settings")).json()));
   } catch {
     // The language can be chosen all the same.
   }
   const before = chosenLanguage();
-  const chosen = await askSettings(t, { language: before, adult });
+  const openSettings = () => call("/api/notifications/settings", [], { method: "POST" }).catch((error) => tell(error.message, { warn: true }));
+  const chosen = await askSettings(t, { language: before, adult, notify, openSettings });
   if (!chosen) return;
   clear();
   if (chosen.language !== before) {
@@ -726,9 +729,16 @@ byId("settings").onclick = async () => {
     chooseLanguage();
     linkError("");
     showUpdate();
+    tellLanguage(call, lang);
   }
-  if (chosen.adult !== adult) leaveHelp();
+  const turned = notify && chosen.notify !== null && chosen.notify !== notify.on;
+  if (chosen.adult !== adult || turned) leaveHelp();
   try {
+    if (turned) {
+      await call("/api/settings", [["notifications", chosen.notify ? "yes" : "no"]], { method: "POST" });
+      const asks = chosen.notify && notify.system === "unasked";
+      tell(asks ? t.notifyAsks : chosen.notify ? t.notifyOn : t.notifyOff);
+    }
     if (chosen.adult !== adult) await setAdult(chosen.adult);
   } catch (error) {
     tell(error.message, { warn: true });
@@ -753,4 +763,6 @@ watchUpdates({
   },
   busy: () => Boolean(batches || running.size || sending || byId("question").open),
 });
+tellLanguage(call, lang);
+leadToNews(load);
 load();
