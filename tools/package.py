@@ -190,7 +190,7 @@ def make_image(content, goal):
     for level in (9, 1):
         hdiutil("create", "-volname", "BookWeave", "-srcfolder", content, "-fs", "HFS+", "-format", "UDZO",
                 "-imagekey", f"zlib-level={level}", "-ov", goal)
-        if not subprocess.run(["hdiutil", "verify", "-quiet", goal]).returncode:
+        if not subprocess.run(["hdiutil", "verify", goal]).returncode:
             return
         print(f"hdiutil cannot read its own image, made with level {level}")
     raise RuntimeError("no readable disk image")
