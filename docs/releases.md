@@ -32,7 +32,7 @@ gh run download ID --dir target/scratch/packages                                
 
 - After the packaging, `tools/startup_check.py` tries "Start with the computer" with the finished package, through the menu of the icon. It changes what starts with the machine, so it refuses to run anywhere but on GitHub. It cannot restart the machine: that the program really comes up after a restart is an owner check.
 - Both jobs have to be green in one run of exactly the tagged commit. If GitHub had no machine, `gh run rerun ID --failed`. A package built elsewhere is not published.
-- The disk image is made with `hdiutil` of macOS alone: BookWeave and a link to the Applications folder, without a background picture or placed icons. `hdiutil` sometimes fails on GitHub's machines with "Resource busy", so the packaging tries each step up to four times.
+- The disk image is made with `hdiutil` of macOS alone: BookWeave and a link to the Applications folder, without a background picture or placed icons. `hdiutil` sometimes fails on GitHub's machines with "Resource busy", so the packaging tries to create, attach and detach the image up to four times.
 - The bundle ID `io.github.simarglok.bookweave` never changes, and betas and stable releases have the same: they are one application with one data folder.
 - Neither package has a publisher: the one for macOS is signed ad hoc, the one for Windows not at all. A paid signature is the owner's decision.
 - `bookweave.exe` contains the runtime of Visual C++ (`.cargo/config.toml`). The packaging stops when it asks for a library that is not part of Windows.

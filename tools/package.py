@@ -62,7 +62,9 @@ def expect(what, got, want):
 
 
 def hdiutil(*command, before_again=None):
-    """Tries a few times, with longer and longer pauses. The last failure counts."""
+    """Tries a few times, with longer and longer pauses. The last failure counts.
+
+    What `before_again` does may settle the matter: then it returns True."""
     for attempt in range(1, TRIES + 1):
         done = subprocess.run(["hdiutil", *command], stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
                               encoding="utf-8", errors="replace")
@@ -71,23 +73,34 @@ def hdiutil(*command, before_again=None):
         print(f"hdiutil {command[0]}, attempt {attempt} of {TRIES}: exit code {done.returncode}, {done.stdout.strip()}")
         if attempt < TRIES:
             time.sleep(5 * attempt)
-            if before_again:
-                before_again()
+            if before_again and before_again():
+                return
     raise RuntimeError(f"hdiutil {command[0]} failed {TRIES} times")
 
 
-def detach(image):
-    """Detaches this image if it is attached, also after half an attachment, and no other."""
+def disk_of(image):
+    """The disk this image is attached as, also after half an attachment."""
     for one in plistlib.loads(read("hdiutil", "info", "-plist").encode())["images"]:
         path = Path(one.get("image-path", ""))
         if path.is_file() and path.samefile(image):
             # The shortest name is the whole disk.
-            disk = min((part["dev-entry"] for part in one["system-entities"]), key=len)
-            try:
-                hdiutil("detach", disk)
-            except RuntimeError:
-                # Nothing is lost: the image is read-only. Better than leaving it there.
-                hdiutil("detach", disk, "-force")
+            return min((part["dev-entry"] for part in one.get("system-entities", [])), key=len, default=None)
+    return None
+
+
+def detach(image):
+    """Detaches this image if it is attached, and no other."""
+    def gone():
+        return disk_of(image) is None
+
+    if not (disk := disk_of(image)):
+        return
+    try:
+        hdiutil("detach", disk, before_again=gone)
+    except RuntimeError:
+        if not gone():
+            # Nothing is lost: the image is read-only. Better than leaving it there.
+            hdiutil("detach", disk, "-force", before_again=gone)
 
 
 @contextmanager
