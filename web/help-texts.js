@@ -190,7 +190,7 @@ const ru = (t) => ({
         title: "Видят ли мои книги другие?",
         body: [
           "Сама программа и все ваши книги находятся на этом компьютере, а не в интернете. Открыть BookWeave с другого компьютера или с телефона нельзя.",
-          "Ваши книги может увидеть тот, кто пользуется этим компьютером под вашей учётной записью или управляет им как администратор. В интернете BookWeave обращается только к AO3: проверяет и загружает работы, которые вы добавили.",
+          "Ваши книги может увидеть тот, кто пользуется этим компьютером под вашей учётной записью или управляет им как администратор. В интернете BookWeave обращается к AO3: проверяет и загружает работы, которые вы добавили. И ещё к GitHub, где он опубликован: при запуске и раз в день узнаёт, не вышла ли новая версия, а скачивает её, только когда вы нажмёте кнопку. О вас и ваших книгах он GitHub ничего не сообщает.",
         ],
       },
       {
@@ -304,7 +304,9 @@ const ru = (t) => ({
         id: "help-new-version",
         title: "Как обновить сам BookWeave?",
         body: [
-          "Сам он не обновляется и о новых версиях не сообщает. Какая версия у вас, написано в меню значка.",
+          "Когда выходит новая версия, над списком книг появляется кнопка «Обновить до …», а в меню значка – строка «Есть новая версия …». Нажмите кнопку: BookWeave скачает новую версию, проверит её, закроется и откроется снова. Обычно это занимает минуту-две.",
+          "Работы, книги и настройки останутся на месте, а загрузки из очереди продолжатся. Если в этот момент загружается работа, BookWeave сначала закончит с ней. Без вашего нажатия ничего не скачивается. Какая версия у вас, написано в меню значка.",
+          "Если BookWeave напишет, что не может обновить себя, замените его сами:",
           {
             steps: [
               "Скачайте новую версию со страницы выпусков.",
@@ -313,7 +315,6 @@ const ru = (t) => ({
               "Откройте BookWeave. Система может снова предупредить, что не знает, кто его сделал, как при первом запуске.",
             ],
           },
-          "Работы, книги и настройки останутся на месте.",
           { link: ["Страница выпусков BookWeave", RELEASES] },
         ],
       },
@@ -531,7 +532,7 @@ const en = (t) => ({
         title: "Can others see my books?",
         body: [
           "The program and all your books are on this computer, not on the internet. BookWeave cannot be opened from another computer or from a phone.",
-          "Your books can be seen by somebody who uses this computer with your user account or manages it as an administrator. On the internet BookWeave calls only AO3, to check and load the works you have added.",
+          "Your books can be seen by somebody who uses this computer with your user account or manages it as an administrator. On the internet BookWeave calls AO3, to check and load the works you have added. It also calls GitHub, where it is published: when it starts and once a day it asks whether a new version is out, and it downloads one only when you press the button. It tells GitHub nothing about you or your books.",
         ],
       },
       {
@@ -645,7 +646,9 @@ const en = (t) => ({
         id: "help-new-version",
         title: "How do I update BookWeave itself?",
         body: [
-          "It does not update itself, and it does not tell you about new versions. Which version you have is shown in the menu of the icon.",
+          "When a new version is out, the button “Update to …” appears above the list of books, and the line “New version available: …” in the menu of the icon. Press the button: BookWeave downloads the new version, checks it, closes and opens again. This usually takes a minute or two.",
+          "Your works, books and settings stay where they are, and what waits to be loaded goes on. If a work is being loaded at that moment, BookWeave finishes that first. Nothing is downloaded before you press the button. Which version you have is shown in the menu of the icon.",
+          "If BookWeave says that it cannot update itself, replace it yourself:",
           {
             steps: [
               "Download the new version from the releases page.",
@@ -654,7 +657,6 @@ const en = (t) => ({
               "Open BookWeave. The system may warn once more that it does not know who made it, as at the first start.",
             ],
           },
-          "Your works, books and settings stay where they are.",
           { link: ["The releases page of BookWeave", RELEASES] },
         ],
       },

@@ -523,5 +523,9 @@ mod tests {
                 assert!(help.contains(&quoted), "{quoted}");
             }
         }
+        for (lang, open, close) in [(Lang::Ru, '«', '»'), (Lang::En, '“', '”')] {
+            let quoted = format!("{open}{}{close}", newer_name(lang, ""));
+            assert!(help.contains(&quoted), "{quoted}");
+        }
     }
 }

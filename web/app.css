@@ -508,6 +508,10 @@ dialog p {
 dialog .actions {
   margin-top: 20px;
 }
+/* It gets the focus to be read aloud; nothing can be done with it. */
+#updating h1:focus {
+  outline: none;
+}
 progress {
   display: block;
   width: 100%;
@@ -620,6 +624,10 @@ legend + * {
   .row .actions button,
   dialog .actions button {
     flex: 1;
+  }
+  #updating .actions > * {
+    flex: 1 0 auto;
+    justify-content: center;
   }
   dialog {
     padding: 18px;

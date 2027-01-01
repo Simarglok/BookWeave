@@ -37,7 +37,19 @@ gh run download ID --dir target/scratch/packages                                
 - The bundle ID `io.github.simarglok.bookweave` never changes, and betas and stable releases have the same: they are one application with one data folder.
 - Neither package has a publisher: the one for macOS is signed ad hoc, the one for Windows not at all. A paid signature is the owner's decision.
 - `bookweave.exe` contains the runtime of Visual C++ (`.cargo/config.toml`). The packaging stops when it asks for a library that is not part of Windows.
+- `tools/update_check.py` then builds an older version from the same commit and has it replace itself with the finished package: see [Updating](#updating).
 - The icons in `icons/` are drawn from `web/icon.svg` by `tools/icons.py`, on a Mac, after a change of the picture.
+
+## Updating
+
+BookWeave replaces itself at the press of a button (`src/update/`). What a release has to keep, so that older versions find it:
+
+- The names stay as they are: the tag `vX.Y.Z` or `vX.Y.Z-beta.N`, the files `BookWeave-VERSION-macos-arm64.dmg` and `BookWeave-VERSION-windows-x64.zip`, and beside each its `.sha256` with one line, "sum, two spaces, name". A release without both files for a system is not offered there. A beta is marked as a pre-release on GitHub, a stable release is not.
+- In the packages `BookWeave.app` and the folder `BookWeave` with `bookweave.exe` and `licences.txt` stay, as do the bundle ID, the answer to `--version` and, on Windows, the argument `--after-update`. An older version checks the new program with them and starts it.
+- The list of releases is asked for at the start and then once a day; after an attempt without a connection, an hour later. Only the program with its icon asks, never one with `--no-icon`, so tests do not.
+- Every address is built from the version, and a redirect is followed only to GitHub's own servers. No variable and no setting leads BookWeave anywhere else. For the trial `tools/update_check.py` builds the older version with the feature `update-test`, which asks a server on the same computer; `tools/package.py` stops when a package has that address in it.
+- The SHA-256 protects from a damaged or incomplete download. It does not protect from somebody who can change the releases on GitHub: they can change the sum too. Only a signature with a key of our own would.
+- The new program is unpacked beside the old one in `.bookweave-update`, checked and tried with `--version`. Then the two change places by renaming, while no work is being saved and no page is on its way from a site; what waits in the queue goes on after the start. If anything fails before that, the old program stays.
 
 ## Beta
 

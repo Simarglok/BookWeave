@@ -26,10 +26,15 @@ Messages are in Russian or English: `?lang=ru` or `?lang=en`, else by `Accept-La
 | `POST /api/works/SITE/ID/save` | Saves the EPUB into the system's folder for downloads, under a name that nothing has there yet, and empties `news` like `downloaded` unless the book is outdated. 500 `not_saved` with the reason. For the window, whose web view does not save files itself |
 | `POST /api/works/SITE/ID/show` | Shows the file that `save` wrote last, in the Finder or the File Explorer. 404 `no_file` when it is gone or BookWeave was started anew |
 | `POST /api/window` | Brings the window to the front, or opens it. A second start of BookWeave calls it |
+| `GET /api/update` | Whether there is a newer BookWeave: see [below](#a-newer-bookweave) |
+| `POST /api/update` | Downloads it and lets it take the place of this one. 202 with the state. Only at the user's wish: the program ends and starts again |
+| `DELETE /api/update` | Stops that, as long as the state is not `restarting`, or takes note of `failed` |
 | `POST /api/works/SITE/ID/book` | Builds the book anew from what is saved: `{"work": WORK}` |
 | `DELETE /api/works/SITE/ID` | Removes the work for good: all its chapters with their earlier texts, also those gone from the site, its book, its following and its order. Ask the user first; there is no way back. Copies in `backups/` from before an update of the database keep it. `{"removed": true}`. Added again, it is a new work |
 
-The calls `save`, `show` and `window` need the program with the icon. With `--no-icon` and on Linux they answer 404 `no_window`.
+The calls `save`, `show` and `window`, and `POST` and `DELETE` of `update`, need the program with the icon. With `--no-icon` and on Linux they answer 404 `no_window`.
+
+In the last moment before a restart all calls that change something answer 503 `updating`.
 
 **WORK:** `site`, `id`, `title`, `authors`, `status` (`unknown`, `in-progress`, `complete`, `on-hold`), `updated` (the site's date, may be empty), `chapters` (all in the book), `removed_chapters` (those of them that are gone from the site), `saved` (UTC), `news`, `book` and [`follow`](#works-on-their-sites).
 
@@ -71,6 +76,21 @@ A call never waits for a site, whose answer can take hours. It takes the order a
 **`links`** are works that are not loaded yet: `site`, `id`, `follow`, no title.
 
 **`site`** holds for all works: `state` (`free`, `busy`, `day_full`, `given_up`, `stopped`), `until` (the next attempt) and a `message` when there is something to tell, also when the last request found no connection.
+
+## A newer BookWeave
+
+`GET /api/update` answers `{"state": …}`:
+
+| `state` | Meaning |
+| --- | --- |
+| `asking` | GitHub has not answered yet for the first time |
+| `none` | There is none, or BookWeave runs without its icon and does not look |
+| `available` | There is one. Nothing has been downloaded |
+| `loading` | With `percent` |
+| `preparing`, `waiting`, `restarting` | It is checked; what has begun comes to its end; the program ends and starts again at another address |
+| `failed` | `message` says why. `by_hand`: trying again is of no use, the user has to replace the program |
+
+From `available` on there are also `version`, `label` (the version as people read it) and `page` (the release on GitHub). How it works: [releases](releases.md#updating).
 
 ## Errors
 
