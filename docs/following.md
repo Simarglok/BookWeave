@@ -27,7 +27,7 @@ No call waits for a site: it takes the order and returns. Ask for the state afte
 | What | When |
 | --- | --- |
 | Check of a followed work | A day after the last one, 30 days when it is finished, has vanished or is only for registered users. One request; two or more only when the ID of the last chapter is unknown or that chapter was deleted, at most five |
-| Between two such checks | At least 20 minutes, over a restart too, the longest overdue first. So after days of absence they do not come at once, and at most 72 a day are begun |
+| Between two such checks | At least 20 minutes, over a restart too, the longest overdue first; the time of a removed work no longer counts, only the pace of the queue. So after days of absence they do not come at once, and at most 72 a day are begun |
 | Loading | Only by order: one request, two for a work planned with one chapter, four if it grows in between |
 | No check at all | Not followed, not saved yet, a question waits, or a work for adults without the setting. None is begun while the site is busy |
 | After a lost connection, an error of the server or half a page | Again after 15 minutes, 1, 4, 12 and 24 hours; then an order is dropped and a check waits for its next day |
