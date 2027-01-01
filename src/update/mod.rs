@@ -34,7 +34,8 @@ const DAY: Duration = Duration::from_secs(24 * 60 * 60);
 static EXCHANGE: Mutex<()> = Mutex::new(());
 
 /// For the last moment of the program, however it ends: waits until an exchange
-/// that has begun is over, a few seconds at most, and lets none begin any more.
+/// that has begun is over, and lets none begin any more. That takes a moment;
+/// on Windows longer when another program, as a virus scanner, holds a file.
 pub fn before_the_end() {
     std::mem::forget(EXCHANGE.lock());
 }
@@ -172,6 +173,8 @@ pub trait Host: Send + Sync {
 struct Inner {
     state: State,
     cancelled: bool,
+    /// [`Failure::Lost`], once it has happened: then no second try can help.
+    lost: Option<Failure>,
 }
 
 struct Core {
@@ -272,6 +275,7 @@ impl Core {
             inner: Mutex::new(Inner {
                 state,
                 cancelled: false,
+                lost: None,
             }),
         }
     }
@@ -317,9 +321,11 @@ impl Core {
         // While one is on its way, it stays that one.
         let busy = !matches!(inner.state.phase, Phase::Idle | Phase::Failed(_));
         if let Some(list) = list.filter(|_| !busy) {
-            // Also none: a release may be withdrawn.
-            inner.state.release = release::pick(&list, self.installed, ending);
-            let found = inner.state.release.clone();
+            let found = release::pick(&list, self.installed, ending);
+            // Also none: a release may be withdrawn. But a failure stays to be read.
+            if found.is_some() || inner.state.phase == Phase::Idle {
+                inner.state.release = found.clone();
+            }
             drop(inner);
             if let Some(found) = found {
                 self.host.newer(&release::label(&found.version));
@@ -335,6 +341,10 @@ impl Core {
             return None;
         }
         let release = inner.state.release.clone()?;
+        if let Some(lost) = inner.lost.clone() {
+            inner.state.phase = Phase::Failed(lost);
+            return None;
+        }
         inner.state.phase = Phase::Loading(0);
         inner.cancelled = false;
         Some(release)
@@ -349,11 +359,17 @@ impl Core {
             Ok(Err(stop)) => stop,
             Err(_) => Stop::Failed(Failure::Refused("BookWeave broke down".into())),
         };
+        let lost = match &stop {
+            Stop::Failed(lost @ Failure::Lost(_)) => Some(lost.clone()),
+            _ => None,
+        };
         // What could not be put back is not deleted.
-        if !matches!(stop, Stop::Failed(Failure::Lost(_))) {
+        if lost.is_none() {
             self.place.clear();
         }
-        self.lock().state.phase = match stop {
+        let mut inner = self.lock();
+        inner.lost = lost;
+        inner.state.phase = match stop {
             Stop::Cancelled => Phase::Idle,
             Stop::Failed(failure) => Phase::Failed(failure),
         };

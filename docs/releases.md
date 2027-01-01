@@ -49,7 +49,7 @@ BookWeave replaces itself at the press of a button (`src/update/`). What a relea
 - The list of releases is asked for at the start and then once a day; after an attempt without a connection, an hour later. Only the program with its icon asks, never one with `--no-icon`, so tests do not.
 - Every address is built from the version, and a redirect is followed only to GitHub's own servers. No variable and no setting leads BookWeave anywhere else. For the trial `tools/update_check.py` builds the older version with the feature `update-test`, which asks a server on the same computer; `tools/package.py` stops when a package has that address in it.
 - The SHA-256 protects from a damaged or incomplete download. It does not protect from somebody who can change the releases on GitHub: they can change the sum too. Only a signature with a key of our own would.
-- The new program is unpacked beside the old one in `.bookweave-update`, checked and tried with `--version`. Then the two change places by renaming, while no work is being saved and no page is on its way from a site; what waits in the queue goes on after the start. If anything fails before that, the old program stays.
+- The new program is unpacked beside the old one in `.bookweave-update`, checked and tried with `--version`. Then the two change places by renaming, while no work is being saved and no page is on its way from a site; what waits in the queue goes on after the start. If anything fails before that, the old program stays. If the exchange itself breaks off and the old program cannot be put back, its files stay in `.bookweave-update`, and the reader is told to install the new version by hand.
 
 ## Beta
 

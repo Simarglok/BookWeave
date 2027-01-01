@@ -148,6 +148,13 @@ class Windows(window_check.Windows):
         self.install_older(program, goal)
         user = os.environ["USERNAME"]
         read("icacls", goal, "/deny", f"{user}:(AD,WD)")
+        try:
+            (goal / "probe").mkdir()
+        except PermissionError:
+            pass
+        else:
+            # Git's Bash gives what it starts a right that passes over such a rule.
+            raise RuntimeError("the folder is not closed: " + read("icacls", goal) + read("whoami", "/priv"))
         yield "closed", goal
         read("icacls", goal, "/remove:d", user)
 

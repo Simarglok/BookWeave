@@ -25,8 +25,10 @@ for n in 1 2 3 4 5; do
   if start "$0" "$2"; then /bin/rm -rf "$1"; exit; fi
   /bin/sleep 1
 done
-/bin/mv "$0" "$1/refused.app" && /bin/mv "$1/old.app" "$0" && start "$0" "$2"
-if [ -d "$0" ]; then /bin/rm -rf "$1"; fi
+if /bin/mv "$0" "$1/refused.app" && /bin/mv "$1/old.app" "$0"; then
+  start "$0" "$2"
+  /bin/rm -rf "$1"
+fi
 "#;
 
 pub struct Installed {

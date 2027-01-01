@@ -45,7 +45,11 @@ jobs:
 
       # Builds an older version and has it replace itself with the package.
       - name: An update
-        run: python3 -B tools/update_check.py
+        # Not from Bash: on Windows that gives its programs the right to write into closed folders.
+        shell: python3 -B {0}
+        run: |
+          import subprocess, sys
+          sys.exit(subprocess.call([sys.executable, "-B", "tools/update_check.py"]))
 
       - name: Pictures of the window
         if: always()

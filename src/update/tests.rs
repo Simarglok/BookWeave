@@ -211,7 +211,21 @@ fn what_could_not_be_put_back_is_kept() {
     fake.fails_at = Some(("exchange", lost.clone()));
     let (updater, log) = fake.update();
     assert_eq!(log.last().unwrap(), "exchange");
-    assert_eq!(updater.state().phase, Phase::Failed(lost));
+    let failed = Phase::Failed(lost);
+    assert_eq!(updater.state().phase, failed);
+    // The notice stays, even when the release is withdrawn.
+    fake.versions.lock().unwrap().clear();
+    updater.0.ask();
+    let state = updater.state();
+    assert_eq!(state.phase, failed);
+    assert!(state.release.is_some());
+    // No second try: it says the same again.
+    updater.cancel();
+    assert_eq!(updater.state().phase, Phase::Idle);
+    fake.log.take();
+    updater.update().unwrap();
+    assert_eq!(updater.state().phase, failed);
+    assert!(fake.log.take().is_empty());
 }
 
 #[test]
