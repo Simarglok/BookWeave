@@ -261,6 +261,25 @@ mod tests {
     }
 
     #[test]
+    fn a_work_without_a_title_is_only_counted() {
+        let untitled = |id: &str| Fresh {
+            title: String::new(),
+            ..fresh(id, 1)
+        };
+        let mut all = Unread::default();
+        all.add(untitled("1"));
+        assert_eq!(all.text(Lang::Ru), ("Вышла новая глава".into(), "".into()));
+        all.add(untitled("2"));
+        assert_eq!(
+            all.text(Lang::Ru),
+            ("Новые главы в 2 работах".into(), "".into())
+        );
+        all.add(fresh("3", 1));
+        let text = "«Lamp 3» – 1 новая глава\nи ещё 2";
+        assert_eq!(all.text(Lang::Ru).1, text);
+    }
+
+    #[test]
     fn the_list_is_kept_until_the_reader_has_seen_it() {
         let folder = std::env::temp_dir().join(format!("bookweave-unread-{}", std::process::id()));
         let _ = fs::remove_dir_all(&folder);

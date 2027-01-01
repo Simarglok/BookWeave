@@ -230,7 +230,7 @@ const ru = (t) => ({
         title: "Как включить или выключить уведомления о новых главах?",
         body: [
           `Откройте «${t.settings}», поставьте или снимите отметку «${t.notify}» и нажмите «${t.save}».`,
-          "На Mac нужно ещё ваше разрешение. BookWeave попросит о нём, когда вы закроете окно, а в списке будет работа, которую он отслеживает. Вопрос macOS появится справа вверху экрана: наведите на него мышь, нажмите «Параметры» и выберите «Разрешить». Если вы отказались или не заметили вопрос, уведомления можно разрешить позже: «Системные настройки» > «Уведомления» > BookWeave.",
+          `На Mac нужно ещё ваше разрешение. BookWeave попросит о нём, когда вы закроете окно, а в списке будет работа, которую он отслеживает, или когда вы нажмёте «${t.save}» в настройках. Вопрос macOS появится справа вверху экрана: наведите на него мышь, нажмите «Параметры» и выберите «Разрешить». Если вы отказались или не заметили вопрос, уведомления можно разрешить позже: «Системные настройки» > «Уведомления» > BookWeave.`,
           `О каждой главе BookWeave сообщает один раз. Уведомления не будет, если вы сами нажали «${t.check}», если в это время смотрите на список или если автор только исправил или удалил главу. Когда новые главы выходят сразу у нескольких работ, уведомление одно на всех.`,
           "Кроме того, на значке BookWeave появляется точка. Она видна и без уведомлений и исчезает, когда вы откроете окно.",
           "Уведомления не приходят, хотя включены? Посмотрите, не включён ли на компьютере режим «Не беспокоить».",
@@ -584,7 +584,7 @@ const en = (t) => ({
         title: "How do I turn notifications about new chapters on or off?",
         body: [
           `Open “${t.settings}”, set or take away the tick at “${t.notify}” and press “${t.save}”.`,
-          "On a Mac your permission is needed too. BookWeave asks for it when you close the window while there is a work in the list that it follows. The question of macOS appears at the top right of the screen: point at it with the mouse, click Options and choose Allow. If you refused or missed it, you can allow notifications later in System Settings > Notifications > BookWeave.",
+          `On a Mac your permission is needed too. BookWeave asks for it when you close the window while there is a work in the list that it follows, or when you press “${t.save}” in the settings. The question of macOS appears at the top right of the screen: point at it with the mouse, click Options and choose Allow. If you refused or missed it, you can allow notifications later in System Settings > Notifications > BookWeave.`,
           `BookWeave tells you about each chapter once. There is no notification when you pressed “${t.check}” yourself, when you are looking at the list at that moment, or when the author has only corrected or deleted a chapter. When several works have new chapters at about the same time, there is one notification for all of them.`,
           "Besides, a dot appears on the icon of BookWeave. It is there without notifications too, and goes away when you open the window.",
           "They are on, but none come? See whether the computer is set to “Do not disturb”.",

@@ -21,7 +21,7 @@ Tried on GitHub's machines on 1 January 2027, macOS 26.7:
 - An application signed ad hoc may ask for the permission and show notifications with `UNUserNotificationCenter`. It has to be an application with a bundle ID: the bare program would be ended by macOS, so `notice_macos.rs` looks first.
 - The permission stays when the application is replaced by one with another ad hoc signature, as an update does.
 - macOS asks once. If the application ends while the question is open, that counts as a refusal. Then only System Settings help, and the settings of BookWeave say so.
-- The question shows "Options" with "Allow" only under the mouse. So BookWeave explains it first, in a message of its own, when the user closes the window and follows at least one work. It does this once (`asked` in `window.json`). Turning notifications on in the settings of BookWeave asks too.
+- The question shows "Options" with "Allow" only under the mouse. So BookWeave explains it first, in a message of its own, when the user closes the window and follows at least one work. It does this once (`asked` in `window.json`). Saving the settings of BookWeave with notifications on asks too, as long as macOS has not asked.
 
 ## Windows
 
