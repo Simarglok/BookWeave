@@ -49,9 +49,15 @@ class Mac:
             return CGRect(origin: corner, size: extent)
         }
         if words.count == 3 {
-            guard let one = found.first(where: { get($0, "AXValue") as? String == words[2] }),
-                let text = area(one), let window = area(found[0]) else { exit(0) }
-            print([text.midX, text.midY, window.minX, window.minY, window.maxX, window.maxY].map { "\\(Int($0))" }.joined(separator: " "))
+            // A hint at the icon is a window too.
+            for around in get(app, "AXWindows") as? [AXUIElement] ?? [] {
+                var inside: [AXUIElement] = []
+                all(around, &inside)
+                guard let one = inside.first(where: { get($0, "AXValue") as? String == words[2] }),
+                    let text = area(one), let window = area(around) else { continue }
+                print([text.midX, text.midY, window.minX, window.minY, window.maxX, window.maxY].map { "\\(Int($0))" }.joined(separator: " "))
+                break
+            }
             exit(0)
         }
         for one in found where (get(one, "AXSubrole") as? String ?? "").hasPrefix("AXNotificationCenter") {
