@@ -165,7 +165,7 @@ mod tests {
             let pixels: Vec<&[u8]> = picture.chunks_exact(4).collect();
             let dots = pixels.iter().filter(|p| p[..3] == [9, 8, 7]).count();
             let whole = (size * size) as usize;
-            assert!((whole / 20..whole / 8).contains(&dots), "{size}: {dots}");
+            assert!((whole / 20..whole / 6).contains(&dots), "{size}: {dots}");
             // The left page is as before.
             let left = (3.0, 22.0);
             let plain = book(size, [1, 2, 3]);

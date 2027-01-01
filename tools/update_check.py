@@ -6,7 +6,7 @@
 The older one is built here from the same sources, with a lower version. A small server of this
 script stands in for GitHub: only a program built with the feature `update-test` asks it. First the
 checksum is wrong, then it is right. Afterwards the places where BookWeave cannot replace itself are
-tried. It installs, and changes what starts with the computer, so it runs only on GitHub's machines,
+tried. Between that come the notifications (tools/notice_check.py). It installs, and changes what starts with the computer, so it runs only on GitHub's machines,
 after the other checks. Pictures go to dist/pictures/.
 """
 import hashlib
@@ -24,6 +24,7 @@ import urllib.request
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
+import notice_check
 import package
 import window_check
 from startup_check import PICTURES, QUIT, ROOT, TITLE, expect, read, until
@@ -90,6 +91,10 @@ class Mac(window_check.Mac):
         shutil.rmtree(goal, ignore_errors=True)
         goal.parent.mkdir(parents=True, exist_ok=True)
         package.make_app(OLDER, goal.parent, program)
+
+    def install_finished(self, finished):
+        shutil.rmtree(self.app)
+        self.install(finished)
 
     def prepare(self):
         print(read("sw_vers"), read("spctl", "--status", check=False))
@@ -198,7 +203,10 @@ def main():
             (one for one in system.controls() if re.search(pattern, one[2]) and re.search("Button|Hyperlink|Link", one[1])),
             None))[0])
 
-    def start():
+    def start(anew=True):
+        if not anew:
+            system.start_by_user()
+            return until("the window", system.window)
         (system.data / "server.json").unlink(missing_ok=True)
         system.start_by_user()
         until("the window", system.window)
@@ -243,6 +251,8 @@ def main():
         expect("starts with the computer", tick(), True)
         expect("asked before the press", [path for path, _ in github.asked], ["/list"])
 
+        notices = notice_check.try_older(system, call, start, quit_program, see)
+
         press(UPDATE)
         see("not the published one|отличается от опубликованного")
         system.picture_of_window(PICTURES / "update-wrong-sum.png")
@@ -266,6 +276,8 @@ def main():
         quit_program()
         system.start_by_user()
         until("the new version after a start by the user", lambda: running_version() == version)
+        notice_check.try_newer(system, notices, call, quit_program,
+                               lambda: system.install_older(program, system.app), lambda: system.install_finished(finished))
         quit_program()
 
         system.install_older(program, system.app)
