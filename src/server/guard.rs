@@ -125,12 +125,18 @@ fn admit(shared: &Shared, request: &Request) -> Result<Entry, Problem> {
         }
         return Ok(Entry::Open);
     }
-    Err(Problem::new(
-        StatusCode::UNAUTHORIZED,
-        "no_access",
-        "Нет доступа. Откройте адрес, который BookWeave показал при последнем запуске.",
-        "No access. Open the address BookWeave showed when it was last started.",
-    ))
+    // Only without the icon is there an address to be seen.
+    let (ru, en) = match shared.desktop.get() {
+        Some(_) => (
+            "Нет доступа. Закройте эту страницу и откройте BookWeave ещё раз: как любое приложение или через его значок.",
+            "No access. Close this page and open BookWeave again, like any application or with its icon.",
+        ),
+        None => (
+            "Нет доступа. Откройте адрес, который BookWeave показал при последнем запуске.",
+            "No access. Open the address BookWeave showed when it was last started.",
+        ),
+    };
+    Err(Problem::new(StatusCode::UNAUTHORIZED, "no_access", ru, en))
 }
 
 /// The only value of a header. Two of them, or one that is not ASCII, come

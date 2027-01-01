@@ -244,7 +244,7 @@ ul.card {
 .notice ul {
   padding-left: 20px;
 }
-.notice button {
+.notice > button {
   background: none;
   border-color: transparent;
 }

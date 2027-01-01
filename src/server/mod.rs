@@ -16,6 +16,7 @@
 mod add;
 mod api;
 mod body;
+mod desktop;
 mod following;
 mod guard;
 mod names;
@@ -31,7 +32,10 @@ use crate::store::{self, Library};
 use std::io;
 use std::net::{Ipv4Addr, TcpListener};
 use std::path::Path;
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, Mutex, OnceLock};
+
+pub use desktop::{Desktop, Wish};
+pub use running::show;
 
 /// Tried first, so that the address usually stays the same. Below the ports
 /// that systems hand out on their own.
@@ -86,6 +90,8 @@ struct Shared {
     /// What the pages have instead of it. Browsers send cookies to every port
     /// of this computer: a program there must not get the token.
     cookie: String,
+    /// Set when the program has an icon and can open a window.
+    desktop: OnceLock<Desktop>,
 }
 impl Shared {
     fn address(&self) -> String {
@@ -125,6 +131,7 @@ fn open(
         host: listener.local_addr()?.to_string(),
         token: secret()?,
         cookie: secret()?,
+        desktop: OnceLock::new(),
     };
     running::write(folder, &shared.host, &shared.token)?;
     let shared = Arc::new(shared);
@@ -135,6 +142,12 @@ impl Server {
     /// The address to open in the browser, with the token.
     pub fn address(&self) -> String {
         self.shared.address()
+    }
+
+    /// Lets the calls in `desktop.rs` work. Before [`Server::run`].
+    pub fn with(self, desktop: Desktop) -> Self {
+        let _ = self.shared.desktop.set(desktop);
+        self
     }
 
     /// Answers until the program ends. It may be stopped at any moment: the

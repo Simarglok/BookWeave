@@ -1,5 +1,5 @@
-objc2, objc2-encode, block2, dispatch2, objc2-foundation, objc2-app-kit, objc2-core-foundation and
-objc2-core-graphics, the bindings to the frameworks of macOS from https://github.com/madsmtm/objc2.
+objc2, objc2-encode, objc2-exception-helper, block2, dispatch2, objc2-foundation, objc2-app-kit,
+objc2-core-foundation, objc2-core-graphics and objc2-web-kit, the bindings to the frameworks of macOS from https://github.com/madsmtm/objc2.
 Their packages and the commits they were made from have no text of a licence. The one below is copied from
 https://github.com/madsmtm/objc2/blob/ee9a7ada2131f5944b8750428e265c15632f2a19/LICENSE-MIT.txt,
 the commit that added it. All of these crates may be used under MIT.

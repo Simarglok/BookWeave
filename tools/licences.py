@@ -40,6 +40,10 @@ ALLOWED = {
     "Unicode-3.0": r"unicode license v3",
     "Zlib": r"altered source versions must be plainly marked",
 }
+# One crate in one version each, and why: under a licence that BookWeave does not take in general.
+# The coordinator decided about each. MPL-2.0 holds for the files of the crate alone; it asks for its
+# text and the address of the source, both in notices/<crate>.txt and target/licences.txt.
+ONLY_HERE = {("option-ext", "0.2.0"): {"MPL-2.0": r"mozilla public license,? version 2\.0"}}
 # Parts of the standard library for other systems; nothing of them is in the program.
 OTHER_SYSTEMS = {
     "fortanix-sgx-abi": "Intel SGX", "r-efi": "UEFI", "r-efi-alloc": "UEFI", "vex-sdk": "VEX V5",
@@ -50,8 +54,10 @@ BUILD_ONLY = {"cc": "a probe of the compiler", "vcpkg": "test data"}
 # licence themselves. The coordinator decides about a new one.
 TEXT_IN_NOTICE = dict.fromkeys([
     "block2", "dispatch2", "objc2", "objc2-app-kit", "objc2-core-foundation", "objc2-core-graphics",
-    "objc2-encode", "objc2-foundation",
-], "objc2")
+    "objc2-encode", "objc2-exception-helper", "objc2-foundation", "objc2-web-kit",
+], "objc2") | dict.fromkeys([
+    "webview2-com", "webview2-com-macros", "webview2-com-sys",
+], "webview2-com-sys") | {"dunce": "dunce"}
 TEXT_NAME = re.compile(r"(un)?licen[cs]e|copying|copyright|notice", re.I)
 NOT_TEXT = {".rs", ".c", ".h", ".go", ".py", ".sh", ".js", ".json", ".toml", ".yml", ".yaml"}
 FOREIGN = {
@@ -102,13 +108,14 @@ def fits(expression, usable):
     return value
 
 
-def check(expression, texts):
+def check(expression, texts, more=None):
+    allowed = ALLOWED | (more or {})
     if not expression:
         raise Unfit("names no licence")
-    if not fits(expression, ALLOWED):
+    if not fits(expression, allowed):
         raise Unfit(f"licence {expression} is not in the allowed list")
     words = [re.sub(r"\s+", " ", text).lower() for text in texts]
-    found = {name for name, mark in ALLOWED.items() if any(re.search(mark, text) for text in words)}
+    found = {name for name, mark in allowed.items() if any(re.search(mark, text) for text in words)}
     if not fits(expression, found):
         raise Unfit(f"licence {expression}, but texts only for: {', '.join(sorted(found)) or 'none'}")
 
@@ -129,14 +136,18 @@ def crate_texts(package, notices):
     ]
     known = [text for _, text in texts]
     if notice := TEXT_IN_NOTICE.get(package["name"]):
-        if texts:
+        # A text of another licence does not help.
+        if any(re.search(mark, re.sub(r"\s+", " ", text).lower()) for _, text in texts for mark in ALLOWED.values()):
             raise Unfit(f"has a licence text of its own now ({texts[0][0]}): take it out of TEXT_IN_NOTICE")
         path = notices / f"{notice}.txt"
         if not path.is_file():
             raise Unfit(f"no notices/{notice}.txt with its licence text")
         # Printed with the notices.
         known = [path.read_text(encoding="utf-8")]
-    check(package.get("license"), known)
+    more = ONLY_HERE.get((package["name"], package.get("version")))
+    if more and not (notices / f"{package['name']}.txt").is_file():
+        raise Unfit(f"no notices/{package['name']}.txt with the address of its source")
+    check(package.get("license"), known, more)
     check_foreign(package, notices)
     return texts
 
@@ -146,6 +157,8 @@ def check_foreign(package, notices):
     foreign = sorted(
         path.relative_to(folder).as_posix() for path in folder.rglob("*")
         if path.suffix.lower() in FOREIGN and path.is_file()
+        # Cargo builds the examples of a crate only for its authors.
+        and path.relative_to(folder).parts[0] != "examples"
     )
     if foreign and not (notices / f"{package['name']}.txt").is_file():
         raise Unfit(f"has code that is not Rust ({foreign[0]}), but no notices/{package['name']}.txt")
@@ -315,6 +328,17 @@ def self_test():
         expect("not Rust (src/fast.S)", lambda: crate_texts(package, notices))
         (notices / "some.txt").write_text("What it is", encoding="utf-8")
         expect("fits", lambda: crate_texts(package, notices))
+
+        alone = root / "alone"
+        alone.mkdir()
+        (alone / "LICENSE").write_text("Mozilla Public License Version 2.0", encoding="utf-8")
+        mpl = {"name": "option-ext", "version": "0.2.0", "license": "MPL-2.0",
+               "manifest_path": str(alone / "Cargo.toml")}
+        expect("address of its source", lambda: crate_texts(mpl, notices))
+        (notices / "option-ext.txt").write_text("Where it is", encoding="utf-8")
+        expect("fits", lambda: crate_texts(mpl, notices))
+        expect("not in the allowed list", lambda: crate_texts({**mpl, "version": "0.3.0"}, notices))
+        expect("not in the allowed list", lambda: crate_texts({**mpl, "name": "other"}, notices))
 
         bare = root / "bare"
         bare.mkdir()

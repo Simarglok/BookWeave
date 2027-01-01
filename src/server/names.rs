@@ -8,7 +8,7 @@ use axum::http::HeaderValue;
 const LONGEST: usize = 180;
 
 /// "Title - Author, Author.epub", for every system.
-fn file_name(work: &Listed) -> String {
+pub fn file_name(work: &Listed) -> String {
     let mut name = tidy(&work.title);
     if name.len() > LONGEST {
         let cut = (0..=LONGEST).rev().find(|&i| name.is_char_boundary(i));

@@ -1,35 +1,51 @@
-//! BookWeave as the user starts it: an icon in the menu bar of macOS or beside
-//! the clock on Windows, and the page in the user's own browser.
+//! BookWeave as the user starts it: a window with the page, and an icon in the
+//! menu bar of macOS or beside the clock on Windows that stays when the window
+//! is closed.
 //!
-//! Both systems want the icon on the main thread, so the server has a thread
-//! of its own and sends [`Event`]s. `system` is what differs between them.
+//! Both systems want windows and icon on the main thread, so the server has a
+//! thread of its own and sends [`Event`]s. `system` is what differs between them.
 //!
-//! Why tao and tray-icon: they belong together and are maintained by the
+//! Why tao, tray-icon and wry: they belong together and are maintained by the
 //! project behind Tauri. tao tells when the application is opened again in the
-//! Finder; winit 0.30 does not. On Linux they need GTK, so there is no icon.
+//! Finder; winit 0.30 does not. On Linux they need GTK, so there is neither.
 
 mod drawing;
+#[cfg(target_os = "macos")]
+mod menus;
+mod place;
 mod startup;
 #[cfg_attr(target_os = "macos", path = "macos.rs")]
 #[cfg_attr(target_os = "windows", path = "windows.rs")]
 mod system;
+mod window;
 
 use crate::say;
 use bookweave::book::Lang;
 use bookweave::{server, store};
+use place::Kept;
 use std::panic::{catch_unwind, AssertUnwindSafe};
+use std::path::PathBuf;
 use std::process::ExitCode;
 use std::sync::Arc;
-use tao::event::{Event as Loop, StartCause};
-use tao::event_loop::{ControlFlow, EventLoop, EventLoopBuilder, EventLoopProxy};
+use std::time::Duration;
+use system::Tone;
+use tao::event::{Event as Loop, StartCause, WindowEvent};
+use tao::event_loop::{
+    ControlFlow, EventLoop, EventLoopBuilder, EventLoopProxy, EventLoopWindowTarget,
+};
 use tao::platform::run_return::EventLoopExtRunReturn;
-use tray_icon::menu::{CheckMenuItem, Menu, MenuEvent, MenuItem, PredefinedMenuItem};
+use tray_icon::menu::{CheckMenuItem, Menu, MenuEvent, MenuId, MenuItem, PredefinedMenuItem};
 use tray_icon::{TrayIcon, TrayIconBuilder};
+use window::Window;
 
 #[cfg(target_os = "windows")]
 pub use startup::ARGUMENT as AT_LOGIN;
 pub use system::lang as system_lang;
 
+/// So long an empty window is kept from the reader.
+const PATIENCE: Duration = Duration::from_secs(5);
+
+#[derive(Clone)]
 enum Event {
     /// The server has this address, with the token.
     Ready(String),
@@ -38,6 +54,19 @@ enum Event {
     /// There is no server, or no longer. The text is for the user.
     Failed(String),
     Open,
+    /// The page in the window is there, or it takes too long.
+    Loaded,
+    /// The process that shows the page has died.
+    #[cfg(target_os = "macos")]
+    Lost,
+    /// A link on the page leads to a site.
+    Link(String),
+    /// Show this file in its folder.
+    Show(PathBuf),
+    #[cfg(target_os = "macos")]
+    Zoom(i8),
+    #[cfg(target_os = "macos")]
+    Help,
     /// "Start with the computer" was pressed.
     Startup,
     /// The user has read that only the settings of the system can help.
@@ -46,88 +75,220 @@ enum Event {
 }
 
 pub fn run() -> ExitCode {
-    let lang = system::lang();
-    let _awake = system::stay_awake();
     let mut events: EventLoop<Event> = EventLoopBuilder::with_user_event().build();
     system::prepare(&mut events);
-
-    let proxy = events.create_proxy();
-    let mut icon = None;
-    let mut address = None;
-    // Whether the page opens as soon as there is one. Not when the system has
-    // started the program, unless the user asks for it meanwhile.
-    let mut wanted = true;
-    let mut by_system = false;
-    let mut failure = None;
+    let _awake = system::stay_awake();
+    let folder = store::default_folder();
+    let mut program = Program {
+        lang: system::lang(),
+        proxy: events.create_proxy(),
+        kept: folder.as_deref().map(Kept::read).unwrap_or_default(),
+        folder: folder.unwrap_or_default(),
+        shown: None,
+        address: None,
+        window: None,
+        wanted: true,
+        by_system: false,
+        excused: false,
+        failure: None,
+    };
     // Returns instead of ending the program: the icon is taken away, and the
     // message comes when no event can disturb it.
-    events.run_return(|event, _, flow| {
+    events.run_return(|event, target, flow| {
         *flow = ControlFlow::Wait;
-        let event = match event {
-            Loop::NewEvents(StartCause::Init) => {
-                by_system = startup::by_system();
-                wanted = !by_system;
-                // Without the icon nobody could end the program: no server then.
-                let started = show(lang, &proxy).and_then(|shown| {
-                    icon = Some(shown);
-                    Ok(serve(lang, &proxy)?)
-                });
-                if let Err(e) = started {
-                    failure = Some(not_started(lang, &e.to_string()));
-                    *flow = ControlFlow::Exit;
-                }
-                return;
-            }
-            // The application was opened again in the Finder.
+        let goes_on = match event {
+            Loop::NewEvents(StartCause::Init) => program.start(),
+            // The application was opened again in the Finder or the Dock.
             #[cfg(target_os = "macos")]
-            Loop::Reopen { .. } => Event::Open,
-            Loop::UserEvent(event) => event,
-            _ => return,
+            Loop::Reopen { .. } => program.take(Event::Open, target),
+            Loop::UserEvent(event) => program.take(event, target),
+            Loop::WindowEvent { event, .. } => {
+                match event {
+                    WindowEvent::CloseRequested => program.close(),
+                    // Also when the computer is turned off, nothing of it is lost.
+                    WindowEvent::Focused(false) => program.keep(),
+                    _ => {}
+                }
+                true
+            }
+            Loop::LoopDestroyed => {
+                program.keep();
+                true
+            }
+            _ => true,
         };
+        if !goes_on {
+            *flow = ControlFlow::Exit;
+        }
+    });
+    let failure = program.failure.take();
+    drop(program);
+    match failure {
+        None => ExitCode::SUCCESS,
+        Some(text) => {
+            eprintln!("{text}");
+            system::message(&text, Tone::Trouble);
+            ExitCode::FAILURE
+        }
+    }
+}
+
+struct Program {
+    lang: Lang,
+    proxy: EventLoopProxy<Event>,
+    /// The data of the user. Empty when the system does not say where: then
+    /// the server does not start either.
+    folder: PathBuf,
+    kept: Kept,
+    shown: Option<Shown>,
+    address: Option<String>,
+    window: Option<Window>,
+    /// Whether the page opens as soon as there is one. Not when the system has
+    /// started the program, unless the user asks for it meanwhile.
+    wanted: bool,
+    by_system: bool,
+    /// The user knows why the page is in the browser.
+    excused: bool,
+    /// Told after the end.
+    failure: Option<String>,
+}
+
+/// What happens gives false when the program is to end.
+impl Program {
+    fn start(&mut self) -> bool {
+        self.by_system = startup::by_system();
+        self.wanted = !self.by_system;
+        // Without the icon nobody could end the program: no server then.
+        let started = show(self.lang, &self.proxy).and_then(|shown| {
+            self.shown = Some(shown);
+            Ok(serve(self.lang, &self.proxy)?)
+        });
+        if let Err(e) = started {
+            self.failure = Some(not_started(self.lang, &e.to_string()));
+        }
+        self.failure.is_none()
+    }
+
+    fn take(&mut self, event: Event, target: &EventLoopWindowTarget<Event>) -> bool {
         match event {
             Event::Ready(at) => {
-                if wanted {
-                    open(lang, &at);
+                self.address = Some(at);
+                if self.wanted {
+                    self.open(target);
                 }
-                address = Some(at);
-                if !by_system {
+                if !self.by_system {
                     startup::put_right();
                 }
             }
             // While the server starts there is nothing to open yet. The page
             // comes on its own then.
-            Event::Open => match &address {
-                Some(at) => open(lang, at),
-                None => wanted = true,
-            },
+            Event::Open if self.address.is_none() => self.wanted = true,
+            Event::Open => self.open(target),
+            Event::Loaded => {
+                if let Some(window) = self.window.as_ref().filter(|w| !w.is_shown()) {
+                    window.to_front();
+                }
+            }
+            #[cfg(target_os = "macos")]
+            Event::Lost => {
+                if let (Some(window), Some(address)) = (&self.window, &self.address) {
+                    window.load(address);
+                }
+            }
+            Event::Link(to) => browse(self.lang, &to),
+            Event::Show(file) => system::show_file(&file),
+            #[cfg(target_os = "macos")]
+            Event::Zoom(step) => {
+                if let Some(window) = &mut self.window {
+                    window.zoom(step);
+                }
+            }
+            #[cfg(target_os = "macos")]
+            Event::Help => {
+                if let Some(window) = &self.window {
+                    window.help();
+                }
+            }
             Event::Startup => {
-                if let Some(icon) = &icon {
-                    press(lang, &icon.startup, &proxy);
+                if let Some(shown) = &self.shown {
+                    press(self.lang, &shown.startup, &self.proxy);
                 }
             }
             Event::Settings => startup::open_settings(),
             Event::Running(at) => {
-                if wanted && !system::open(&at) {
-                    failure = Some(no_browser(lang).into());
+                if self.wanted {
+                    // Only the program the user has just started may give this away.
+                    system::let_others_to_front();
+                    if !server::show(&at) && !system::open(&at) {
+                        self.failure = Some(no_browser(self.lang).into());
+                    }
                 }
-                *flow = ControlFlow::Exit;
+                return false;
             }
             Event::Failed(text) => {
-                failure = Some(text);
-                *flow = ControlFlow::Exit;
+                self.failure = Some(text);
+                return false;
             }
             // Loading may go on at this moment: the library saves a work
             // completely or not at all, and the order goes on at the next start.
-            Event::Quit => *flow = ControlFlow::Exit,
+            Event::Quit => {
+                self.keep();
+                return false;
+            }
         }
-    });
-    drop(icon);
-    match failure {
-        None => ExitCode::SUCCESS,
-        Some(text) => {
-            eprintln!("{text}");
-            system::message(&text);
-            ExitCode::FAILURE
+        true
+    }
+
+    /// Shows the window, and makes it first when there is none. When it cannot
+    /// be made, the page opens in the browser.
+    fn open(&mut self, target: &EventLoopWindowTarget<Event>) {
+        if let Some(window) = &self.window {
+            return window.to_front();
+        }
+        let Some(address) = &self.address else {
+            return;
+        };
+        system::in_dock(true);
+        match Window::open(target, &self.proxy, address, &self.folder, &self.kept) {
+            Ok(window) => {
+                self.window = Some(window);
+                let proxy = self.proxy.clone();
+                std::thread::spawn(move || {
+                    std::thread::sleep(PATIENCE);
+                    let _ = proxy.send_event(Event::Loaded);
+                });
+            }
+            Err(detail) => {
+                system::in_dock(false);
+                browse(self.lang, address);
+                if !std::mem::replace(&mut self.excused, true) {
+                    let text = system::no_window(self.lang, &detail);
+                    std::thread::spawn(move || system::message(&text, Tone::Note));
+                }
+            }
+        }
+    }
+
+    /// The program goes on. The first time the user is told so.
+    fn close(&mut self) {
+        self.keep();
+        self.window = None;
+        system::in_dock(false);
+        if !std::mem::replace(&mut self.kept.told, true) {
+            self.kept.write(&self.folder);
+            let text = goes_on(self.lang);
+            std::thread::spawn(move || system::message(text, Tone::Note));
+        }
+    }
+
+    fn keep(&mut self) {
+        let Some(window) = &self.window else {
+            return;
+        };
+        let before = self.kept.clone();
+        window.keep(&mut self.kept);
+        if self.kept != before {
+            self.kept.write(&self.folder);
         }
     }
 }
@@ -145,8 +306,16 @@ fn serve(lang: Lang, proxy: &EventLoopProxy<Event>) -> std::io::Result<()> {
             match server::start(&folder, server::PORT)? {
                 server::Start::Running(address) => tell(Event::Running(address)),
                 server::Start::Ready(server) => {
+                    let proxy = proxy.clone();
+                    let act = move |wish| {
+                        let _ = proxy.send_event(match wish {
+                            server::Wish::Window => Event::Open,
+                            server::Wish::Show(file) => Event::Show(file),
+                        });
+                    };
+                    let desktop = server::Desktop::new(system::downloads(), act);
                     tell(Event::Ready(server.address()));
-                    server.run()?;
+                    server.with(desktop).run()?;
                 }
             }
             Ok(())
@@ -179,6 +348,8 @@ fn quit_name(lang: Lang) -> &'static str {
 /// What is in the menu bar or beside the clock, as long as this lives.
 struct Shown {
     _icon: TrayIcon,
+    #[cfg(target_os = "macos")]
+    _menus: Menu,
     startup: CheckMenuItem,
 }
 
@@ -198,47 +369,72 @@ fn show(lang: Lang, proxy: &EventLoopProxy<Event>) -> Result<Shown, Box<dyn std:
     let opening = startup.clone();
     startup::watch(move || startup::refresh(&opening));
 
-    let (open, quit) = (open.id().clone(), quit.id().clone());
-    let pressed = startup.id().clone();
+    #[cfg(target_os = "macos")]
+    let (_menus, more) = menus::show(lang)?;
+    #[cfg(target_os = "windows")]
+    let more = vec![];
+    let entries: Vec<(MenuId, Event)> = [
+        (open.id().clone(), Event::Open),
+        (startup.id().clone(), Event::Startup),
+        (quit.id().clone(), Event::Quit),
+    ]
+    .into_iter()
+    .chain(more)
+    .collect();
     let proxy = proxy.clone();
-    MenuEvent::set_event_handler(Some(Arc::new(move |event: MenuEvent| {
-        let event = match event.id {
-            id if id == open => Event::Open,
-            id if id == pressed => Event::Startup,
-            id if id == quit => Event::Quit,
-            _ => return,
-        };
-        let _ = proxy.send_event(event);
+    MenuEvent::set_event_handler(Some(Arc::new(move |pressed: MenuEvent| {
+        if let Some((_, event)) = entries.iter().find(|(id, _)| *id == pressed.id) {
+            let _ = proxy.send_event(event.clone());
+        }
     })));
     let icon = TrayIconBuilder::new()
         .with_tooltip("BookWeave")
         .with_menu(Box::new(menu));
     Ok(Shown {
         _icon: system::draw(icon)?.build()?,
+        #[cfg(target_os = "macos")]
+        _menus,
         startup,
     })
 }
 
-/// "Start with the computer". A message has a thread of its own, as in [`open`].
+/// "Start with the computer". A message has a thread of its own, as in [`browse`].
 fn press(lang: Lang, entry: &CheckMenuItem, proxy: &EventLoopProxy<Event>) {
     let Some(answer) = startup::pressed(lang, entry) else {
         return;
     };
     let proxy = proxy.clone();
     std::thread::spawn(move || match answer {
-        startup::Answer::Failed(text) => system::message(&text),
+        startup::Answer::Failed(text) => system::message(&text, Tone::Trouble),
         startup::Answer::Allow(text) => {
-            system::message(text);
+            system::message(text, Tone::Trouble);
             let _ = proxy.send_event(Event::Settings);
         }
     });
 }
 
-/// Opens the page while the program runs. The message has a thread of its own:
-/// the menu has to work beside it.
-fn open(lang: Lang, address: &str) {
+/// Opens the browser. The message has a thread of its own: the menu has to
+/// work beside it.
+fn browse(lang: Lang, address: &str) {
     if !system::open(address) {
-        std::thread::spawn(move || system::message(no_browser(lang)));
+        std::thread::spawn(move || system::message(no_browser(lang), Tone::Trouble));
+    }
+}
+
+/// After the window was closed for the first time.
+fn goes_on(lang: Lang) -> &'static str {
+    if cfg!(windows) {
+        say(
+            lang,
+            "Окно закрыто, но BookWeave продолжает работать: следит за новыми главами и загружает книги. Его значок – раскрытая книга – справа внизу, у часов; возможно, он спрятан за стрелкой.\n\nЧтобы вернуться к книгам, нажмите на значок и выберите «Открыть BookWeave» или просто запустите BookWeave ещё раз. Чтобы остановить его совсем, выберите там же «Завершить».",
+            "The window is closed, but BookWeave keeps running: it looks for new chapters and loads books. Its icon, an open book, is at the bottom right beside the clock, perhaps hidden behind the arrow.\n\nTo get back to your books, click the icon and choose “Open BookWeave”, or simply start BookWeave again. To stop it completely, choose “Quit” there.",
+        )
+    } else {
+        say(
+            lang,
+            "Окно закрыто, но BookWeave продолжает работать: следит за новыми главами и загружает книги. Его значок – раскрытая книга – вверху экрана, в строке меню.\n\nЧтобы вернуться к книгам, нажмите на значок и выберите «Открыть BookWeave» или просто откройте BookWeave ещё раз. Чтобы остановить его совсем, выберите там же «Завершить».",
+            "The window is closed, but BookWeave keeps running: it looks for new chapters and loads books. Its icon, an open book, is in the menu bar at the top of the screen.\n\nTo get back to your books, click the icon and choose “Open BookWeave”, or simply open BookWeave again. To stop it completely, choose “Quit” there.",
+        )
     }
 }
 

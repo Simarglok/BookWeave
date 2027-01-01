@@ -4,7 +4,7 @@ use super::add::{self, Wishes};
 use super::body::whole;
 use super::guard::{guard, language, parameter};
 use super::problem::Problem;
-use super::{following, names, page, Shared};
+use super::{desktop, following, names, page, Shared};
 use crate::book::{timestamp, Lang};
 use crate::sites::ao3::download;
 use crate::store::{from_ms, status_name, to_ms, BookState, Library, Listed, News, Place};
@@ -29,6 +29,7 @@ pub fn routes(shared: Arc<Shared>) -> Router {
     Router::new()
         .merge(page::routes())
         .merge(following::routes())
+        .merge(desktop::routes())
         .route("/api/status", get(status))
         .route("/api/works", get(works))
         .route(
@@ -79,12 +80,7 @@ async fn download_book(State(shared): State<Arc<Shared>>, of: Of) -> Answer {
     with_library(shared, move |library| {
         let work = known(library, &site, &id)?;
         let Some((state, epub)) = library.read_book(&work)? else {
-            return Err(Problem::new(
-                StatusCode::NOT_FOUND,
-                "no_book",
-                "Книги ещё нет. Соберите её.",
-                "There is no book yet. Build it.",
-            ));
+            return Err(Problem::no_book());
         };
         let kind = HeaderValue::from_static("application/epub+zip");
         let headers = [
@@ -167,7 +163,7 @@ async fn add_file(
 }
 
 /// `{"work": WORK}` as it is now.
-async fn work_answer(shared: Arc<Shared>, key: (String, String), lang: Lang) -> Answer {
+pub async fn work_answer(shared: Arc<Shared>, key: (String, String), lang: Lang) -> Answer {
     let (site, id) = key.clone();
     let work = with_library(shared.clone(), move |library| {
         let work = known(library, &site, &id)?;
@@ -198,7 +194,7 @@ pub async fn with_library<T: Send + 'static>(
     .await
 }
 
-fn known(library: &Library, site: &str, id: &str) -> Result<Listed, Problem> {
+pub fn known(library: &Library, site: &str, id: &str) -> Result<Listed, Problem> {
     library.listed_work(site, id)?.ok_or_else(|| {
         Problem::new(
             StatusCode::NOT_FOUND,

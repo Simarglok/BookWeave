@@ -64,7 +64,9 @@ function moment(iso) {
 
 // The server
 
-const offline = () => Object.assign(new Error(t.offline), { code: "offline" });
+// Only without the icon has BookWeave shown an address (src/server/page.rs).
+const unreachable = () => ("address" in document.documentElement.dataset ? t.offlineAddress : t.offline);
+const offline = () => Object.assign(new Error(unreachable()), { code: "offline" });
 
 /** The answer, or an error with a message for the user. `code` and `more`
  * are what the server said. */
@@ -78,7 +80,7 @@ async function call(path, parameters = [], options = {}) {
     throw offline();
   }
   const more = await answer.json().catch(() => ({}));
-  const error = new Error(more.error?.message ?? t.offline);
+  const error = new Error(more.error?.message ?? unreachable());
   throw Object.assign(error, { code: more.error?.code, more });
 }
 
@@ -303,8 +305,24 @@ async function withRow(work, doing, task) {
 
 const address = (work) => `/api/works/${encodeURIComponent(work.site)}/${encodeURIComponent(work.id)}`;
 
+/** In the window of BookWeave the program itself saves the book: a web view
+ * cannot. It answers when the whole file is there. */
+async function save(work) {
+  await call(`${address(work)}/save`, [], { method: "POST" });
+  const button = el("button", { type: "button" }, t.showFile);
+  button.onclick = async () => {
+    try {
+      await call(`${address(work)}/show`, [], { method: "POST" });
+    } catch (error) {
+      tell(error.message, { warn: true });
+    }
+  };
+  tell(t.saved(work.title), { more: [el("p", {}, button)] });
+}
+
 const download = (work) =>
   withRow(work, "download", async () => {
+    if (window.bookweaveWindow) return save(work);
     const answer = await call(`${address(work)}/book`);
     const epub = await whole(answer.blob());
     const name = /filename\*=UTF-8''(\S+)/.exec(answer.headers.get("content-disposition"));

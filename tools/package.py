@@ -164,8 +164,11 @@ def make_mac(version, folder, goal):
         "CFBundleDevelopmentRegion": "en",
         "CFBundleLocalizations": ["en", "ru"],
         "LSMinimumSystemVersion": OLDEST_MACOS,
-        # Only the icon in the menu bar, none in the Dock.
+        # Started with the computer it shows only the icon in the menu bar. With its window it
+        # puts itself into the Dock.
         "LSUIElement": True,
+        # The page comes from this computer without encryption. Nothing else may.
+        "NSAppTransportSecurity": {"NSAllowsLocalNetworking": True},
         "NSHighResolutionCapable": True,
     }))
     # Signed by nobody: Apple silicon starts no program without at least this.

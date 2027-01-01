@@ -1,0 +1,2 @@
+objc2-exception-helper has a few lines of Objective-C (src/try_catch.m) that catch exceptions of macOS. They
+come from the same project as objc2 and are under the same licence.
