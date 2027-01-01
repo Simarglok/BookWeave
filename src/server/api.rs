@@ -165,7 +165,7 @@ async fn add_file(
 }
 
 /// `{"work": WORK}` as it is now.
-pub async fn work_answer(shared: Arc<Shared>, key: (String, String), lang: Lang) -> Answer {
+async fn work_answer(shared: Arc<Shared>, key: (String, String), lang: Lang) -> Answer {
     let (site, id) = key.clone();
     let work = with_library(shared.clone(), move |library| {
         let work = known(library, &site, &id)?;

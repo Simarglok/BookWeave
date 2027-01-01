@@ -65,7 +65,9 @@ function moment(iso) {
 // The server
 
 // Only without the icon has BookWeave shown an address (src/server/page.rs).
-const unreachable = () => ("address" in document.documentElement.dataset ? t.offlineAddress : t.offline);
+/** BookWeave runs in a terminal and has shown its address there. */
+const inTerminal = "address" in document.documentElement.dataset;
+const unreachable = () => (inTerminal ? t.offlineAddress : t.offline);
 const offline = () => Object.assign(new Error(unreachable()), { code: "offline" });
 
 /** The answer, or an error with a message for the user. `code` and `more`
@@ -642,7 +644,7 @@ function siteLine() {
     const next = waits.filter((f) => f.problem?.of_the_site && new Date(f.next ?? 0) > Date.now()).map((f) => f.next).sort()[0];
     if (message && !until && next) says.push(t.nextTry(moment(next)));
     if (until) says.push((state === "given_up" ? t.notBefore : t.nextTry)(moment(until)));
-    if (waits.length && state !== "stopped") says.push(message ? t.hours : t.asking, t.mayClose);
+    if (waits.length && state !== "stopped") says.push(message ? t.hours : t.asking, inTerminal ? t.mayCloseAddress : t.mayClose);
     place.classList.toggle("warn", Boolean(message));
   }
   // A screen reader reads every change aloud.

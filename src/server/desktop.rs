@@ -8,14 +8,13 @@
 //! No caller names a path: a book goes only into that one folder, under a name
 //! nothing has yet, and only a file that was saved here is shown.
 
-use super::api::{blocking, json_answer, known, with_library, work_answer, Answer, Of};
-use super::guard::language;
+use super::api::{blocking, json_answer, known, with_library, Answer, Of};
 use super::names::file_name;
 use super::problem::Problem;
 use super::Shared;
 use crate::store::BookState;
-use axum::extract::{Path as UrlPath, RawQuery, State};
-use axum::http::{HeaderMap, StatusCode};
+use axum::extract::{Path as UrlPath, State};
+use axum::http::StatusCode;
 use axum::routing::post;
 use axum::Router;
 use serde_json::json;
@@ -80,14 +79,8 @@ async fn window(State(shared): State<Arc<Shared>>) -> Answer {
     Ok(json_answer(json!({})))
 }
 
-async fn save(
-    State(shared): State<Arc<Shared>>,
-    of: Of,
-    query: RawQuery,
-    headers: HeaderMap,
-) -> Answer {
+async fn save(State(shared): State<Arc<Shared>>, of: Of) -> Answer {
     let UrlPath(key) = of.map_err(|_| Problem::not_found())?;
-    let lang = language(query.0.as_deref(), &headers);
     let Some(folder) = desktop(&shared)?.downloads.clone() else {
         return Err(not_saved(&io::ErrorKind::NotFound.into()));
     };
@@ -103,13 +96,14 @@ async fn save(
     let path = blocking(move || put(&folder, &name, &epub).map_err(|e| not_saved(&e))).await?;
     desktop(&shared)?.files().insert(key.clone(), path);
     if let Some(state) = state {
-        let (site, id) = key.clone();
+        let (site, id) = key;
         let news = with_library(shared.clone(), move |library| {
             Ok(library.downloaded(&site, &id, state)?)
         });
         news.await?;
     }
-    work_answer(shared, key, lang).await
+    // Not the work: it may have been removed meanwhile, and the file is there.
+    Ok(json_answer(json!({})))
 }
 
 async fn show(State(shared): State<Arc<Shared>>, of: Of) -> Answer {

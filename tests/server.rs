@@ -471,7 +471,7 @@ fn the_window_has_the_program_save_a_book_and_show_it() {
     assert_eq!(client.send(reveal, "").error(), (404, "no_file".into()));
     let answer = client.send(save, "");
     assert_eq!(answer.status, 200);
-    assert_eq!(answer.json()["work"]["news"]["added"], json!([]));
+    assert_eq!(client.works()[0]["news"]["added"], json!([]));
     assert_eq!(client.send(reveal, "").status, 200);
     let Ok(Wish::Show(path)) = wishes.try_recv() else {
         panic!("nothing is shown");
@@ -490,7 +490,8 @@ fn the_window_has_the_program_save_a_book_and_show_it() {
     let old = fs::File::options().write(true).open(built).unwrap();
     old.set_modified(UNIX_EPOCH).unwrap();
     drop(old);
-    let news = client.send(save, "").json()["work"]["news"].clone();
+    assert_eq!(client.send(save, "").status, 200);
+    let news = client.works()[0]["news"].clone();
     assert_eq!(numbers(&news["added"]), [2]);
     assert_eq!(fs::read_dir(&downloads.0).unwrap().count(), 2);
 

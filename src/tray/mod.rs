@@ -185,8 +185,8 @@ impl Program {
             Event::Open if self.address.is_none() => self.wanted = true,
             Event::Open => self.open(target),
             Event::Loaded => {
-                if let Some(window) = self.window.as_ref().filter(|w| !w.is_shown()) {
-                    window.to_front();
+                if let Some(window) = self.window.as_mut().filter(|w| !w.is_shown()) {
+                    window.bring_forward();
                 }
             }
             #[cfg(target_os = "macos")]
@@ -242,8 +242,8 @@ impl Program {
     /// Shows the window, and makes it first when there is none. When it cannot
     /// be made, the page opens in the browser.
     fn open(&mut self, target: &EventLoopWindowTarget<Event>) {
-        if let Some(window) = &self.window {
-            return window.to_front();
+        if let Some(window) = &mut self.window {
+            return window.bring_forward();
         }
         let Some(address) = &self.address else {
             return;

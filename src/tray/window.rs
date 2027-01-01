@@ -28,6 +28,9 @@ pub struct Window {
     page: WebView,
     window: tao::window::Window,
     _context: WebContext,
+    /// The reader has seen it. The system calls a minimised window unseen,
+    /// and a page that loads must not bring one back.
+    shown: bool,
     #[cfg(target_os = "macos")]
     zoom: f64,
 }
@@ -152,16 +155,18 @@ impl Window {
             page,
             window,
             _context: context,
+            shown: false,
             #[cfg(target_os = "macos")]
             zoom: 1.0,
         })
     }
 
     pub fn is_shown(&self) -> bool {
-        self.window.is_visible()
+        self.shown
     }
 
-    pub fn to_front(&self) {
+    pub fn bring_forward(&mut self) {
+        self.shown = true;
         if self.window.is_minimized() {
             self.window.set_minimized(false);
         }

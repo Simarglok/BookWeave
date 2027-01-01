@@ -23,7 +23,7 @@ Messages are in Russian or English: `?lang=ru` or `?lang=en`, else by `Accept-La
 | `POST /api/files` | Adds or updates a work from AO3's HTML download. The body is the file itself, at most 50 MB |
 | `GET /api/works/SITE/ID/book` | The EPUB, with a readable file name. 404 `no_book` when there is none. The header `BookWeave-State` says which saved state the book holds; an outdated book has none |
 | `POST /api/works/SITE/ID/downloaded?state=STATE` | The user has the book with this `BookWeave-State`: `news` becomes empty, unless the work has been saved again since. `{"work": WORK}` |
-| `POST /api/works/SITE/ID/save` | Saves the EPUB into the system's folder for downloads, under a name that nothing has there yet, and empties `news` like `downloaded` unless the book is outdated. `{"work": WORK}`, 500 `not_saved` with the reason. For the window, whose web view does not save files itself |
+| `POST /api/works/SITE/ID/save` | Saves the EPUB into the system's folder for downloads, under a name that nothing has there yet, and empties `news` like `downloaded` unless the book is outdated. 500 `not_saved` with the reason. For the window, whose web view does not save files itself |
 | `POST /api/works/SITE/ID/show` | Shows the file that `save` wrote last, in the Finder or the File Explorer. 404 `no_file` when it is gone or BookWeave was started anew |
 | `POST /api/window` | Brings the window to the front, or opens it. A second start of BookWeave calls it |
 | `POST /api/works/SITE/ID/book` | Builds the book anew from what is saved: `{"work": WORK}` |
