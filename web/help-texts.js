@@ -289,7 +289,7 @@ const ru = (t) => ({
             steps: [
               "Скачайте новую версию со страницы выпусков.",
               "Выберите в меню значка «Завершить».",
-              "На Mac откройте скачанный файл, перенесите BookWeave в папку «Программы» и согласитесь заменить прежний. В Windows извлеките папку BookWeave из скачанного файла и замените ею прежнюю.",
+              "На Mac откройте скачанный файл, в появившемся окне перетащите BookWeave на папку «Программы» и выберите «Заменить». В Windows извлеките папку BookWeave из скачанного файла и замените ею прежнюю.",
               "Откройте BookWeave. Система может снова предупредить, что не знает, кто его сделал, как при первом запуске.",
             ],
           },
@@ -612,7 +612,7 @@ const en = (t) => ({
             steps: [
               "Download the new version from the releases page.",
               "Choose “Quit” in the menu of the icon.",
-              "On a Mac, open the downloaded file, move BookWeave to the Applications folder and agree to replace the old one. On Windows, extract the folder BookWeave from the downloaded file and replace the old one with it.",
+              "On a Mac, open the downloaded file, drag BookWeave onto the Applications folder in the window that appears and choose “Replace”. On Windows, extract the folder BookWeave from the downloaded file and replace the old one with it.",
               "Open BookWeave. The system may warn once more that it does not know who made it, as at the first start.",
             ],
           },
