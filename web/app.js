@@ -4,7 +4,7 @@
 
 import { showHelp } from "./help.js";
 import { TEXTS } from "./texts.js";
-import { askAdult, askChapters, askOlder, askSettings, el } from "./questions.js";
+import { askAdult, askChapters, askOlder, askRemove, askSettings, el } from "./questions.js";
 
 const byId = (id) => document.getElementById(id);
 const KINDS = ["added", "corrected", "removed", "returned"];
@@ -347,6 +347,20 @@ const answer = (work) =>
     }
   });
 
+/** Deletes the work with its chapters, if the user is sure. */
+const remove = (work) =>
+  withRow(work, "remove", async () => {
+    if (!(await askRemove(t, work.title))) return;
+    try {
+      await call(address(work), [], { method: "DELETE" });
+    } catch (error) {
+      // Already removed in another window.
+      if (error.code !== "no_work") throw error;
+    }
+    open.delete(key(work));
+    tell(t.removedWork(work.title));
+  });
+
 /** With a work: loads it too, in the same call, so that nothing else is asked for it. */
 const setAdult = async (yes, work) => {
   const load = work ? [["load", key(work)]] : [];
@@ -409,6 +423,7 @@ const ACTIONS = {
   check: (work) => order(work, "check"),
   follow: (work) => order(work, "follow"),
   unfollow: (work) => order(work, "unfollow", "follow", "DELETE"),
+  remove,
 };
 
 function button(work, action, text, { look = "", off = false } = {}) {
@@ -568,6 +583,8 @@ function row(work) {
         ),
       onSite(work),
       following(work),
+      // On a line of its own, away from what is pressed often.
+      el("div", { className: "remove" }, button(work, "remove", t.removeLoaded, { look: "quiet" })),
     ),
     el("div", { className: "actions" }, siteButton(work), ...buttons[state]()),
   );

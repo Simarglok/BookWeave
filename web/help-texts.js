@@ -217,8 +217,17 @@ const ru = (t) => ({
         id: "help-gone",
         title: "Что будет с книгой, если работу или главы удалят с сайта?",
         body: [
-          "Книга останется у вас. BookWeave не удаляет сохранённые главы, даже если их больше нет на AO3: они остаются в книге и после обновления. Рядом с работой будет написано, сколько глав удалено.",
+          "Книга останется у вас. BookWeave сам не удаляет сохранённые главы, даже если их больше нет на AO3: они остаются в книге и после обновления. Рядом с работой будет написано, сколько глав удалено.",
           "Если автор исправил главу, после обновления в книге будет новый текст. Прежний BookWeave хранит у себя, но показать его пока не может. Он есть и в книгах, которые вы скачали раньше.",
+        ],
+      },
+      {
+        id: "help-remove",
+        title: "Как убрать работу из списка?",
+        body: [
+          `Нажмите «${t.removeLoaded}» под описанием работы. BookWeave спросит ещё раз; чтобы подтвердить, нажмите «${t.removeYes}».`,
+          "Вместе с работой удалятся все её сохранённые главы и книга внутри BookWeave. Вернуть их нельзя, а глав, которых уже нет на AO3, не будет и при новой загрузке. Если они вам дороги, сначала скачайте книгу: скачанные файлы BookWeave не трогает. Работа останется в запасных копиях, сделанных раньше. Это и ваши копии, и те, которые BookWeave иногда делает сам, когда обновляется: они лежат в папке backups внутри папки BookWeave.",
+          `Если вы просто не хотите следить за новыми главами, нажмите «${t.unfollow}»: книга останется в списке.`,
         ],
       },
       {
@@ -329,8 +338,7 @@ const ru = (t) => ({
               "отслеживать серии, авторов и метки (теги) – только отдельные работы;",
               "передавать книги в Calibre, программу для домашней библиотеки;",
               "получать уведомления о новых главах;",
-              "видеть в книге картинки: вместо них стоит описание и ссылка;",
-              "убрать из списка уже загруженную работу.",
+              "видеть в книге картинки: вместо них стоит описание и ссылка.",
             ],
           },
         ],
@@ -540,8 +548,17 @@ const en = (t) => ({
         id: "help-gone",
         title: "What happens to the book when the work or chapters are deleted from the site?",
         body: [
-          "You keep the book. BookWeave does not delete saved chapters, even when AO3 no longer has them: they stay in the book, also after an update. Beside the work you see how many chapters were removed.",
+          "You keep the book. BookWeave does not delete saved chapters on its own, even when AO3 no longer has them: they stay in the book, also after an update. Beside the work you see how many chapters were removed.",
           "When the author has corrected a chapter, the book has the new text after an update. BookWeave keeps the earlier one but cannot show it yet. It is also in the books you downloaded before.",
+        ],
+      },
+      {
+        id: "help-remove",
+        title: "How do I remove a work from the list?",
+        body: [
+          `Press “${t.removeLoaded}” below the description of the work. BookWeave asks once more; to confirm, press “${t.removeYes}”.`,
+          "All saved chapters of the work and the book inside BookWeave are deleted with it. You cannot get them back, and chapters that are no longer on AO3 will not come with a new loading either. If you care about them, download the book first: BookWeave does not touch downloaded files. Backup copies made earlier keep the work too: yours, and those BookWeave sometimes makes itself when it is updated, in the folder backups inside its own folder.",
+          `If you only do not want to follow new chapters, press “${t.unfollow}”: the book stays in the list.`,
         ],
       },
       {
@@ -652,8 +669,7 @@ const en = (t) => ({
               "follow series, authors or tags, only single works;",
               "hand books over to Calibre, a program for a library at home;",
               "get notifications about new chapters;",
-              "see pictures in the book: a description and a link stand in their place;",
-              "take a work that was already loaded out of the list.",
+              "see pictures in the book: a description and a link stand in their place.",
             ],
           },
         ],

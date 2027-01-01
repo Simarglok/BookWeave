@@ -73,7 +73,7 @@ Tests never use the network. A live check of a site is separate, done by hand, w
 
 - One work is one book. Its key is the site and the work's ID there, never the title.
 - Build a new EPUB beside the old one, verify it, then replace. If anything fails, the old book stays as it was.
-- Never lose text that is already saved. If chapters disappear from the site, keep them and tell the user.
+- Never lose text that is already saved. If chapters disappear from the site, keep them and tell the user. The one exception: the user removes the whole work and confirms it (`src/store/remove.rs`).
 - Change Calibre only through `calibredb` or its Content Server, never through `metadata.db`. Change only the records BookWeave has created or the user has linked.
 - The owner's Calibre library is read-only for agents. Never start `calibredb` or `calibre-server` on the owner's Mac, not even with a test library: they take [the same lock](docs/calibre.md#one-lock-for-the-whole-user-account) as the owner's Calibre. Test on GitHub's machines with a new, empty library. How Calibre behaves and what is planned: [Calibre](docs/calibre.md).
 - The database and the finished books are the business of `src/store/`; no other code opens them. A change of the tables is a new step at the end of `STEPS` in `src/store/schema.rs`; a released step never changes.

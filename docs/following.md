@@ -10,6 +10,7 @@ No call waits for a site: it takes the order and returns. Ask for the state afte
 | --- | --- |
 | `follow_link(text, lang)` | Follows the work of a link and gives its site and ID. A work that is not saved is loaded, a saved one only checked |
 | `follow(site, id)`, `stop_following(site, id)` | For a saved work. Stopping drops an order that waits and deletes nothing |
+| `remove(site, id)` | Deletes the work with all that is saved and known of it, after the user has confirmed it. A request that has not been sent is taken back; the answer to one that was sent is dropped |
 | `check_now(site, id)` | Looks for changes, loads no text |
 | `load(site, id, lang)` | Loads the whole work, saves it, builds the book |
 | `works()`, `work(site, id)` | `Followed`: what is ordered, the next attempt, `found`, `problem`, `question`. Also works that are not saved yet, which `Library::works` does not have |
@@ -26,7 +27,7 @@ No call waits for a site: it takes the order and returns. Ask for the state afte
 | What | When |
 | --- | --- |
 | Check of a followed work | A day after the last one, 30 days when it is finished, has vanished or is only for registered users. One request; two or more only when the ID of the last chapter is unknown or that chapter was deleted, at most five |
-| Between two such checks | At least 20 minutes, over a restart too, the longest overdue first. So after days of absence they do not come at once, and at most 72 a day are begun |
+| Between two such checks | At least 20 minutes, over a restart too, the longest overdue first; the time of a removed work no longer counts, only the pace of the queue. So after days of absence they do not come at once, and at most 72 a day are begun |
 | Loading | Only by order: one request, two for a work planned with one chapter, four if it grows in between |
 | No check at all | Not followed, not saved yet, a question waits, or a work for adults without the setting. None is begun while the site is busy |
 | After a lost connection, an error of the server or half a page | Again after 15 minutes, 1, 4, 12 and 24 hours; then an order is dropped and a check waits for its next day |
@@ -42,7 +43,7 @@ What a button of the page asks for, when AO3 lets it:
 | "Check now" | One check |
 | "Follow" | A check, when one is due |
 | "Allow…" for works for adults | Loads that work. All other followed works that were refused for this reason are loaded, if not saved yet, or checked |
-| "Stop following", "Cancel", "Remove", "Answer", "Download EPUB", "Build the book", adding a file, the settings without a new yes for adults | None. Stopping takes back a request that has not been sent. After an answer that came later than the next check, a followed work is due for one |
+| "Stop following", "Cancel", "Remove from the list", "Answer", "Download EPUB", "Build the book", adding a file, the settings without a new yes for adults | None. Stopping takes back a request that has not been sent. After an answer that came later than the next check, a followed work is due for one |
 
 The list the page asks for from time to time comes from the database, never from the site.
 
@@ -62,7 +63,7 @@ cargo test --locked --lib invented_site -- --ignored --nocapture
 
 ## What is kept
 
-- The table `follows` has one row for each work; `src/store/follow.rs` describes it. An order is deleted only together with its result, so it goes on after a restart. A page that was on its way is asked for again.
+- The table `follows` has one row for each work; `src/store/follow.rs` describes it. An order is deleted only together with its result or when its work is removed, so it goes on after a restart. A page that was on its way is asked for again.
 - A loaded work with unclear chapters is kept whole in `waiting_works`. Any other saving of the work, such as a file, drops it: its question was about the chapters saved until then.
 - The time stamp of the site is saved only together with the texts. A file removes it.
 - If a result cannot be saved, the work is not asked for again before a new order or the next start.
