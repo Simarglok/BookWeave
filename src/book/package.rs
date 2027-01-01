@@ -5,7 +5,7 @@
 
 use super::entities::{escape, squash};
 use super::pages::{self, word};
-use super::{chapter_name, clean, identifier, Error, Lang, Options};
+use super::{chapter_name, clean, cover, identifier, Error, Lang, Options};
 use crate::work::Work;
 use std::fmt::Write as _;
 use std::time::{SystemTime, UNIX_EPOCH};
@@ -91,26 +91,17 @@ pub fn files_within(
     let mut spine: Vec<String> = vec![];
     let mut toc: Vec<(String, String)> = vec![];
 
-    if let Some(bytes) = options.cover {
-        let (ending, media) = picture(bytes).ok_or(Error::Cover)?;
-        let name = format!("cover.{ending}");
-        let page = pages::cover(work, &name);
-        files.push((
-            name,
-            "cover-image".into(),
-            media,
-            "cover-image",
-            bytes.to_vec(),
-        ));
-        files.push((
-            "cover.xhtml".into(),
-            "cover".into(),
-            XHTML,
-            "",
-            page.into_bytes(),
-        ));
-        spine.push("cover".into());
-    }
+    // The picture has no page of its own. A new page before the others would
+    // move the places that readers have kept in books they already have: many
+    // programs count the pages. And a Kindle would show the cover twice.
+    let cover = match options.cover {
+        Some(given) => given.to_vec(),
+        None => cover::draw(work),
+    };
+    let (ending, media) = picture(&cover).ok_or(Error::Cover)?;
+    let (name, id) = (format!("cover.{ending}"), "cover-image");
+    files.push((name, id.into(), media, id, cover));
+
     let about = texts.about.into_bytes();
     files.push(("about.xhtml".into(), "about".into(), XHTML, "", about));
     spine.push("about".into());
@@ -179,7 +170,7 @@ fn nav(work: &Work, toc: &[(String, String)], title: &str) -> String {
         let _ = writeln!(body, "<li><a href=\"{href}\">{}</a></li>", escape(title));
     }
     body.push_str("</ol></nav>");
-    pages::page(work, title, "", &body)
+    pages::page(work, title, &body)
 }
 
 // The contents for programs that know only EPUB 2.
@@ -256,9 +247,7 @@ fn opf(work: &Work, options: &Options, manifest: &str, spine: &[String]) -> Stri
             old("calibre:series_index", &n.to_string());
         }
     }
-    if options.cover.is_some() {
-        old("cover", "cover-image");
-    }
+    old("cover", "cover-image");
     let spine: String = spine
         .iter()
         .map(|id| format!("<itemref idref=\"{id}\"/>\n"))

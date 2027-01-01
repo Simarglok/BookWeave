@@ -10,7 +10,8 @@ that `rustc` starts. It stops, without a file, when a crate has
 
 The compiler needs notices/rust-<version>.txt with what its own page of licences leaves out: the two
 files named in the present one, from the source of that version. notices/ported-<name>.txt is for code
-copied into BookWeave. Any other notice stops the step, so none outlives its crate.
+copied into BookWeave, notices/font-<name>.txt for a font in it: a .ttf file in src/ without one stops
+the step. So does any other notice, so none outlives its crate.
 
     python3 -B tools/licences.py
     python3 -B tools/licences.py --self-test
@@ -164,6 +165,17 @@ def check_foreign(package, notices):
         raise Unfit(f"has code that is not Rust ({foreign[0]}), but no notices/{package['name']}.txt")
 
 
+def unfit_fonts(sources, notices):
+    """Fonts in the program without the text of their licence, the only one that is taken for fonts."""
+    problems = []
+    for path in sorted(sources.rglob("*.ttf")):
+        notice = notices / f"font-{path.stem}.txt"
+        text = notice.read_text(encoding="utf-8") if notice.is_file() else ""
+        if not re.search(r"copyright .*sil open font license version 1\.1", re.sub(r"\s+", " ", text).lower()):
+            problems.append(f"the font {path.name}: no notices/{notice.name} with its copyright and the OFL 1.1")
+    return problems
+
+
 class PlainText(HTMLParser):
     def __init__(self):
         super().__init__()
@@ -262,11 +274,13 @@ def write(root):
     if not (notices / f"{rust}.txt").is_file():
         problems.append(f"standard library of {compiler}: no notices/{rust}.txt")
     known = {rust} | {package["name"] for package in inside + helpers}
+    known |= {f"font-{path.stem}" for path in (root / "src").rglob("*.ttf")}
     for name in sorted(TEXT_IN_NOTICE.keys() - {package["name"] for package in inside}):
         problems.append(f"{name} in TEXT_IN_NOTICE belongs to nothing in the program")
     for path in sorted(notices.glob("*.txt")):
         if path.stem not in known and not path.stem.startswith("ported-"):
             problems.append(f"notices/{path.name} belongs to nothing in the program")
+    problems += unfit_fonts(root / "src", notices)
     library = []
     try:
         library = standard_library(Path(run(root, "rustc", "--print", "sysroot").strip()) / "share/doc/rust")
@@ -339,6 +353,12 @@ def self_test():
         expect("fits", lambda: crate_texts(mpl, notices))
         expect("not in the allowed list", lambda: crate_texts({**mpl, "version": "0.3.0"}, notices))
         expect("not in the allowed list", lambda: crate_texts({**mpl, "name": "other"}, notices))
+
+        (crate / "src" / "some.ttf").write_text("", encoding="utf-8")
+        for text, want in {"Copyright X, MIT": 1, "Copyright X\nSIL OPEN FONT LICENSE Version 1.1": 0}.items():
+            (notices / "font-some.txt").write_text(text, encoding="utf-8")
+            if len(unfit_fonts(crate / "src", notices)) != want:
+                wrong.append(f"a font with the notice {text!r}")
 
         bare = root / "bare"
         bare.mkdir()

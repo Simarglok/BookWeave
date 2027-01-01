@@ -169,7 +169,7 @@ fn inspect(files: &[(String, Vec<u8>)]) -> Result<Contents, String> {
         .zip(labels)
         .map(|(t, l)| (t.to_string(), xml::text(source, l)))
         .collect();
-    let mut read = order.iter().copied().filter(|h| *h != "cover.xhtml");
+    let mut read = order.iter().copied();
     let same = toc.iter().all(|(h, _)| read.next() == Some(h)) && read.next().is_none();
     if toc.is_empty() || !same || old != toc || toc.iter().any(|(_, t)| t.is_empty()) {
         return Err("the contents do not fit the pages".into());

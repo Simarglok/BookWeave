@@ -12,7 +12,7 @@ BookWeave is a macOS and Windows application for fiction that is published chapt
 >
 > What has not been tried: no person has loaded a work from the live site of the Archive of Our Own yet; this has been tested only without the site. If it fails, add the work as a downloaded file.
 >
-> What does not work yet: Ficbook, Calibre, following tags and series, notifications, covers and pictures in the books. Planned for later are a Docker image and a browser extension that hands the open page of the Archive of Our Own over to BookWeave with one press.
+> What does not work yet: Ficbook, Calibre, following tags and series, notifications, and pictures in the books. Planned for later are a Docker image and a browser extension that hands the open page of the Archive of Our Own over to BookWeave with one press.
 
 ## How it works
 
@@ -25,7 +25,8 @@ When chapter 13 comes out, your library still has one book, now with chapters 1�
 
 ## What goes into the EPUB
 
-- Title, authors, language and summary. There is no cover yet.
+- Title, authors, language and summary.
+- A cover with the title and the authors, which BookWeave draws. Each work has its own colour and pattern.
 - Fandoms, characters, relationships, tags, rating and warnings.
 - Series and number, completion status, number of chapters, date of the last update.
 - A link to the original and the work's ID on the site.
@@ -102,7 +103,7 @@ BookWeave – приложение для macOS и Windows, которое со�
 >
 > Что не проверено: никто из людей ещё не загружал работы с настоящего сайта Archive of Our Own, проверки шли без обращения к сайту. Если загрузка не получится, добавьте работу скачанным файлом.
 >
-> Что пока не работает: Ficbook, Calibre, подписки на теги и серии, уведомления, обложки и картинки в книгах. Позже планируются образ Docker и расширение для браузера, которое одним нажатием передаёт в BookWeave открытую страницу Archive of Our Own.
+> Что пока не работает: Ficbook, Calibre, подписки на теги и серии, уведомления и картинки в книгах. Позже планируются образ Docker и расширение для браузера, которое одним нажатием передаёт в BookWeave открытую страницу Archive of Our Own.
 >
 > Программу можно и [собрать из исходного кода](#build-from-source). С параметром `--no-icon`, а на Linux всегда, она работает в терминале.
 

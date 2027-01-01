@@ -1,4 +1,4 @@
-//! The pages of a book: about the work, the cover, the chapters, the end notes.
+//! The pages of a book: about the work, the chapters, the end notes.
 
 use super::clean::{web_address, Cleaner};
 use super::entities::escape;
@@ -19,8 +19,6 @@ td,th{padding:.2em .5em;vertical-align:top}
 .text{margin:1.5em 0}
 .details p{margin:0 0 .4em}
 .media{font-style:italic}
-.cover{margin:0;padding:0;text-align:center}
-.cover img{max-width:100%;max-height:100%}
 ";
 
 /// A word of BookWeave in the language of the user.
@@ -46,34 +44,21 @@ pub fn right_to_left(work: &Work) -> bool {
 }
 
 /// A whole page around the content of its body.
-pub fn page(work: &Work, title: &str, class: &str, body: &str) -> String {
+pub fn page(work: &Work, title: &str, body: &str) -> String {
     let lang = escape(language(work));
     let dir = if right_to_left(work) {
         " dir=\"rtl\""
     } else {
         ""
     };
-    let class = if class.is_empty() {
-        String::new()
-    } else {
-        format!(" class=\"{class}\"")
-    };
     // In one piece: a text that grows takes twice its size.
     let mut out = String::with_capacity(body.len() + title.len() + 1000);
     let _ = write!(
         out,
-        "<?xml version=\"1.0\" encoding=\"utf-8\"?>\n<!DOCTYPE html>\n<html xmlns=\"http://www.w3.org/1999/xhtml\" xmlns:epub=\"http://www.idpf.org/2007/ops\" lang=\"{lang}\" xml:lang=\"{lang}\"{dir}>\n<head><title>{}</title><link rel=\"stylesheet\" type=\"text/css\" href=\"style.css\"/></head>\n<body{class}>\n{body}\n</body>\n</html>\n",
+        "<?xml version=\"1.0\" encoding=\"utf-8\"?>\n<!DOCTYPE html>\n<html xmlns=\"http://www.w3.org/1999/xhtml\" xmlns:epub=\"http://www.idpf.org/2007/ops\" lang=\"{lang}\" xml:lang=\"{lang}\"{dir}>\n<head><title>{}</title><link rel=\"stylesheet\" type=\"text/css\" href=\"style.css\"/></head>\n<body>\n{body}\n</body>\n</html>\n",
         escape(title)
     );
     out
-}
-
-pub fn cover(work: &Work, picture: &str) -> String {
-    let body = format!(
-        "<div epub:type=\"cover\"><img src=\"{picture}\" alt=\"{}\"/></div>",
-        escape(&work.title)
-    );
-    page(work, &work.title, "cover", &body)
 }
 
 /// A chapter. Nothing here depends on the other chapters or on the place
@@ -116,7 +101,7 @@ pub fn chapter(
     } else {
         &chapter.title
     };
-    Some(page(work, title, "", &body))
+    Some(page(work, title, &body))
 }
 
 fn aside(out: &mut String, label: &str, html: &str) {
@@ -146,7 +131,7 @@ pub fn end_notes(work: &Work, lang: Lang, copies: bool) -> Option<String> {
     let body = format!(
         "<section epub:type=\"afterword\" id=\"{END_NOTES}\">\n<h1>{title}</h1>\n<div class=\"text\">\n{notes}\n</div>\n</section>"
     );
-    Some(page(work, title, "", &body))
+    Some(page(work, title, &body))
 }
 
 pub fn about_title(lang: Lang) -> &'static str {
@@ -215,5 +200,5 @@ pub fn about(work: &Work, lang: Lang, copies: bool) -> String {
         Cleaner::new(&work.link, lang, copies).page([&work.summary, &work.notes]);
     aside(&mut body, word(lang, "Описание", "Summary"), &summary);
     aside(&mut body, word(lang, "Примечания", "Notes"), &notes);
-    page(work, &work.title, "", &body)
+    page(work, &work.title, &body)
 }

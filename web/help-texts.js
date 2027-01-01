@@ -289,6 +289,15 @@ const ru = (t) => ({
         ],
       },
       {
+        id: "help-cover",
+        title: "Откуда у книги обложка?",
+        body: [
+          "Её рисует сам BookWeave: название, автор и переплетённые нити на тёмном фоне. Цвет и узор у каждой работы свои и после обновлений не меняются.",
+          "Если название или имя автора написано, например, по-китайски или по-арабски, на обложке его не будет: таких букв у BookWeave нет. В самой книге всё останется как есть.",
+          "У книг, собранных прежней версией BookWeave, обложки нет. Она появится, когда работа обновится: после этого скачайте книгу ещё раз.",
+        ],
+      },
+      {
         id: "help-folder",
         title: "Где хранятся книги и как сделать запасную копию?",
         body: [
@@ -628,6 +637,15 @@ const en = (t) => ({
         body: [
           "It has a copy of the file, and BookWeave cannot change that. After an update, download the book again and transfer it the same way as the first time.",
           "The program for reading may show both versions side by side. Before you delete the old one, look whether your bookmarks and notes are in it: they may not be in the new one.",
+        ],
+      },
+      {
+        id: "help-cover",
+        title: "Where does the cover of a book come from?",
+        body: [
+          "BookWeave draws it: the title, the author and interwoven threads on a dark ground. Each work has its own colour and pattern, and they stay the same after updates.",
+          "A title or a name written in Chinese or Arabic, for example, is missing on the cover, because BookWeave does not have those letters. In the book itself everything stays as it is.",
+          "Books made by an earlier version of BookWeave have no cover. They get one when the work is updated: download the book again after that.",
         ],
       },
       {
