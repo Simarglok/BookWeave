@@ -4,7 +4,8 @@
 //!
 //! In `illustrations`, each address of a work stands once. A row without a
 //! `picture` and without a `due` time is tried again when the work is saved the
-//! next time, unless it is `over` the limit for one work. A picture stays as
+//! next time, unless it is `over` the limit for one work or `useless`: too large
+//! or no picture that can be read, which another attempt would not change. A picture stays as
 //! long as its address stands in a text of the book, whatever its site says.
 //!
 //! In `illustrated`, `more` counts the addresses beyond [`MOST`], for which
@@ -98,7 +99,7 @@ pub(super) fn find(db: &Connection, work: i64, now: i64) -> Result<(), Error> {
     }
     // Once more with each update, but not at once after the last attempt.
     let sql = "UPDATE illustrations SET due = min(max(?2, coalesce(asked_at, 0) + ?3), ?2 + ?3)
-        WHERE work = ?1 AND picture IS NULL AND due IS NULL AND NOT over";
+        WHERE work = ?1 AND picture IS NULL AND due IS NULL AND NOT over AND NOT useless";
     db.execute(sql, params![work, now, HOUR.as_millis() as i64])?;
     let sql = "INSERT INTO illustrated (work, more, changed) VALUES (?1, ?2, 0)
         ON CONFLICT (work) DO UPDATE SET more = excluded.more";
@@ -108,19 +109,22 @@ pub(super) fn find(db: &Connection, work: i64, now: i64) -> Result<(), Error> {
 
 /// For works saved before BookWeave put pictures into the books.
 pub(super) fn find_in_old_works(db: &mut Connection) -> Result<(), Error> {
-    let change = db.transaction_with_behavior(TransactionBehavior::Immediate)?;
+    // The program ended in the middle of a first attempt.
+    db.execute("UPDATE illustrations SET fresh = 0 WHERE tries > 0", [])?;
     let works: Vec<i64> = {
         let sql = "SELECT key FROM works WHERE key NOT IN (SELECT work FROM illustrated)";
-        let mut rows = change.prepare(sql)?;
+        let mut rows = db.prepare(sql)?;
         let works = rows.query_map([], |row| row.get(0))?;
         works.collect::<Result<_, _>>()?
     };
     for work in works {
-        find(&change, work, to_ms(SystemTime::now()))?;
+        let change = db.transaction_with_behavior(TransactionBehavior::Immediate)?;
+        // One that cannot be read must not hold up the others.
+        if find(&change, work, to_ms(SystemTime::now())).is_ok() {
+            change.commit()?;
+        }
     }
-    // The program ended in the middle of a first attempt.
-    change.execute("UPDATE illustrations SET fresh = 0 WHERE tries > 0", [])?;
-    Ok(change.commit()?)
+    Ok(())
 }
 
 pub(super) fn state(db: &Connection, work: i64) -> Result<Illustrated, Error> {

@@ -114,7 +114,7 @@ export const TEXTS = {
     coverTaken: (title) => `У книги «${isolated(title)}» теперь другая обложка.`,
     pictures: {
       loading: "Картинки из текста ещё загружаются, пока вместо них в книге ссылки. Книгу уже можно читать. Когда картинки появятся, скачайте её ещё раз.",
-      missing: (n) => `Не удалось загрузить картинки (${n}): вместо них в книге описания и ссылки. При следующем обновлении работы BookWeave попробует ещё раз.`,
+      missing: (n) => `Не удалось загрузить картинки (${n}): вместо них в книге описания и ссылки. Если дело в связи или в сайте картинки, BookWeave попробует ещё раз при следующем обновлении работы.`,
       leftOut: (n) => `Картинок в этой работе слишком много для одной книги. Не вошли ${n}: вместо них описания и ссылки.`,
       changed: "Появились картинки",
       load: "Загружать картинки",
@@ -334,7 +334,7 @@ export const TEXTS = {
     coverTaken: (title) => `“${isolated(title)}” has another cover now.`,
     pictures: {
       loading: "The pictures of the text are still being loaded; for now the book has links in their place. You can read it already. When the pictures are there, download it again.",
-      missing: (n) => `Some pictures could not be loaded (${n}): the book has descriptions and links in their place. BookWeave tries again with the next update of the work.`,
+      missing: (n) => `Some pictures could not be loaded (${n}): the book has descriptions and links in their place. If the connection or the picture’s site is to blame, BookWeave tries again with the next update of the work.`,
       leftOut: (n) => `This work has too many pictures for one book. Left out: ${n}. Descriptions and links stand in their place.`,
       changed: "Pictures added",
       load: "Load pictures",

@@ -203,9 +203,11 @@ CREATE TABLE illustrations (
     due INTEGER, -- the next attempt not before; NULL: none before the next update
     fresh INTEGER NOT NULL, -- 0 or 1: the first attempt is still to come
     over INTEGER NOT NULL, -- 0 or 1: left out, the work has reached its limit
+    useless INTEGER NOT NULL DEFAULT 0, -- 0 or 1: the file came, and no book can have it
     picture BLOB, -- JPEG, written by BookWeave; NULL: not loaded
     UNIQUE (work, address)
 ) STRICT;
+CREATE INDEX illustrations_address ON illustrations (address);
 CREATE TABLE illustrated (
     work INTEGER PRIMARY KEY REFERENCES works (key),
     more INTEGER NOT NULL, -- pictures beyond the limit, which have no row

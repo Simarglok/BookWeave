@@ -115,7 +115,7 @@ pub fn step(library: &Weak<Mutex<Library>>, web: &dyn Web, now: SystemTime) -> N
         Ok((picture, is_cover)) => library.keep_picture(&wanted, picture, *is_cover),
         Err(trouble) => {
             let again = trouble.again.and_then(later);
-            library.no_picture(&wanted, again)?;
+            library.no_picture(&wanted, again, trouble.useless)?;
             if !trouble.busy {
                 // "Not found" is an answer too.
                 return match trouble.again {
@@ -155,8 +155,14 @@ fn illustrate(library: &Weak<Mutex<Library>>, now: SystemTime) -> bool {
 
 /// The file as it is kept, and whether the picture can be a cover. A picture in
 /// the text needs no more points than one.
-fn read(data: &[u8]) -> Result<(Vec<u8>, bool), Trouble> {
-    let none = || Trouble::lasting("no picture, or too large");
+pub(super) fn read(data: &[u8]) -> Result<(Vec<u8>, bool), Trouble> {
+    // A short page in place of the picture may be gone the next time.
+    let why = "no picture, or too large";
+    let is_file = data.len() > 1_000_000 || image::guess_format(data).is_ok();
+    let none = || match is_file {
+        true => Trouble::useless(why),
+        false => Trouble::lasting(why),
+    };
     let picture = still::read(data, COVER.0, COVER.1).ok_or_else(none)?;
     let is_cover = fits_cover(picture.width(), picture.height());
     Ok((still::jpeg(&picture).ok_or_else(none)?, is_cover))

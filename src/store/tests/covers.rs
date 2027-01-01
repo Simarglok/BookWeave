@@ -206,7 +206,7 @@ fn a_late_picture_reaches_no_other_work() {
     library
         .keep_picture(&wanted, &jpeg(1, 400, 600), true)
         .unwrap();
-    library.no_picture(&wanted, None).unwrap();
+    library.no_picture(&wanted, None, false).unwrap();
     assert_eq!(offered(&library), []);
     assert_eq!(load_all(&mut library), ["b"]);
 }
@@ -244,7 +244,7 @@ fn a_busy_site_is_left_alone_and_an_attempt_counts_before_its_end() {
     let mut library = folder.open();
     let a = library.next_picture(day(1)).unwrap().unwrap();
     assert!(a.address.ends_with("/a"));
-    library.no_picture(&a, Some(day(3))).unwrap();
+    library.no_picture(&a, Some(day(3)), false).unwrap();
     library.leave_alone(&a, day(3), day(1)).unwrap();
     assert!(!state(&library).loading);
     // Also for a work that is saved during the pause.
@@ -258,15 +258,15 @@ fn a_busy_site_is_left_alone_and_an_attempt_counts_before_its_end() {
     assert!(!listed.cover.loading);
     let next = library.next_picture(day(1)).unwrap().unwrap();
     assert_eq!((next.due, next.tries, next.refusals), (day(3), 1, 1));
-    library.no_picture(&next, None).unwrap();
+    library.no_picture(&next, None, false).unwrap();
     let b = library.next_picture(day(1)).unwrap().unwrap();
     assert_eq!((b.due, b.tries), (day(3), 0));
     library.picture_came(&b, None).unwrap();
-    library.no_picture(&b, None).unwrap();
+    library.no_picture(&b, None, false).unwrap();
     // It has answered: no pause any more.
     let d = library.next_picture(day(1)).unwrap().unwrap();
     assert_eq!((d.refusals, d.due < day(3)), (0, true));
-    library.no_picture(&d, None).unwrap();
+    library.no_picture(&d, None, false).unwrap();
     let c = library.next_picture(day(1)).unwrap().unwrap();
     assert_eq!((c.due, c.tries), (day(5), 1));
 }

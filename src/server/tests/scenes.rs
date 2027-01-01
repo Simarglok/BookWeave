@@ -17,6 +17,7 @@ impl Web for Scenes {
             why: "HTTP 404".into(),
             again: None,
             busy: false,
+            useless: false,
         };
         let name = address.rsplit('/').next().and_then(|n| n.split_once('-'));
         let (size, colour) = name.ok_or_else(none)?;

@@ -32,7 +32,8 @@ fn load_all(library: &mut Library, now: SystemTime) -> Vec<String> {
     while let Some(wanted) = next(library, now) {
         let name = wanted.address.rsplit('/').next().unwrap().to_string();
         if name.starts_with("gone") {
-            library.no_picture(&wanted, None).unwrap();
+            let useless = name.ends_with("large");
+            library.no_picture(&wanted, None, useless).unwrap();
         } else {
             let file = jpeg(name.as_bytes()[0]);
             library.keep_picture(&wanted, &file, false).unwrap();
@@ -132,6 +133,46 @@ fn a_picture_stays_and_a_missing_one_is_tried_with_the_next_update() {
     assert!(state(&library).changed);
 }
 
+/// Another attempt would load as much for nothing.
+#[test]
+fn a_useless_file_is_not_loaded_again() {
+    let folder = Folder::new();
+    let mut library = folder.open();
+    library.save(&with(&["gone-large"]), day(0)).unwrap();
+    assert_eq!(load_all(&mut library, day(0)), ["gone-large"]);
+    library.save(&with(&["gone-large"]), day(1)).unwrap();
+    assert_eq!(next(&library, day(30)), None);
+    assert_eq!(state(&library).missing, 1);
+    // Nor one that has ended the program each time.
+    library.save(&with(&["a"]), day(2)).unwrap();
+    let a = next(&library, day(2)).unwrap();
+    library.picture_came(&a, None).unwrap();
+    library.save(&with(&["a"]), day(3)).unwrap();
+    assert_eq!(next(&library, day(30)), None);
+}
+
+#[test]
+fn several_works_load_the_same_picture_once() {
+    let folder = Folder::new();
+    let mut library = folder.open();
+    library.save(&with(&["a"]), day(0)).unwrap();
+    assert_eq!(next(&library, day(0)).unwrap().kept, None);
+    load_all(&mut library, day(0));
+    let mut other = with(&["a"]);
+    other.id = "8".into();
+    library.save(&other, day(1)).unwrap();
+    assert_eq!(next(&library, day(1)).unwrap().kept, Some(jpeg(b'a')));
+    load_all(&mut library, day(1));
+    // Each work has its own, and keeps it without the other.
+    library.remove("ao3", "7").unwrap();
+    library.build_book("ao3", "8", Lang::En).unwrap();
+    let work = library.listed_work("ao3", "8").unwrap().unwrap();
+    assert_eq!(work.pictures.missing, 0);
+    let book = library.read_book(&work).unwrap().unwrap().1;
+    let file = jpeg(b'a');
+    assert!(book.windows(file.len()).any(|w| w == file));
+}
+
 #[test]
 fn the_limits_of_one_work() {
     let folder = Folder::new();
@@ -170,6 +211,8 @@ fn works_saved_before_get_their_pictures() {
         INSERT INTO chapters VALUES
             (1, 1, '1', NULL, 0, '', '', '', 'One<IMG src=\"https://p.example/a\">', '', 5, 6),
             (2, 1, '2', NULL, 1, '', '', '', 'Two<img src=\"/works/b\">', '', 5, NULL);
+        INSERT INTO works SELECT 0, site, '6', link, title, language, CAST(x'ff' AS TEXT),
+            notes, rating, status, published, updated, saved_at, end_notes FROM works;
         INSERT INTO covers VALUES (1, NULL, 1, 0, 0);
         INSERT INTO saved_files VALUES (1, '/a.epub');";
     library.db.execute_batch(sql).unwrap();
@@ -224,7 +267,7 @@ fn what_comes_too_late_changes_nothing() {
     library.save(&with(&["c"]), day(2)).unwrap();
     library.picture_came(&late, None).unwrap();
     library.keep_picture(&late, &jpeg(b'b'), false).unwrap();
-    library.no_picture(&late, None).unwrap();
+    library.no_picture(&late, None, false).unwrap();
     assert_eq!(load_all(&mut library, day(2)), ["c"]);
 }
 

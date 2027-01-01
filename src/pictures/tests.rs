@@ -2,7 +2,7 @@
 //! which only the relaxed rules of a test let through.
 
 use super::address::{allowed, is_near, is_outside, of_page, Outside};
-use super::loader::{step, Next};
+use super::loader::{read, step, Next};
 use super::web::{ask, config, follow};
 use super::*;
 use crate::store::{Library, Offer};
@@ -273,6 +273,15 @@ fn what_is_no_picture_or_too_much_is_refused() {
     let mut gif = file(64, 64, ImageFormat::Gif);
     gif[6..10].copy_from_slice(&[0xff; 4]);
     assert!(read(&gif).is_none());
+}
+
+/// A file that is at fault is not loaded again, an answer of the site is.
+#[test]
+fn what_another_attempt_would_not_change() {
+    let useless = |data: &[u8]| read(data).unwrap_err().useless;
+    assert!(useless(&file(90, 60, ImageFormat::Png)[..60]));
+    assert!(useless(&vec![0; 2_000_000]));
+    assert!(!useless(b"<html>Come back later</html>"));
 }
 
 /// A part of a WebP file that says it has this length.

@@ -23,7 +23,7 @@ pub struct Wanted {
     pub cover: Option<i64>,
     pub illustration: Option<i64>,
     pub address: String,
-    /// The file, when it is already here for the other purpose.
+    /// The file, when it is already here: for the other purpose or another work.
     pub kept: Option<Vec<u8>>,
     /// Attempts that failed.
     pub tries: u32,
@@ -156,12 +156,15 @@ impl Library {
             AND picture IS NULL AND due IS NOT NULL";
         let illustration = self.db.query_row(sql, of, |row| row.get(0)).optional()?;
         let sql = "SELECT picture FROM illustrations
-                WHERE work = ?1 AND address = ?2 AND picture IS NOT NULL
+                WHERE address = ?1 AND picture IS NOT NULL
             UNION ALL SELECT p.picture FROM pictures p
                 JOIN pictures a ON p.key IN (a.key, a.twin)
-                WHERE a.work = ?1 AND a.address = ?2 AND p.picture IS NOT NULL
+                WHERE a.address = ?1 AND p.picture IS NOT NULL
             LIMIT 1";
-        let kept = self.db.query_row(sql, of, |row| row.get(0)).optional()?;
+        let kept = self
+            .db
+            .query_row(sql, [&address], |row| row.get(0))
+            .optional()?;
         Ok(Some(Wanted {
             cover,
             illustration,
@@ -185,6 +188,10 @@ impl Library {
             .db
             .transaction_with_behavior(TransactionBehavior::Immediate)?;
         tried(&change, wanted, again)?;
+        if again.is_none() {
+            // If this last attempt ends the program, no update begins again.
+            useless(&change, wanted, true)?;
+        }
         if wanted.kept.is_none() {
             answers(&change, wanted)?;
         }
@@ -197,12 +204,19 @@ impl Library {
     }
 
     /// Nothing has come of [`Library::next_picture`]. None: no other attempt,
-    /// or for a picture in the text, one with the next update.
-    pub fn no_picture(&mut self, wanted: &Wanted, again: Option<SystemTime>) -> Result<(), Error> {
+    /// or for a picture in the text, one with the next update, unless it is
+    /// `useless`.
+    pub fn no_picture(
+        &mut self,
+        wanted: &Wanted,
+        again: Option<SystemTime>,
+        is_useless: bool,
+    ) -> Result<(), Error> {
         let change = self
             .db
             .transaction_with_behavior(TransactionBehavior::Immediate)?;
         tried(&change, wanted, again)?;
+        useless(&change, wanted, is_useless)?;
         if let Some(key) = wanted.illustration {
             let sql = "UPDATE illustrations SET fresh = 0 WHERE key = ?1";
             change.execute(sql, [key])?;
@@ -263,6 +277,12 @@ impl Library {
 fn answers(db: &Connection, wanted: &Wanted) -> Result<(), Error> {
     let sql = "DELETE FROM busy_sites WHERE host = ?1";
     db.execute(sql, [host(&wanted.address)])?;
+    Ok(())
+}
+
+fn useless(db: &Connection, wanted: &Wanted, yes: bool) -> Result<(), Error> {
+    let sql = "UPDATE illustrations SET useless = ?2 WHERE key = ?1";
+    db.execute(sql, params![wanted.illustration, yes])?;
     Ok(())
 }
 

@@ -306,7 +306,7 @@ const ru = (t) => ({
         body: [
           "Картинки приходят позже текста. Книга готова сразу, и вместо картинок в ней пока описания и ссылки. Когда картинки загрузятся, BookWeave соберёт книгу ещё раз, сам.",
           `Если книгу вы скачали раньше, картинок в вашем файле нет. У такой книги появится пометка «${t.pictures.changed}»: скачайте её ещё раз.`,
-          "Некоторые картинки загрузить нельзя: например, их уже удалили с сайта, где они лежали. Тогда в книге останутся описание и ссылка. BookWeave попробует ещё раз, когда вы обновите работу. Картинка, которая уже попала в книгу, останется в ней, даже если потом исчезнет с сайта.",
+          "Некоторые картинки загрузить нельзя: например, их уже удалили с сайта, где они лежали. Тогда в книге останутся описание и ссылка. Если дело в связи или в сайте картинки, BookWeave попробует ещё раз, когда вы обновите работу. Картинка, которая уже попала в книгу, останется в ней, даже если потом исчезнет с сайта.",
           "В книге может быть не больше 300 картинок, и очень большие BookWeave уменьшает, чтобы книгу можно было отправить на читалку. Вместо движущейся картинки в книге будет неподвижная.",
           "Картинки обычно лежат не на AO3, а на других сайтах, которые выбрал автор. BookWeave скачивает каждую один раз. Тот сайт видит, что картинку запросила программа BookWeave, и адрес вашего подключения к интернету, как при открытии любой страницы. Какую работу вы читаете и кто вы, BookWeave ему не сообщает.",
           `Если вы не хотите, чтобы BookWeave обращался к этим сайтам, нажмите «${t.settings}» и снимите отметку «${t.pictures.load}». Картинки, которые уже есть в книгах, останутся.`,
@@ -683,7 +683,7 @@ const en = (t) => ({
         body: [
           "Pictures come later than the text. The book is ready at once, and for now it has descriptions and links in place of the pictures. When the pictures are there, BookWeave builds the book once more by itself.",
           `If you downloaded the book before that, your file has no pictures. Such a book gets the mark “${t.pictures.changed}”: download it again.`,
-          "Some pictures cannot be loaded, for example because they were deleted from the site they were on. Then the description and the link stay in the book. BookWeave tries again when you update the work. A picture that is in the book stays there, even if it vanishes from its site later.",
+          "Some pictures cannot be loaded, for example because they were deleted from the site they were on. Then the description and the link stay in the book. If the connection or the picture’s site is to blame, BookWeave tries again when you update the work. A picture that is in the book stays there, even if it vanishes from its site later.",
           "A book can have at most 300 pictures, and BookWeave makes very large ones smaller, so that the book can be sent to an e-reader. In place of a moving picture the book has a still one.",
           "Pictures are usually not on AO3 but on other sites that the author has chosen. BookWeave downloads each one once. That site sees that the program BookWeave has asked for the picture, and the address of your internet connection, as with any page you open. BookWeave does not tell it which work you read or who you are.",
           `If you do not want BookWeave to call these sites, press “${t.settings}” and clear “${t.pictures.load}”. The pictures already in your books stay.`,
