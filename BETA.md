@@ -13,7 +13,7 @@ You need a Mac with an Apple processor (M1 or newer).
 1. Download `BookWeave-0.1.0-beta.1-macos-arm64.dmg` from the list "Assets" below this text, and open it.
 2. In the window that appears, drag BookWeave onto the Applications folder.
 3. Open BookWeave from the Applications folder. macOS will say that it cannot check the program. Close the message, but do not move BookWeave to the Trash.
-4. Open Apple menu > System Settings > Privacy & Security, scroll down to Security, click Open Anyway and confirm.
+4. Open Apple menu > System Settings > Privacy & Security, scroll down to Security, click Open Anyway and confirm. The button is there for about an hour after step 3. macOS may ask for your login password.
 
 From then on BookWeave opens like any other program.
 
@@ -32,7 +32,7 @@ You need Windows 10 or 11 on a computer with an Intel or AMD processor.
 
 ### First steps
 
-1. On AO3, open a work, press "Download" above the text and choose "HTML". Drop the file on the window of BookWeave. Or paste the address of the work and press "Add"; then loading can take hours, because AO3 is often busy.
+1. On AO3, open a work, press "Download" above the text and choose "HTML". Drop the file on the window of BookWeave, then press "Follow" beside the work if BookWeave is to look for new chapters. Or paste the address of the work and press "Add": BookWeave then loads and follows the work by itself, but that can take hours, because AO3 is often busy.
 2. Press "Download EPUB" and open the book.
 3. You can close the window: BookWeave goes on working. Its icon, an open book, is at the top of the screen on a Mac and beside the clock on Windows.
 
@@ -70,7 +70,7 @@ BookWeave нужен тем, кто читает истории, которые 
 1. Скачайте `BookWeave-0.1.0-beta.1-macos-arm64.dmg` из списка «Assets» под этим текстом и откройте его.
 2. В появившемся окне перетащите BookWeave на папку «Программы» (она может называться Applications).
 3. Откройте BookWeave из папки «Программы». macOS сообщит, что не может проверить программу. Закройте сообщение, но не перемещайте BookWeave в Корзину.
-4. Откройте меню Apple > «Системные настройки» > «Конфиденциальность и безопасность», прокрутите вниз до раздела «Безопасность», нажмите «Все равно открыть» и подтвердите.
+4. Откройте меню Apple > «Системные настройки» > «Конфиденциальность и безопасность», прокрутите вниз до раздела «Безопасность», нажмите «Все равно открыть» и подтвердите. Кнопка видна примерно час после шага 3. macOS может попросить пароль для входа.
 
 Дальше BookWeave открывается как любая другая программа.
 
@@ -89,7 +89,7 @@ BookWeave нужен тем, кто читает истории, которые 
 
 ### С чего начать
 
-1. Откройте работу на AO3, нажмите «Download» над текстом и выберите «HTML». Перетащите скачанный файл в окно BookWeave. Можно и просто вставить адрес работы и нажать «Добавить», но тогда загрузка может занять несколько часов: AO3 часто перегружен.
+1. Откройте работу на AO3, нажмите «Download» над текстом и выберите «HTML». Перетащите скачанный файл в окно BookWeave. Чтобы он следил за новыми главами, нажмите рядом с работой «Отслеживать». Можно и просто вставить адрес работы и нажать «Добавить»: тогда BookWeave сам загрузит работу и будет за ней следить, но загрузка может занять несколько часов, потому что AO3 часто перегружен.
 2. Нажмите «Скачать EPUB» и откройте книгу.
 3. Окно можно закрыть: BookWeave продолжит работать. Его значок – раскрытая книга – на Mac находится вверху экрана, а в Windows у часов.
 
@@ -111,3 +111,7 @@ BookWeave нужен тем, кто читает истории, которые 
 - **Загрузка с настоящего сайта AO3.** Проверки шли без обращения к сайту, и никто из людей её ещё не пробовал. Если она не получится, добавьте работу скачанным файлом.
 - Обновление BookWeave с одной выпущенной версии на другую: эта версия первая. Обновление проверяли только на пробной сборке.
 - Повседневная работа. Программа прошла автоматические проверки на Mac и в Windows, но в Windows ею ещё никто не пользовался.
+
+---
+
+SHA-256 of the files / Контрольные суммы файлов (SHA-256):
