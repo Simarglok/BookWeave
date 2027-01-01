@@ -1,6 +1,6 @@
 //! Saving and loading works.
 
-use super::{follow, news, remove, waiting};
+use super::{covers, follow, news, remove, waiting, CoverState};
 use super::{Error, Follow, Library, Loaded, News, Outline, OutlineChapter};
 use crate::book;
 use crate::chapters::name;
@@ -86,6 +86,8 @@ pub struct Listed {
     pub saved: SystemTime,
     /// Since the book was last downloaded.
     pub news: News,
+    /// Whether the author offers pictures for it.
+    pub cover: CoverState,
 }
 
 impl Library {
@@ -109,6 +111,7 @@ impl Library {
         // A file says nothing about the state of the site.
         follow::forget_comparison(&change, &work.site, &work.id)?;
         change.commit()?;
+        self.bell.ring();
         Ok(changes)
     }
 
@@ -142,6 +145,7 @@ impl Library {
         follow::put(&change, &follow.compared(loaded, damaged, now))?;
         waiting::remove(&change, &work.site, &work.id)?;
         change.commit()?;
+        self.bell.ring();
         Ok(changes)
     }
 
@@ -241,6 +245,7 @@ impl Library {
                 chapters: row.get::<_, u32>(7)? as usize,
                 removed: row.get::<_, u32>(8)? as usize,
                 news: news::of(&read, row.get(0)?)?,
+                cover: covers::state(&read, row.get(0)?)?,
             });
         }
         Ok(works)
@@ -343,6 +348,7 @@ pub(super) fn write(db: &Connection, work: &Work, now: i64) -> Result<Changes, E
         db.execute(sql, params![key, position as i64])?;
     }
     news::note(db, &changes)?;
+    covers::find(db, key, now)?;
     Ok(changes)
 }
 

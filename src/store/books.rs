@@ -6,7 +6,7 @@
 //! a stop at any moment leaves the old book or the new one, never a half.
 
 use super::works::to_ms;
-use super::{at, Error, Library, Listed};
+use super::{at, covers, Error, Library, Listed};
 use crate::book::{self, Lang, Options};
 use crate::work::Work;
 use std::fs::{self, File};
@@ -53,13 +53,16 @@ impl Library {
             return Ok(());
         };
         let work = saved.work();
+        let picture = self.chosen_picture(site, id)?;
+        let cover = picture.and_then(|p| book::cover(&work, Some(&p)));
         let options = Options {
             lang,
             modified: SystemTime::now(),
-            cover: None,
+            cover: cover.as_deref(),
         };
         let epub = book::build(&work, &options)?;
-        self.put_book(&work, saved.saved, &epub).map(|_| ())
+        self.put_book(&work, saved.saved, &epub)?;
+        covers::built(&self.db, site, id)
     }
 
     /// Puts a book from [`book::build`] in the place of the old one. After an

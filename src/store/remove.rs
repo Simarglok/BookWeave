@@ -41,6 +41,8 @@ impl Library {
                 "series",
                 "work_lists",
                 "saved_files",
+                "covers",
+                "pictures",
             ] {
                 change.execute(&format!("DELETE FROM {table} WHERE work = ?1"), [key])?;
             }

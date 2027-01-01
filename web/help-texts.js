@@ -190,7 +190,7 @@ const ru = (t) => ({
         title: "Видят ли мои книги другие?",
         body: [
           "Сама программа и все ваши книги находятся на этом компьютере, а не в интернете. Открыть BookWeave с другого компьютера или с телефона нельзя.",
-          "Ваши книги может увидеть тот, кто пользуется этим компьютером под вашей учётной записью или управляет им как администратор. В интернете BookWeave обращается к AO3: проверяет и загружает работы, которые вы добавили. И ещё к GitHub, где он опубликован: при запуске и раз в день узнаёт, не вышла ли новая версия, а скачивает её, только когда вы нажмёте кнопку. О вас и ваших книгах он GitHub ничего не сообщает.",
+          "Ваши книги может увидеть тот, кто пользуется этим компьютером под вашей учётной записью или управляет им как администратор. В интернете BookWeave обращается к AO3: проверяет и загружает работы, которые вы добавили. И ещё к GitHub, где он опубликован: при запуске и раз в день узнаёт, не вышла ли новая версия, а скачивает её, только когда вы нажмёте кнопку. О вас и ваших книгах он GitHub ничего не сообщает. Если автор поместил в начале работы картинку, BookWeave один раз скачивает её с того сайта, где она лежит: подробнее в ответе «Откуда у книги обложка?».",
         ],
       },
       {
@@ -292,9 +292,12 @@ const ru = (t) => ({
         id: "help-cover",
         title: "Откуда у книги обложка?",
         body: [
-          "Её рисует сам BookWeave: название, автор и переплетённые нити на тёмном фоне. Цвет и узор у каждой работы свои и после обновлений не меняются.",
-          "Если название или имя автора написано, например, по-китайски или по-арабски, на обложке его не будет: таких букв у BookWeave нет. В самой книге всё останется как есть.",
-          "У книг, собранных прежней версией BookWeave, обложки нет. Она появится, когда работа обновится: после этого скачайте книгу ещё раз.",
+          "Если автор поместил картинку в самом начале первой главы, BookWeave предложит сделать её обложкой: покажет рядом картинку и свой рисунок, а вы выберете. Это бывает через несколько секунд после того, как книга готова. Широкая картинка войдёт в обложку целиком, на тёмном фоне.",
+          `Передумать можно в любой момент: нажмите «${t.cover}» под названием книги. После выбора книга собирается заново, поэтому скачайте её ещё раз. Ваш выбор сохранится и после обновлений. Если автор потом поставит другую картинку, у книги появится пометка «${t.coverNew}».`,
+          "Если картинки нет или она не загрузилась, обложку рисует сам BookWeave: название, автор и переплетённые нити на тёмном фоне. Цвет и узор у каждой работы свои и после обновлений не меняются.",
+          "Картинки авторов обычно лежат не на AO3, а на других сайтах. Чтобы показать картинку, BookWeave один раз скачивает её оттуда. Тот сайт видит, что картинку запросила программа BookWeave, и адрес вашего подключения к интернету, как при открытии любой страницы. Какую работу вы читаете и кто вы, BookWeave ему не сообщает.",
+          "Если название или имя автора написано, например, по-китайски или по-арабски, на рисунке BookWeave его не будет: таких букв у него нет. В самой книге всё останется как есть.",
+          "У книг, собранных прежней версией BookWeave, обложки нет. Она появится, когда работа обновится или когда вы сами выберете обложку: после этого скачайте книгу ещё раз.",
         ],
       },
       {
@@ -541,7 +544,7 @@ const en = (t) => ({
         title: "Can others see my books?",
         body: [
           "The program and all your books are on this computer, not on the internet. BookWeave cannot be opened from another computer or from a phone.",
-          "Your books can be seen by somebody who uses this computer with your user account or manages it as an administrator. On the internet BookWeave calls AO3, to check and load the works you have added. It also calls GitHub, where it is published: when it starts and once a day it asks whether a new version is out, and it downloads one only when you press the button. It tells GitHub nothing about you or your books.",
+          "Your books can be seen by somebody who uses this computer with your user account or manages it as an administrator. On the internet BookWeave calls AO3, to check and load the works you have added. It also calls GitHub, where it is published: when it starts and once a day it asks whether a new version is out, and it downloads one only when you press the button. It tells GitHub nothing about you or your books. If the author has put a picture at the beginning of a work, BookWeave downloads it once from the site it is on: more under “Where does the cover of a book come from?”.",
         ],
       },
       {
@@ -643,9 +646,12 @@ const en = (t) => ({
         id: "help-cover",
         title: "Where does the cover of a book come from?",
         body: [
-          "BookWeave draws it: the title, the author and interwoven threads on a dark ground. Each work has its own colour and pattern, and they stay the same after updates.",
-          "A title or a name written in Chinese or Arabic, for example, is missing on the cover, because BookWeave does not have those letters. In the book itself everything stays as it is.",
-          "Books made by an earlier version of BookWeave have no cover. They get one when the work is updated: download the book again after that.",
+          "If the author has put a picture at the very beginning of the first chapter, BookWeave offers it as the cover: it shows the picture beside its own drawing, and you choose. This happens a few seconds after the book is ready. A wide picture is put on the cover as a whole, on a dark ground.",
+          `You can change your mind at any time: press “${t.cover}” below the title of the book. After your choice the book is built anew, so download it again. Your choice stays after updates. If the author puts another picture there later, the book gets the mark “${t.coverNew}”.`,
+          "If there is no picture, or it could not be loaded, BookWeave draws the cover itself: the title, the author and interwoven threads on a dark ground. Each work has its own colour and pattern, and they stay the same after updates.",
+          "Authors usually keep their pictures not on AO3 but on other sites. To show a picture, BookWeave downloads it from there once. That site sees that the program BookWeave has asked for the picture, and the address of your internet connection, as with any page you open. BookWeave does not tell it which work you read or who you are.",
+          "A title or a name written in Chinese or Arabic, for example, is missing on BookWeave’s drawing, because it does not have those letters. In the book itself everything stays as it is.",
+          "Books made by an earlier version of BookWeave have no cover. They get one when the work is updated or when you choose a cover yourself: download the book again after that.",
         ],
       },
       {

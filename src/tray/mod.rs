@@ -341,7 +341,7 @@ fn serve(lang: Lang, proxy: &EventLoopProxy<Event>) -> std::io::Result<()> {
                     };
                     let desktop = server::Desktop::new(system::downloads(), act);
                     tell(Event::Ready(server.address()));
-                    server.with(desktop).with_updates().run()?;
+                    server.with(desktop).with_updates().with_pictures().run()?;
                 }
             }
             Ok(())

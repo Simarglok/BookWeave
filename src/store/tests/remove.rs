@@ -11,8 +11,14 @@ fn two_works(folder: &Folder) -> Library {
             title: title.into(),
             ..work(chapters)
         };
-        let first = version("The Lamp", &[("1", "One"), ("2", "Two")]);
+        let picture = "<img src=\"https://p.example/1.png\">One";
+        let first = version("The Lamp", &[("1", picture), ("2", "Two")]);
         library.save(&first, day(0)).unwrap();
+        let picture = library.next_picture(day(1)).unwrap().unwrap();
+        library.keep_picture(&picture, &[1]).unwrap();
+        assert!(library
+            .choose_cover("ao3", id, Some(picture.key), day(0))
+            .unwrap());
         let next = version("The Tide", &[("1", "Corrected"), ("3", "Three")]);
         library.save(&next, day(1)).unwrap();
         library.build_book("ao3", id, Lang::En).unwrap();
@@ -36,9 +42,11 @@ fn two_works(folder: &Folder) -> Library {
     library
 }
 
-/// How many rows each table has, but for the settings.
+/// How many rows each table has, but for the settings, SQLite's own and
+/// that of busy sites, which belongs to no work.
 fn rows(library: &Library) -> Vec<(String, i64)> {
-    let sql = "SELECT name FROM sqlite_schema WHERE type = 'table' AND name <> 'settings'";
+    let sql = "SELECT name FROM sqlite_schema WHERE type = 'table'
+        AND name NOT IN ('settings', 'sqlite_sequence', 'busy_sites')";
     let mut names = library.db.prepare(sql).unwrap();
     let names = names.query_map([], |r| r.get(0)).unwrap();
     names

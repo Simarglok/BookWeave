@@ -83,6 +83,11 @@ mod tests {
             removed: 0,
             saved: std::time::UNIX_EPOCH,
             news: Default::default(),
+            cover: crate::store::CoverState {
+                offer: crate::store::Offer::Nothing,
+                loading: false,
+                changed: false,
+            },
         }
     }
 
