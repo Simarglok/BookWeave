@@ -275,6 +275,33 @@ fn a_file_that_cannot_be_read_now_stays_known_without_loading() {
     assert!(in_book(&library, "a") && in_book(&library, "b"));
 }
 
+/// As on a damaged disk. It must not hold up the other pictures.
+#[test]
+fn a_file_that_stays_unreadable_is_loaded_again() {
+    let folder = Folder::new();
+    let mut library = folder.open();
+    library.save(&with("", &["a"]), day(0)).unwrap();
+    load_all(&mut library, day(0));
+    library.build_book("ao3", "7", Lang::En).unwrap();
+    library.save(&with("", &["a", "b"]), day(1)).unwrap();
+    library.build_book("ao3", "7", Lang::En).unwrap();
+    let file = file_of(&folder, "a");
+    fs::remove_file(&file).unwrap();
+    fs::create_dir(&file).unwrap();
+    assert_eq!(load_all(&mut library, day(1)), ["b"]);
+    assert!(library.next_illustrated(day(1)).unwrap().is_none());
+    assert_eq!(library.next_picture(day(2)).unwrap(), None);
+    assert!(library.next_illustrated(day(2)).unwrap().is_none());
+    let a = library.next_picture(day(2)).unwrap().unwrap();
+    assert!(a.address.ends_with("/a"));
+    // Its site does not have it any more: the book gets the other one.
+    library.no_picture(&a, None, false).unwrap();
+    assert!(illustrate(&mut library, day(3)));
+    assert!(in_book(&library, "b") && !in_book(&library, "a"));
+    let state = library.listed_work("ao3", "7").unwrap().unwrap().pictures;
+    assert_eq!((state.loading, state.missing), (false, 1));
+}
+
 #[test]
 fn a_lost_cover_comes_from_its_other_address() {
     let folder = Folder::new();

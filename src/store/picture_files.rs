@@ -135,7 +135,7 @@ fn lost(db: &Connection, work: i64, name: &str) -> Result<(), Error> {
         }
         db.execute(&sql, params![work, name])?;
     }
-    nobody_waits(db, to_ms(SystemTime::now()))
+    Ok(())
 }
 
 /// Gives the rows of a work without a picture the files that are there from
@@ -210,13 +210,32 @@ impl Library {
         if picture.is_none() {
             // No reason not to go on without it. The next start notes it then.
             let _ = lost(&self.db, work, name);
+            let _ = nobody_waits(&self.db, to_ms(SystemTime::now()));
             self.bell.ring();
         }
         Ok(picture)
     }
 
-    /// Notes which files are missing, and which are there without their row. Whether the others are whole is seen when
-    /// they are read.
+    /// Files of a work that could not be read for a while, as on a damaged disk,
+    /// are [`lost`]. If they can be read again before the pictures have come,
+    /// they are found by their address.
+    pub(super) fn give_up_unread(&self, work: i64) -> Result<(), Error> {
+        let folder = folder_of(&self.db, &self.folder, work)?;
+        let sql = "SELECT picture FROM pictures WHERE work = ?1 AND picture IS NOT NULL
+            UNION SELECT picture FROM illustrations WHERE work = ?1 AND picture IS NOT NULL";
+        let names: Vec<String> = {
+            let mut rows = self.db.prepare(sql)?;
+            let names = rows.query_map([work], |row| row.get(0))?;
+            names.collect::<Result<_, _>>()?
+        };
+        for name in names.iter().filter(|name| read(&folder, name).is_err()) {
+            lost(&self.db, work, name)?;
+        }
+        nobody_waits(&self.db, to_ms(SystemTime::now()))
+    }
+
+    /// Notes which files are missing, and which are there without their row.
+    /// Whether the others are whole is seen when they are read.
     pub(super) fn note_lost_pictures(&mut self) -> Result<(), Error> {
         let change = self
             .db
@@ -251,6 +270,7 @@ impl Library {
             // One that cannot be read must not hold up the others.
             let _ = attach(&change, &self.folder, work);
         }
+        nobody_waits(&change, to_ms(SystemTime::now()))?;
         Ok(change.commit()?)
     }
 

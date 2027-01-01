@@ -174,7 +174,7 @@ pub(super) fn keep(db: &Connection, all: &Path, key: i64, picture: &[u8]) -> Res
     }
     let folder = picture_files::folder_of(db, all, work)?;
     let name = picture_files::write(&folder, &address, picture)?;
-    let sql = "UPDATE illustrations SET picture = ?2, size = ?3, due = NULL, fresh = 0
+    let sql = "UPDATE illustrations SET picture = ?2, size = ?3, due = NULL, fresh = 0, over = 0
         WHERE key = ?1";
     db.execute(sql, params![key, name, picture.len() as i64])?;
     let sql = "UPDATE illustrated SET build_at = 0 WHERE work = ?1";
@@ -277,9 +277,18 @@ impl Library {
             let lang = fs::read(path).ok().and_then(|b| book::language_of(&b));
             let lang = lang.or(self.language()?).unwrap_or(book::Lang::En);
             match self.draft(&site, &id, lang)? {
-                // The book of now may have what cannot be read just now.
-                Some(draft) if draft.unread => continue,
-                draft => return Ok(draft),
+                // The book of now may have what cannot be read just now. The
+                // second time the picture is loaded again.
+                Some(draft) if draft.unread => {
+                    if !self.unread.insert(work) {
+                        self.unread.remove(&work);
+                        self.give_up_unread(work)?;
+                    }
+                }
+                draft => {
+                    self.unread.remove(&work);
+                    return Ok(draft);
+                }
             }
         }
         Ok(None)

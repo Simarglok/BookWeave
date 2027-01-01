@@ -39,6 +39,7 @@ pub use works::{Changes, Earlier, Listed, SavedChapter, SavedWork};
 
 use crate::book::{self, Lang};
 use rusqlite::Connection;
+use std::collections::HashSet;
 use std::fs::{self, File, TryLockError};
 use std::io;
 use std::path::{Path, PathBuf};
@@ -165,6 +166,8 @@ pub struct Library {
     folder: PathBuf,
     /// Something loaded could not be kept: see [`Library::has_room`].
     refused: bool,
+    /// Works whose book waits for a file that could not be read.
+    unread: HashSet<i64>,
     /// Rings when there may be pictures to load.
     bell: Arc<Bell>,
     // Declared last: the folder is free only after the database is closed.
@@ -195,6 +198,7 @@ impl Library {
             db: schema::open(folder, steps)?,
             folder: folder.to_path_buf(),
             refused: false,
+            unread: HashSet::new(),
             bell: Arc::default(),
             _lock: lock,
         };
