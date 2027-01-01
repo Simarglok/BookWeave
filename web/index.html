@@ -16,9 +16,10 @@
         <path d="M7 13c7-1 13 7 20 6M7 19c7 1 13-7 20-6" />
       </svg>
       <strong>BookWeave</strong>
+      <a class="button" id="open-help" href="#help" data-text="help"></a>
       <button type="button" id="settings" data-text="settings"></button>
     </header>
-    <main>
+    <main id="list">
       <h1 data-text="books"></h1>
       <div class="add">
         <form id="link-form" novalidate>
@@ -48,6 +49,7 @@
       <div id="books"></div>
       <noscript>Для BookWeave нужен JavaScript. BookWeave needs JavaScript.</noscript>
     </main>
+    <main id="help" class="help" hidden></main>
     <dialog id="question" aria-labelledby="question-title"></dialog>
   </body>
 </html>

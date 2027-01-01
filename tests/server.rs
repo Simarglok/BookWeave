@@ -406,6 +406,8 @@ fn the_page_comes_from_the_program_and_runs_nothing_else() {
         ("/", "text/html"),
         ("/app.css", "text/css"),
         ("/app.js", "text/javascript"),
+        ("/help.js", "text/javascript"),
+        ("/help-texts.js", "text/javascript"),
         ("/questions.js", "text/javascript"),
         ("/texts.js", "text/javascript"),
         ("/icon.svg", "image/svg+xml"),

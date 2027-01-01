@@ -120,7 +120,7 @@ fn switch(
     }
 }
 
-fn name(lang: Lang) -> &'static str {
+pub fn name(lang: Lang) -> &'static str {
     say(
         lang,
         "Запускать вместе с компьютером",

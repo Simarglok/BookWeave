@@ -2,6 +2,7 @@
 // the book. What is asked of a site only gives an order there (docs/following.md);
 // the list then tells what has become of it.
 
+import { showHelp } from "./help.js";
 import { TEXTS } from "./texts.js";
 import { askAdult, askChapters, askOlder, askSettings, el } from "./questions.js";
 
@@ -35,6 +36,7 @@ function chooseLanguage() {
     place.textContent = t[place.dataset.text];
   }
   byId("link").placeholder = t.link;
+  showHelp(lang);
 }
 
 /** A site's date for the user; one that does not exist as it is. */
@@ -196,6 +198,11 @@ async function addLink() {
   await load();
 }
 
+/** The messages are beside the list. */
+function leaveHelp() {
+  if (!byId("help").hidden) location.hash = "";
+}
+
 // Adding files, one after another
 
 let queue = Promise.resolve();
@@ -203,6 +210,7 @@ let batches = 0; // not finished yet
 
 function add(files) {
   if (!files.length) return;
+  leaveHelp();
   clear();
   batches += 1;
   queue = queue.then(async () => {
@@ -581,6 +589,7 @@ function content() {
     el("p", {}, t.emptyFirst),
     el("p", {}, t.emptyIntro),
     el("ol", {}, ...t.emptySteps.map((step) => el("li", {}, step))),
+    el("a", { className: "quiet", href: "#help", "data-focus": "help" }, t.helpMore),
   );
 }
 
@@ -678,6 +687,7 @@ byId("settings").onclick = async () => {
     chooseLanguage();
     linkError("");
   }
+  if (chosen.adult !== adult) leaveHelp();
   try {
     if (chosen.adult !== adult) await setAdult(chosen.adult);
   } catch (error) {
@@ -685,6 +695,7 @@ byId("settings").onclick = async () => {
   }
   load();
 };
+addEventListener("hashchange", () => showHelp(lang));
 // A book may have become free, or another window has changed the list.
 document.addEventListener("visibilitychange", () => {
   if (document.hidden) clearTimeout(timer);

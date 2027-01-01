@@ -74,6 +74,7 @@ h2 {
   line-height: 1.25;
 }
 button,
+a.button,
 select,
 input[type="text"] {
   font: inherit;
@@ -88,7 +89,16 @@ input[type="text"] {
   background: var(--card);
   cursor: pointer;
 }
-button:hover {
+a {
+  color: var(--violet);
+}
+a.button {
+  display: inline-flex;
+  align-items: center;
+  text-decoration: none;
+}
+button:hover,
+a.button:hover {
   border-color: var(--edge);
 }
 button.primary {
@@ -156,6 +166,7 @@ header strong {
   font-size: 21px;
   letter-spacing: -0.6px;
   flex: 1;
+  white-space: nowrap;
 }
 header svg {
   width: 34px;
@@ -366,6 +377,86 @@ summary::before {
 .empty button {
   margin-top: 14px;
 }
+a.quiet {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+}
+
+.help {
+  max-width: 760px;
+  font-size: 16px;
+  line-height: 1.55;
+}
+.help h1:focus,
+.help h2:focus,
+.help h3:focus {
+  outline: none;
+}
+.help h2 {
+  font-size: 25px;
+  margin: 34px 0 10px;
+}
+.help h3 {
+  margin: 0;
+  font-size: 17px;
+  font-weight: 600;
+  line-height: 1.35;
+}
+.help h1 + p {
+  margin-top: 10px;
+}
+.help .answers {
+  margin-top: 12px;
+}
+.help .jumps {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 22px;
+}
+.help .part {
+  padding: 18px;
+  border-top: 1px solid var(--line);
+}
+.help .part:first-child {
+  border: 0;
+}
+.help details.part {
+  padding: 4px 18px;
+}
+.help .text > * + *,
+.help .part > h3 + .text {
+  margin-top: 10px;
+}
+.help .text :is(ul, ol) {
+  padding-left: 24px;
+}
+.help .text li + li {
+  margin-top: 6px;
+}
+.help details > .text {
+  padding: 2px 0 14px 18px;
+}
+.help summary {
+  width: auto;
+  color: var(--ink);
+  font-weight: 600;
+}
+.help .text summary {
+  color: var(--violet);
+}
+.help .text details + details {
+  margin-top: 0;
+}
+.help .place {
+  padding: 10px 12px;
+  border-radius: 8px;
+  background: var(--soft);
+  font:
+    14px/1.45 ui-monospace,
+    Consolas,
+    monospace;
+}
 
 dialog {
   width: min(640px, calc(100vw - 24px));
@@ -481,6 +572,16 @@ legend + * {
   .row > .actions {
     max-width: none;
     padding: 0;
+  }
+  .help details > .text {
+    padding-left: 0;
+  }
+  header {
+    flex-wrap: wrap;
+    padding: 10px 16px;
+  }
+  header :is(a, button) {
+    padding: 0 12px;
   }
   .row .actions button,
   dialog .actions button {

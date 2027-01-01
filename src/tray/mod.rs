@@ -168,6 +168,14 @@ fn serve(lang: Lang, proxy: &EventLoopProxy<Event>) -> std::io::Result<()> {
     thread.spawn(work).map(drop)
 }
 
+fn open_name(lang: Lang) -> &'static str {
+    say(lang, "Открыть BookWeave", "Open BookWeave")
+}
+
+fn quit_name(lang: Lang) -> &'static str {
+    say(lang, "Завершить", "Quit")
+}
+
 /// What is in the menu bar or beside the clock, as long as this lives.
 struct Shown {
     _icon: TrayIcon,
@@ -180,10 +188,10 @@ fn show(lang: Lang, proxy: &EventLoopProxy<Event>) -> Result<Shown, Box<dyn std:
         say(lang, "Версия", "Version"),
         env!("CARGO_PKG_VERSION")
     );
-    let open = MenuItem::new(say(lang, "Открыть BookWeave", "Open BookWeave"), true, None);
+    let open = MenuItem::new(open_name(lang), true, None);
     let version = MenuItem::new(version, false, None);
     let startup = startup::entry(lang);
-    let quit = MenuItem::new(say(lang, "Завершить", "Quit"), true, None);
+    let quit = MenuItem::new(quit_name(lang), true, None);
     let line = PredefinedMenuItem::separator;
     let menu = Menu::with_items(&[&open, &version, &line(), &startup, &line(), &quit])?;
 
@@ -249,4 +257,23 @@ fn not_started(lang: Lang, detail: &str) -> String {
         "BookWeave could not start",
     );
     format!("{text}: {detail}")
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// The names of the page's own buttons come from `web/texts.js`.
+    #[test]
+    fn the_help_names_the_menu_as_it_is() {
+        let help = include_str!("../../web/help-texts.js");
+        for name in [open_name, quit_name, startup::name] {
+            for quoted in [
+                format!("«{}»", name(Lang::Ru)),
+                format!("“{}”", name(Lang::En)),
+            ] {
+                assert!(help.contains(&quoted), "{quoted}");
+            }
+        }
+    }
 }
