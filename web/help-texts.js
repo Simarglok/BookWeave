@@ -13,6 +13,7 @@ const GOOGLE = (lang) => `https://support.google.com/googleplay/answer/11012086?
 const KINDLE = "https://www.amazon.com/sendtokindle";
 const KOBO = "https://help.kobo.com/hc/en-us/articles/360024775093";
 const THORIUM = "https://thorium.edrlab.org/";
+const WEBVIEW2 = "https://developer.microsoft.com/microsoft-edge/webview2";
 const MAC_FOLDER = "~/Library/Application Support/BookWeave";
 const WINDOWS_FOLDER = "%LOCALAPPDATA%\\BookWeave";
 
@@ -21,7 +22,7 @@ const ru = (t) => ({
   back: "К моим книгам",
   showAll: "Открыть все ответы",
   hideAll: "Закрыть все ответы",
-  newTab: "откроется в новой вкладке",
+  newTab: "откроется в браузере",
   manual: {
     id: "help-manual",
     title: "Как пользоваться",
@@ -77,7 +78,7 @@ const ru = (t) => ({
         id: "help-read",
         title: "Скачайте книгу и откройте её",
         body: [
-          `Нажмите «${t.download}». Книга сохранится туда же, куда и другие файлы из интернета, обычно в папку «Загрузки». Файл называется по работе и автору.`,
+          `Нажмите «${t.download}». Книга сохранится в папку «Загрузки». Файл называется по работе и автору. Чтобы сразу увидеть его, нажмите «${t.showFile}» в сообщении о том, что книга сохранена.`,
           "Дальше всё зависит от того, где вы читаете:",
           {
             more: "На компьютере",
@@ -149,10 +150,10 @@ const ru = (t) => ({
         id: "help-close",
         title: "Закройте BookWeave и откройте снова",
         body: [
-          "Вкладку с BookWeave можно закрыть в любой момент: сама программа продолжит работать. Её значок – раскрытая книга – находится на Mac вверху экрана, в строке меню, а в Windows внизу, у часов.",
+          "Окно BookWeave можно закрыть в любой момент: сама программа продолжит работать. Её значок – раскрытая книга – находится на Mac вверху экрана, в строке меню, а в Windows внизу, у часов.",
           {
             list: [
-              "Чтобы вернуться к книгам, нажмите на значок и выберите «Открыть BookWeave».",
+              "Чтобы вернуться к книгам, нажмите на значок и выберите «Открыть BookWeave». Можно и просто открыть BookWeave ещё раз, как любое приложение.",
               "Чтобы остановить программу, выберите там же «Завершить». Книги и настройки сохранятся, а прерванная загрузка продолжится после следующего запуска.",
               "Чтобы запустить её снова, откройте BookWeave как любое другое приложение.",
               "Чтобы она запускалась сама, когда вы включаете компьютер и входите в систему, выберите «Запускать вместе с компьютером». На Mac для этого нужна macOS 13 или новее, а BookWeave должен лежать в папке «Программы».",
@@ -177,18 +178,18 @@ const ru = (t) => ({
       },
       {
         id: "help-slow",
-        title: "Почему загрузка идёт так долго? Можно ли закрыть страницу?",
+        title: "Почему загрузка идёт так долго? Можно ли закрыть окно?",
         body: [
-          "Страницу закрыть можно. Программа должна оставаться запущенной, а компьютер не должен спать: во сне ничего не загружается.",
+          "Окно закрыть можно. Программа должна оставаться запущенной, а компьютер не должен спать: во сне ничего не загружается.",
           "AO3 часто перегружен и тогда отказывает программам. BookWeave ждёт и пробует снова сам: сначала через 15 минут, потом всё реже. Когда будет следующая попытка, написано над списком книг. Чтобы не мешать сайту, BookWeave открывает по одной его странице, с паузой около минуты, и не больше ста за сутки. Если AO3 отказывает больше недели, BookWeave прекратит попытки и напишет об этом.",
           "Если книга нужна сейчас, добавьте её скачанным файлом.",
         ],
       },
       {
         id: "help-private",
-        title: "Почему BookWeave открывается в браузере? Видят ли мои книги другие?",
+        title: "Видят ли мои книги другие?",
         body: [
-          "Браузер только показывает страницу программы. Сама программа и все ваши книги находятся на этом компьютере, а не в интернете. Страницу нельзя открыть ни с другого компьютера, ни с телефона.",
+          "Сама программа и все ваши книги находятся на этом компьютере, а не в интернете. Открыть BookWeave с другого компьютера или с телефона нельзя.",
           "Ваши книги может увидеть тот, кто пользуется этим компьютером под вашей учётной записью или управляет им как администратор. В интернете BookWeave обращается только к AO3: проверяет и загружает работы, которые вы добавили.",
         ],
       },
@@ -199,7 +200,7 @@ const ru = (t) => ({
           "Чтобы вернуться к книгам, значок не нужен: откройте BookWeave ещё раз, как любое приложение. Второй программы не появится, откроется та, что уже работает.",
           {
             list: [
-              "На Mac значок вверху экрана, справа. В Dock его нет. Если значков много, он может не поместиться: закройте другие программы, у которых там есть значки. В новых версиях macOS проверьте ещё «Системные настройки» > «Строка меню»: в части «Разрешить в строке меню» BookWeave должен быть включён.",
+              "На Mac значок вверху экрана, справа. В Dock BookWeave виден, только пока открыто его окно. Если значков много, он может не поместиться: закройте другие программы, у которых там есть значки. В новых версиях macOS проверьте ещё «Системные настройки» > «Строка меню»: в части «Разрешить в строке меню» BookWeave должен быть включён.",
               "В Windows значок справа внизу, у часов. Возможно, он спрятан: нажмите там на стрелку. Из открывшегося окошка его можно перетащить к часам, и он останется на виду.",
             ],
           },
@@ -209,8 +210,18 @@ const ru = (t) => ({
         id: "help-no-answer",
         title: "Написано «BookWeave не отвечает» или «Нет доступа». Что делать?",
         body: [
-          "Закройте эту вкладку и откройте BookWeave заново: через его значок или как любое приложение. С книгами ничего не случилось.",
-          "Так бывает, когда программа остановлена или запущена заново, а вкладка осталась от прошлого раза. По той же причине не поможет и закладка в браузере: после каждого запуска открывайте BookWeave через значок.",
+          "Закройте BookWeave и откройте его ещё раз: как любое приложение или через его значок. С книгами ничего не случилось.",
+          "Если не помогло, выберите в меню значка «Завершить» и запустите BookWeave снова.",
+          "Если BookWeave открыт у вас в браузере, закройте эту вкладку. Закладка на неё не поможет: после каждого запуска адрес другой.",
+        ],
+      },
+      {
+        id: "help-browser",
+        title: "Почему BookWeave открылся в браузере, а не в своём окне?",
+        body: [
+          "Значит, показать своё окно на этом компьютере не получилось. Причина была в сообщении, которое появилось при открытии. В браузере BookWeave умеет то же самое, а книги по-прежнему хранятся только у вас. Скачанная книга попадёт туда же, куда и другие файлы из браузера.",
+          "В Windows окну нужен компонент Microsoft WebView2. Обычно он уже есть. Если его нет, установите его со страницы Microsoft, затем завершите BookWeave через меню значка и запустите снова. На Mac для окна нужна macOS 12.3 или новее.",
+          { link: ["WebView2 на сайте Microsoft", WEBVIEW2] },
         ],
       },
       {
@@ -352,7 +363,7 @@ const en = (t) => ({
   back: "To my books",
   showAll: "Open all answers",
   hideAll: "Close all answers",
-  newTab: "opens in a new tab",
+  newTab: "opens in the browser",
   manual: {
     id: "help-manual",
     title: "How to use BookWeave",
@@ -408,7 +419,7 @@ const en = (t) => ({
         id: "help-read",
         title: "Download the book and open it",
         body: [
-          `Press “${t.download}”. The book is saved where your other files from the internet are, usually in the folder “Downloads”. The file has the name of the work and its author.`,
+          `Press “${t.download}”. The book is saved in the folder “Downloads”. The file has the name of the work and its author. To see it at once, press “${t.showFile}” in the message that the book is saved.`,
           "What comes next depends on where you read:",
           {
             more: "On a computer",
@@ -480,10 +491,10 @@ const en = (t) => ({
         id: "help-close",
         title: "Close BookWeave and open it again",
         body: [
-          "You can close the tab with BookWeave at any time: the program itself keeps running. Its icon, an open book, is at the top of the screen on a Mac, in the menu bar, and at the bottom on Windows, beside the clock.",
+          "You can close the window of BookWeave at any time: the program itself keeps running. Its icon, an open book, is at the top of the screen on a Mac, in the menu bar, and at the bottom on Windows, beside the clock.",
           {
             list: [
-              "To return to your books, press the icon and choose “Open BookWeave”.",
+              "To return to your books, press the icon and choose “Open BookWeave”. Or simply open BookWeave once more, like any application.",
               "To stop the program, choose “Quit” there. Your books and settings stay, and a loading that was interrupted goes on after the next start.",
               "To start it again, open BookWeave like any other application.",
               "To have it start by itself when you turn on the computer and log in, choose “Start with the computer”. On a Mac this needs macOS 13 or newer, and BookWeave has to be in the Applications folder.",
@@ -508,18 +519,18 @@ const en = (t) => ({
       },
       {
         id: "help-slow",
-        title: "Why does loading take so long? May I close the page?",
+        title: "Why does loading take so long? May I close the window?",
         body: [
-          "You may close the page. The program has to keep running, and the computer must not sleep: nothing is loaded while it does.",
+          "You may close the window. The program has to keep running, and the computer must not sleep: nothing is loaded while it does.",
           "AO3 is often overloaded and then refuses programs. BookWeave waits and tries again by itself: first after 15 minutes, then less and less often. The time of the next attempt is shown above the list of books. So as not to disturb the site, BookWeave opens one of its pages at a time, with a pause of about a minute, and at most a hundred a day. If AO3 refuses for more than a week, BookWeave stops trying and tells you.",
           "If you need the book now, add it as a downloaded file.",
         ],
       },
       {
         id: "help-private",
-        title: "Why does BookWeave open in the browser? Can others see my books?",
+        title: "Can others see my books?",
         body: [
-          "The browser only shows the page of the program. The program itself and all your books are on this computer, not on the internet. The page cannot be opened from another computer or from a phone.",
+          "The program and all your books are on this computer, not on the internet. BookWeave cannot be opened from another computer or from a phone.",
           "Your books can be seen by somebody who uses this computer with your user account or manages it as an administrator. On the internet BookWeave calls only AO3, to check and load the works you have added.",
         ],
       },
@@ -530,7 +541,7 @@ const en = (t) => ({
           "You do not need the icon to return to your books: open BookWeave once more, like any application. You do not get a second program, the one that is already running opens.",
           {
             list: [
-              "On a Mac the icon is at the top of the screen, on the right. It is not in the Dock. If there are many icons, it may not fit: close other programs that have icons there. On newer versions of macOS, also look in System Settings > Menu Bar: under “Allow in the Menu Bar”, BookWeave has to be turned on.",
+              "On a Mac the icon is at the top of the screen, on the right. In the Dock you see BookWeave only while its window is open. If there are many icons, it may not fit: close other programs that have icons there. On newer versions of macOS, also look in System Settings > Menu Bar: under “Allow in the Menu Bar”, BookWeave has to be turned on.",
               "On Windows the icon is at the bottom right, beside the clock. It may be hidden: press the arrow there. You can drag it from the small window that opens to the clock, and it stays in sight.",
             ],
           },
@@ -540,8 +551,18 @@ const en = (t) => ({
         id: "help-no-answer",
         title: "It says “BookWeave does not answer” or “No access”. What can I do?",
         body: [
-          "Close this tab and open BookWeave anew: with its icon, or like any application. Nothing has happened to your books.",
-          "This happens when the program was stopped or started again and the tab is still the one from before. For the same reason a bookmark in the browser does not help: after each start, open BookWeave with its icon.",
+          "Close BookWeave and open it again, like any application or with its icon. Nothing has happened to your books.",
+          "If that does not help, choose “Quit” in the menu of the icon and start BookWeave again.",
+          "If BookWeave is open in your browser, close this tab. A bookmark to it does not help: the address is another one after each start.",
+        ],
+      },
+      {
+        id: "help-browser",
+        title: "Why did BookWeave open in the browser and not in its own window?",
+        body: [
+          "Its own window could not be shown on this computer. The message that appeared at the opening named the reason. In the browser BookWeave can do the same, and your books are still kept only on this computer. A book you download goes where the other files from your browser go.",
+          "On Windows the window needs Microsoft's component WebView2, which is usually there. If it is missing, install it from Microsoft's page, quit BookWeave in the menu of its icon and start it again. On a Mac the window needs macOS 12.3 or newer.",
+          { link: ["WebView2 on Microsoft's site", WEBVIEW2] },
         ],
       },
       {

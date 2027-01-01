@@ -1,6 +1,7 @@
 //! The page of BookWeave: the files of `web/`, held in the program itself.
 
 use super::Shared;
+use axum::extract::State;
 use axum::http::header;
 use axum::response::{IntoResponse, Response};
 use axum::routing::get;
@@ -49,9 +50,15 @@ pub fn routes() -> Router<Arc<Shared>> {
         )
 }
 
-async fn page() -> Response {
+/// Tells the page whether BookWeave shows an address, for its message when
+/// nobody answers any more.
+async fn page(State(shared): State<Arc<Shared>>) -> Response {
+    let mut text = include_str!("../../web/index.html").to_string();
+    if shared.desktop.get().is_none() {
+        text = text.replacen("<html ", "<html data-address ", 1);
+    }
     let headers = [(header::CONTENT_TYPE, "text/html; charset=utf-8")];
-    let mut answer = (headers, include_str!("../../web/index.html")).into_response();
+    let mut answer = (headers, text).into_response();
     answer.extensions_mut().insert(Page);
     answer
 }

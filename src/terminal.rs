@@ -28,8 +28,8 @@ pub fn help() -> ExitCode {
     attach();
     let text = say(
         lang(),
-        "BookWeave запускают без параметров. С параметром --no-icon он работает в терминале, без значка и без браузера; --version показывает версию. Папку данных задаёт переменная BOOKWEAVE_DATA.",
-        "BookWeave is started without arguments. With --no-icon it runs in the terminal, without the icon and the browser; --version shows the version. The variable BOOKWEAVE_DATA names the data folder.",
+        "BookWeave запускают без параметров. С параметром --no-icon он работает в терминале, без значка и без окна; --version показывает версию. Папку данных задаёт переменная BOOKWEAVE_DATA.",
+        "BookWeave is started without arguments. With --no-icon it runs in the terminal, without the icon and the window; --version shows the version. The variable BOOKWEAVE_DATA names the data folder.",
     );
     eprintln!("{text}");
     ExitCode::from(2)

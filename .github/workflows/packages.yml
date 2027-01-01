@@ -39,8 +39,12 @@ jobs:
       - name: Start with the computer
         run: python3 -B tools/startup_check.py
 
-      - name: Pictures of the failure
-        if: failure()
+      # Takes the mouse and the keyboard.
+      - name: The window
+        run: python3 -B tools/window_check.py
+
+      - name: Pictures of the window
+        if: always()
         uses: actions/upload-artifact@v7
         with:
           name: pictures-${{ matrix.system }}

@@ -65,17 +65,34 @@ fn read(folder: &Path) -> Option<(SocketAddr, String)> {
     good.then(|| (host, token.to_string()))
 }
 
+/// Asks the running program for its window. False when it has none: an older
+/// version, or one started with `--no-icon`.
+pub fn show(address: &str) -> bool {
+    let parts = || {
+        let (host, token) = address.strip_prefix("http://")?.split_once("/?token=")?;
+        Some((host.parse().ok()?, token))
+    };
+    parts().is_some_and(|(host, token)| {
+        ask(host, token, "POST /api/window").is_ok_and(|a| a.starts_with("HTTP/1.1 200 "))
+    })
+}
+
 /// Is it BookWeave that answers there, with this token?
 fn answers(host: SocketAddr, token: &str) -> io::Result<bool> {
+    let answer = ask(host, token, "GET /api/status")?;
+    Ok(answer.starts_with("HTTP/1.1 200 ") && answer.contains("\"name\":\"BookWeave\""))
+}
+
+fn ask(host: SocketAddr, token: &str, call: &str) -> io::Result<String> {
     let wait = Duration::from_secs(2);
     let mut stream = TcpStream::connect_timeout(&host, wait)?;
     stream.set_read_timeout(Some(wait))?;
     stream.set_write_timeout(Some(wait))?;
     write!(
         stream,
-        "GET /api/status HTTP/1.1\r\nHost: {host}\r\nAuthorization: Bearer {token}\r\nConnection: close\r\n\r\n"
+        "{call} HTTP/1.1\r\nHost: {host}\r\nAuthorization: Bearer {token}\r\nContent-Length: 0\r\nConnection: close\r\n\r\n"
     )?;
     let mut answer = String::new();
     stream.take(10_000).read_to_string(&mut answer)?;
-    Ok(answer.starts_with("HTTP/1.1 200 ") && answer.contains("\"name\":\"BookWeave\""))
+    Ok(answer)
 }

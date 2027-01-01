@@ -30,7 +30,7 @@ PICTURES = ROOT / "dist" / "pictures"
 TITLE = re.compile("Start with the computer|Запускать вместе с компьютером")
 QUIT = re.compile("Quit|Завершить")
 SECONDS = 40
-# Long enough for a page that should not open.
+# Long enough for a window that should not open.
 QUIET = 6
 
 
@@ -88,6 +88,9 @@ class Mac:
         for name in self.browsers:
             subprocess.run(["pkill", "-x", name])
 
+    def window(self):
+        return self.running() and self.script("return count of windows").strip() not in ("", "0")
+
     def start_by_user(self):
         read("open", self.app)
 
@@ -111,11 +114,12 @@ class Mac:
     def script(self, text):
         return read("osascript", "-e", f'tell application "System Events" to tell process "BookWeave"\n{text}\nend tell')
 
+    # The menus of the application are another menu bar, before that of the icon.
     def open_menu(self):
         """With the mouse: System Events waits for an answer until the menu has closed."""
         place = self.script("""
-            set {x, y} to position of menu bar item 1 of menu bar 1
-            set {width, height} to size of menu bar item 1 of menu bar 1
+            set {x, y} to position of menu bar item 1 of menu bar (count of menu bars)
+            set {width, height} to size of menu bar item 1 of menu bar (count of menu bars)
             return ((x + width / 2) as integer as text) & " " & ((y + height / 2) as integer as text)""").split()
         read("osascript", "-l", "JavaScript", "-e", """
             ObjC.import('CoreGraphics');
@@ -132,7 +136,7 @@ class Mac:
         """Names and ticks of the open menu."""
         said = self.script("""
             set found to ""
-            repeat with one in menu items of menu 1 of menu bar item 1 of menu bar 1
+            repeat with one in menu items of menu 1 of menu bar item 1 of menu bar (count of menu bars)
                 set found to found & (name of one) & tab & (value of attribute "AXMenuItemMarkChar" of one) & linefeed
             end repeat
             return found""")
@@ -141,7 +145,7 @@ class Mac:
 
     def press(self, title):
         name = next(name for name in self.items() if title.match(name))
-        self.script(f'click menu item "{name}" of menu 1 of menu bar item 1 of menu bar 1')
+        self.script(f'click menu item "{name}" of menu 1 of menu bar item 1 of menu bar (count of menu bars)')
 
     def close_menu(self):
         read("osascript", "-e", 'tell application "System Events" to key code 53')
@@ -199,6 +203,11 @@ class Windows:
     def close_browser(self):
         for name in self.browsers:
             subprocess.run(["taskkill", "/F", "/T", "/IM", name], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+
+    def window(self):
+        # So tao calls it. Messages of BookWeave have the same title.
+        window = self.user.FindWindowW("Window Class", "BookWeave")
+        return window if window and self.user.IsWindowVisible(window) else None
 
     def start_by_user(self):
         os.startfile(self.app / "bookweave.exe")
@@ -304,15 +313,16 @@ def main():
         until("the end of the program", lambda: not system.running())
         state.unlink(missing_ok=True)
 
-    def start(how, page):
+    def start(how, window):
         system.close_browser()
         time.sleep(1)
         how()
         until("the server", lambda: state.is_file() and system.running())
-        if page:
-            until("the page", system.browser)
-        time.sleep(1 if page else QUIET)
-        expect("a page has opened", system.browser(), page)
+        if window:
+            until("the window", system.window)
+        time.sleep(1 if window else QUIET)
+        expect("a window has opened", bool(system.window()), window)
+        expect("a browser has opened", system.browser(), False)
 
     def show(what):
         print(f"--- {what}\n{system.noted()}")
@@ -328,7 +338,7 @@ def main():
         start(system.start_by_system, False)
         expect("tick after a start by the system", look(), True)
         system.start_by_user()
-        until("the page when the user opens the running program", system.browser)
+        until("the window when the user opens the running program", system.window)
         stop()
 
         shutil.rmtree(system.app)

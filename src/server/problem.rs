@@ -52,6 +52,16 @@ impl Problem {
         Self::new(StatusCode::NOT_FOUND, "not_found", ru, en)
     }
 
+    pub fn no_book() -> Self {
+        let ru = "Книги ещё нет. Соберите её.";
+        Self::new(
+            StatusCode::NOT_FOUND,
+            "no_book",
+            ru,
+            "There is no book yet. Build it.",
+        )
+    }
+
     pub fn internal() -> Self {
         Self::new(
             StatusCode::INTERNAL_SERVER_ERROR,

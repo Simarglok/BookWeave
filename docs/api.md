@@ -7,7 +7,7 @@ BookWeave answers on this computer only, usually at `http://127.0.0.1:27483`; wh
 `server.json` in the data folder says where the running program is: `{"address": "http://127.0.0.1:27483", "token": "…"}`. The token is new at each start and opens everything: never show or log it.
 
 - **Programs** send `Authorization: Bearer TOKEN` with each call.
-- **Pages** of BookWeave use a cookie. The address that BookWeave opens in the browser, or prints with `--no-icon`, `http://127.0.0.1:27483/?token=TOKEN`, sets it. Never give it to another program as an argument: on macOS and Linux all users see it in the list of processes. A change with the cookie also needs the `Origin` that browsers send on their own.
+- **Pages** of BookWeave use a cookie. The address that BookWeave opens in its window (or in the browser, when there can be no window), or prints with `--no-icon`, `http://127.0.0.1:27483/?token=TOKEN`, sets it. Never give it to another program as an argument: on macOS and Linux all users see it in the list of processes. A change with the cookie also needs the `Origin` that browsers send on their own.
 - Another `Host` (also `localhost`), a foreign `Origin` or a request from a foreign page is refused with 403, a missing or old token with 401.
 
 The page may load only its own files (Content-Security-Policy in `src/server/page.rs`); all other answers may load nothing.
@@ -23,8 +23,13 @@ Messages are in Russian or English: `?lang=ru` or `?lang=en`, else by `Accept-La
 | `POST /api/files` | Adds or updates a work from AO3's HTML download. The body is the file itself, at most 50 MB |
 | `GET /api/works/SITE/ID/book` | The EPUB, with a readable file name. 404 `no_book` when there is none. The header `BookWeave-State` says which saved state the book holds; an outdated book has none |
 | `POST /api/works/SITE/ID/downloaded?state=STATE` | The user has the book with this `BookWeave-State`: `news` becomes empty, unless the work has been saved again since. `{"work": WORK}` |
+| `POST /api/works/SITE/ID/save` | Saves the EPUB into the system's folder for downloads, under a name that nothing has there yet, and empties `news` like `downloaded` unless the book is outdated. 500 `not_saved` with the reason. For the window, whose web view does not save files itself |
+| `POST /api/works/SITE/ID/show` | Shows the file that `save` wrote last, in the Finder or the File Explorer. 404 `no_file` when it is gone or BookWeave was started anew |
+| `POST /api/window` | Brings the window to the front, or opens it. A second start of BookWeave calls it |
 | `POST /api/works/SITE/ID/book` | Builds the book anew from what is saved: `{"work": WORK}` |
 | `DELETE /api/works/SITE/ID` | Removes the work for good: all its chapters with their earlier texts, also those gone from the site, its book, its following and its order. Ask the user first; there is no way back. Copies in `backups/` from before an update of the database keep it. `{"removed": true}`. Added again, it is a new work |
+
+The calls `save`, `show` and `window` need the program with the icon. With `--no-icon` and on Linux they answer 404 `no_window`.
 
 **WORK:** `site`, `id`, `title`, `authors`, `status` (`unknown`, `in-progress`, `complete`, `on-hold`), `updated` (the site's date, may be empty), `chapters` (all in the book), `removed_chapters` (those of them that are gone from the site), `saved` (UTC), `news`, `book` and [`follow`](#works-on-their-sites).
 

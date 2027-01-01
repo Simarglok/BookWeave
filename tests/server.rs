@@ -4,13 +4,14 @@
 
 mod common;
 
-use bookweave::server::{start, Start};
+use bookweave::server::{show, start, Desktop, Server, Start, Wish};
 use bookweave::store::Library;
 use bookweave::work::{Chapter, Work};
 use common::{parts, send, Answer, Client, Folder};
 use serde_json::{json, Value};
 use std::fs;
 use std::path::Path;
+use std::sync::mpsc::channel;
 use std::time::{Duration, UNIX_EPOCH};
 
 impl Answer {
@@ -29,9 +30,13 @@ impl Answer {
 impl Client {
     /// Starts a server in this process. It runs until the tests end.
     fn new(folder: &Path) -> Self {
+        Self::with(folder, |server| server)
+    }
+    fn with(folder: &Path, dress: impl FnOnce(Server) -> Server) -> Self {
         let Start::Ready(server) = start(folder, 0).unwrap() else {
             panic!("already running");
         };
+        let server = dress(server);
         let (host, token) = parts(&server.address());
         std::thread::spawn(move || server.run());
         Self { host, token }
@@ -432,6 +437,85 @@ fn the_page_comes_from_the_program_and_runs_nothing_else() {
     );
     let words = String::from_utf8(opened.body).unwrap();
     assert!(words.starts_with("Нет доступа. Откройте адрес"), "{words}");
+    // Here an address was printed, and the page may name it.
+    let page = String::from_utf8(client.send("GET /", "").body).unwrap();
+    assert!(page.contains("<html data-address "));
+}
+
+#[test]
+fn the_window_has_the_program_save_a_book_and_show_it() {
+    let (folder, downloads) = (Folder::new(), Folder::new());
+    fs::create_dir(&downloads.0).unwrap();
+    let (sender, wishes) = channel();
+    let act = move |wish| sender.send(wish).unwrap();
+    let desktop = Desktop::new(Some(downloads.0.clone()), act);
+    let client = Client::with(&folder.0, |server| server.with(desktop));
+    let address = format!("http://{}/?token={}", client.host, client.token);
+    assert!(show(&address));
+    assert_eq!(wishes.try_recv(), Ok(Wish::Window));
+
+    // No address was shown, so none is named.
+    let host = client.host.as_str();
+    let headers = [("Host", host), ("Accept", "text/html")];
+    let old = send(host, "GET /?token=0&lang=ru", &headers, b"");
+    let words = String::from_utf8(old.body).unwrap();
+    assert!(words.contains("откройте BookWeave ещё раз"), "{words}");
+    let page = String::from_utf8(client.send("GET /", "").body).unwrap();
+    assert!(!page.contains("data-address"));
+
+    let save = "POST /api/works/ao3/123/save";
+    let reveal = "POST /api/works/ao3/123/show";
+    assert_eq!(client.send(save, "").error(), (404, "no_work".into()));
+    let one = file("2026-12-01", &[("Chapter 1", &text("пирс"))]);
+    client.send("POST /api/files", &one);
+    assert_eq!(client.send(reveal, "").error(), (404, "no_file".into()));
+    let answer = client.send(save, "");
+    assert_eq!(answer.status, 200);
+    assert_eq!(client.works()[0]["news"]["added"], json!([]));
+    assert_eq!(client.send(reveal, "").status, 200);
+    let Ok(Wish::Show(path)) = wishes.try_recv() else {
+        panic!("nothing is shown");
+    };
+    assert_eq!(path.parent(), Some(downloads.0.as_path()));
+    let book = client.send("GET /api/works/ao3/123/book", "");
+    assert_eq!(fs::read(&path).unwrap(), book.body);
+
+    // An outdated book lacks the news, so they stay.
+    let two = file(
+        "2026-12-02",
+        &[("Chapter 1", &text("пирс")), ("Chapter 2", &text("туман"))],
+    );
+    client.send("POST /api/files", &two);
+    let built = folder.0.join("books").join("ao3.123.epub");
+    let old = fs::File::options().write(true).open(built).unwrap();
+    old.set_modified(UNIX_EPOCH).unwrap();
+    drop(old);
+    assert_eq!(client.send(save, "").status, 200);
+    let news = client.works()[0]["news"].clone();
+    assert_eq!(numbers(&news["added"]), [2]);
+    assert_eq!(fs::read_dir(&downloads.0).unwrap().count(), 2);
+
+    for entry in fs::read_dir(&downloads.0).unwrap() {
+        fs::remove_file(entry.unwrap().path()).unwrap();
+    }
+    assert_eq!(client.send(reveal, "").error(), (404, "no_file".into()));
+    fs::remove_dir(&downloads.0).unwrap();
+    assert_eq!(client.send(save, "").error(), (500, "not_saved".into()));
+    assert!(wishes.try_recv().is_err());
+}
+
+#[test]
+fn without_a_window_nothing_is_saved_or_shown() {
+    let folder = Folder::new();
+    let client = Client::new(&folder.0);
+    let one = file("2026-12-01", &[("Chapter 1", &text("пирс"))]);
+    client.send("POST /api/files", &one);
+    for call in ["window", "works/ao3/123/save", "works/ao3/123/show"] {
+        let answer = client.send(&format!("POST /api/{call}"), "");
+        assert_eq!(answer.error(), (404, "no_window".into()));
+    }
+    let address = format!("http://{}/?token={}", client.host, client.token);
+    assert!(!show(&address));
 }
 
 #[test]
@@ -463,7 +547,12 @@ fn only_the_own_pages_and_programs_with_the_token_may_call() {
     let bearer = format!("Bearer {}", client.token);
     let other_port = "http://127.0.0.1:1";
     let work = file("2026-12-01", &[("Chapter 1", &text("pier"))]);
-    for (call, body) in [("GET /api/works", ""), ("POST /api/files", work.as_str())] {
+    for (call, body) in [
+        ("GET /api/works", ""),
+        ("POST /api/files", work.as_str()),
+        ("POST /api/window", ""),
+        ("POST /api/works/ao3/123/save", ""),
+    ] {
         let status = |headers: &[(&str, &str)]| send(host, call, headers, body.as_bytes()).status;
         // Without the token, or with a wrong one.
         assert_eq!(status(&[("Host", host)]), 401);
