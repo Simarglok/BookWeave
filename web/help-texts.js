@@ -78,7 +78,7 @@ const ru = (t) => ({
         id: "help-read",
         title: "Скачайте книгу и откройте её",
         body: [
-          `Нажмите «${t.download}». Книга сохранится в папку «Загрузки». Файл называется по работе и автору. Чтобы сразу увидеть его, нажмите «${t.showFile}» в сообщении о том, что книга сохранена.`,
+          `Нажмите «${t.download}». Книга сохранится в папку «Загрузки». Файл называется по работе и автору. Рядом с кнопкой появится галочка и надпись «${t.file.there}». Чтобы увидеть файл, нажмите «${t.showFile}».`,
           "Дальше всё зависит от того, где вы читаете:",
           {
             more: "На компьютере",
@@ -420,7 +420,7 @@ const en = (t) => ({
         id: "help-read",
         title: "Download the book and open it",
         body: [
-          `Press “${t.download}”. The book is saved in the folder “Downloads”. The file has the name of the work and its author. To see it at once, press “${t.showFile}” in the message that the book is saved.`,
+          `Press “${t.download}”. The book is saved in the folder “Downloads”. The file has the name of the work and its author. A tick and the words “${t.file.there}” appear beside the button. To see the file, press “${t.showFile}”.`,
           "What comes next depends on where you read:",
           {
             more: "On a computer",

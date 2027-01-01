@@ -4,7 +4,7 @@
 //! BookWeave kept this, the news begin with the next saving.
 
 use super::works::to_ms;
-use super::{Changes, Error, Library};
+use super::{saved_file, Changes, Error, Library};
 use rusqlite::{params, Connection};
 use std::time::SystemTime;
 
@@ -87,7 +87,9 @@ impl Library {
     /// The user has the book with the work as it was saved at `state`
     /// ([`super::Listed::saved`]): nothing in it is new any more. False, and
     /// nothing is changed, when the work was saved again since: rather too
-    /// much is called new than too little.
+    /// much is called new than too little. If something was new, a file that
+    /// was saved before has the earlier book and is forgotten: what has no
+    /// news any more is not that file.
     pub fn downloaded(&mut self, site: &str, id: &str, state: SystemTime) -> Result<bool, Error> {
         let change = self.db.transaction()?;
         let sql = "SELECT EXISTS (SELECT 1 FROM works
@@ -96,7 +98,9 @@ impl Library {
         if current {
             let sql = "DELETE FROM news WHERE chapter IN (SELECT c.key FROM chapters c
                 JOIN works w ON w.key = c.work WHERE w.site = ?1 AND w.id = ?2)";
-            change.execute(sql, [site, id])?;
+            if change.execute(sql, [site, id])? > 0 {
+                saved_file::forget(&change, site, id)?;
+            }
         }
         change.commit()?;
         Ok(current)

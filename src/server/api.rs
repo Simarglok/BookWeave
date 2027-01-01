@@ -234,6 +234,8 @@ pub fn work_json(library: &Library, work: &Listed, lang: Lang) -> Result<Value, 
     if let Some(message) = message {
         book["message"] = message.into();
     }
+    let file = library.saved_file(&work.site, &work.id)?;
+    let file = file.map(|path| if path.is_file() { "there" } else { "gone" });
     Ok(json!({
         "site": work.site,
         "id": work.id,
@@ -246,6 +248,7 @@ pub fn work_json(library: &Library, work: &Listed, lang: Lang) -> Result<Value, 
         "saved": timestamp(work.saved),
         "news": news_json(&work.news),
         "book": book,
+        "file": file,
     }))
 }
 

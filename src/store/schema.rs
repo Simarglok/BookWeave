@@ -149,6 +149,13 @@ CREATE TABLE removed_works (
     PRIMARY KEY (site, id)
 ) STRICT, WITHOUT ROWID;
 ",
+    "
+-- Where the book of a work was last saved for the reader, see saved_file.rs.
+CREATE TABLE saved_files (
+    work INTEGER PRIMARY KEY REFERENCES works (key),
+    path TEXT NOT NULL
+) STRICT;
+",
 ];
 
 fn number(db: &Connection, pragma: &str) -> Result<i64, Error> {
