@@ -201,7 +201,7 @@ class Windows:
 
     def nothing_left(self):
         until("the entry of Windows has gone", lambda: not self.registered())
-        expect("the picture for it", (self.system.data / "notification.png").exists(), False)
+        until("the picture for it has gone", lambda: not (self.system.data / "notification.png").exists())
 
 
 def follow(folder):

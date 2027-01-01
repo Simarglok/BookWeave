@@ -59,7 +59,16 @@ class Mac(startup_check.Mac):
         for window in get(app, "AXWindows") as? [AXUIElement] ?? [] { all(window, &found) }
         for (number, one) in found.enumerated() {
             let names = ["AXTitle", "AXDescription", "AXValue"].map { get(one, $0) as? String ?? "" }
-            let name = names.first { !$0.isEmpty } ?? ""
+            let name = (names.first { !$0.isEmpty } ?? "").replacingOccurrences(of: "\\n", with: " ")
+            if words.count > 3 {
+                // The page may have changed since the numbers were given: only with the right name.
+                let all = Array(words)
+                if "\\(number)" == all[2], name == all[3] {
+                    AXUIElementPerformAction(one, "AXPress" as CFString)
+                    print("pressed")
+                }
+                continue
+            }
             if words.count > 2 {
                 // The middle of the picture with this name.
                 guard get(one, "AXRole") as? String == "AXImage", names.contains(words.last!)
@@ -71,11 +80,7 @@ class Mac(startup_check.Mac):
                 print(Int(corner.x + extent.width / 2), Int(corner.y + extent.height / 2))
                 continue
             }
-            if words.count > 1 {
-                if "\\(number)" == words.last! { AXUIElementPerformAction(one, "AXPress" as CFString) }
-            } else {
-                print(number, get(one, "AXRole") as? String ?? "", name.replacingOccurrences(of: "\\n", with: " "), separator: "\\t")
-            }
+            print(number, get(one, "AXRole") as? String ?? "", name, separator: "\\t")
         }
         """
 
@@ -85,14 +90,17 @@ class Mac(startup_check.Mac):
         self.tool = source.with_suffix("")
         subprocess.run(["swiftc", source, "-o", self.tool], check=True)
 
-    def controls(self, *press):
-        """Number, kind and name of everything in the windows."""
+    def ask(self, *what):
         pid = subprocess.run(["pgrep", "-x", "BookWeave"], stdout=subprocess.PIPE, encoding="utf-8").stdout.split()
-        return [line.split("\t") for line in read(self.tool, *pid[:1], *press, check=False).splitlines()
-                if line.count("\t") == 2]
+        return read(self.tool, *pid[:1], *what, check=False)
 
-    def press_control(self, number):
-        self.controls(number)
+    def controls(self):
+        """Number, kind and name of everything in the windows."""
+        return [line.split("\t") for line in self.ask().splitlines() if line.count("\t") == 2]
+
+    def press_control(self, one):
+        """False when the page has changed since this control was found."""
+        return "pressed" in self.ask("press", one[0], one[2])
 
     def keys(self, text):
         read("osascript", "-e", f'tell application "System Events" to {text}')
@@ -207,12 +215,14 @@ class Windows(startup_check.Windows):
         self.powershell(self.FIND % self.window() + f"""
             foreach ($one in $all) {{ if (($one.GetRuntimeId() -join '.') -eq '{number}') {{ {what}; break }} }}""")
 
-    def press_control(self, number):
-        self.act(number, """
+    def press_control(self, one):
+        """Here the number belongs to the control for as long as it is there."""
+        self.act(one[0], """
             $way = $null
             if ($one.TryGetCurrentPattern([System.Windows.Automation.InvokePattern]::Pattern, [ref]$way)) { $way.Invoke() }
             elseif ($one.TryGetCurrentPattern([System.Windows.Automation.ExpandCollapsePattern]::Pattern, [ref]$way)) { $way.Expand() }
             else { throw 'it cannot be pressed' }""")
+        return True
 
     def keys(self, text):
         self.powershell("Add-Type -AssemblyName System.Windows.Forms; "
@@ -309,7 +319,7 @@ def main():
         return until(f"{pattern} on the page", lambda: find(pattern, kind))
 
     def press(pattern, kind=""):
-        system.press_control(see(pattern, kind)[0])
+        until(f"{pattern} pressed", lambda: system.press_control(see(pattern, kind)))
 
     def quit_program():
         system.open_menu()

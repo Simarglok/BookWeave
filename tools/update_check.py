@@ -199,9 +199,10 @@ def main():
         return until(f"{pattern} on the page", lambda: find(pattern))
 
     def press(pattern):
-        system.press_control(until(pattern, lambda: next(
-            (one for one in system.controls() if re.search(pattern, one[2]) and re.search("Button|Hyperlink|Link", one[1])),
-            None))[0])
+        def found():
+            return next((one for one in system.controls()
+                         if re.search(pattern, one[2]) and re.search("Button|Hyperlink|Link", one[1])), None)
+        until(f"{pattern} pressed", lambda: (one := found()) and system.press_control(one))
 
     def start(anew=True):
         if not anew:
