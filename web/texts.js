@@ -151,7 +151,8 @@ export const TEXTS = {
     file: {
       there: "Книга в папке «Загрузки»",
       old: "В папке «Загрузки» прежняя книга, без последних изменений.",
-      gone: "Файла больше нет в папке «Загрузки»: его переместили или удалили. Книгу можно скачать ещё раз.",
+      gone: "Файла больше нет в папке «Загрузки»: его переместили или удалили.",
+      again: "Книгу можно скачать ещё раз.",
       browser: "Книга скачана. Браузер обычно сохраняет файлы в папку «Загрузки».",
       browserOld: "Вы скачали прежнюю книгу, без последних изменений.",
     },
@@ -332,7 +333,8 @@ export const TEXTS = {
     file: {
       there: "The book is in the folder “Downloads”",
       old: "The folder “Downloads” has the old book, without the latest changes.",
-      gone: "The file is no longer in the folder “Downloads”: it was moved or deleted. You can download the book again.",
+      gone: "The file is no longer in the folder “Downloads”: it was moved or deleted.",
+      again: "You can download the book again.",
       browser: "The book was downloaded. Browsers usually save files in the folder “Downloads”.",
       browserOld: "You downloaded the old book, without the latest changes.",
     },

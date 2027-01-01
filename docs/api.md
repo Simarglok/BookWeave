@@ -40,7 +40,7 @@ In the last moment before a restart all calls that change something answer 503 `
 
 `news` is what is new since the user last had the book: `added`, `corrected` (not those that are also in `added`), `removed` and `returned`, lists as in the answer to a file below. Several files add up; a chapter that went and came back is in neither of the last two. When all chapters are in `added`, the book was never downloaded. The server clears `news` only by the call `downloaded`, because an answer that was sent may still get lost: call it when the whole book is there.
 
-`file` says what has become of the file that `save` wrote last: `there`, `gone` (moved, renamed or deleted), or null when there is none. Entries in `news` are not in that file. When `downloaded` empties `news`, the reader has a newer book by another way: `file` becomes null.
+`file` says what has become of the file that `save` wrote last: `there`, `gone` (moved, renamed or deleted), or null when there is none. It lacks what is in `news`; as there, other details of the work, such as its status or summary, do not count as a change. When `downloaded` empties `news`, the reader has a newer book by another way: `file` becomes null.
 
 | `book.state` | Meaning |
 | --- | --- |

@@ -312,7 +312,7 @@ const address = (work) => `/api/works/${encodeURIComponent(work.site)}/${encodeU
 
 // What a reader sees at the buttons of a row about the file they get.
 const failed = new Map(); // row → why there is no file
-const handed = new Set(); // rows whose book this page has given to the browser
+const handed = new Map(); // row → which saved state of the book this page has given to the browser
 let fresh = ""; // the row whose file has just arrived: its words come with a movement
 
 /** For screen readers; everybody else sees the row. */
@@ -326,10 +326,15 @@ async function throughBrowser(work) {
   const url = URL.createObjectURL(epub);
   el("a", { href: url, download: name ? decodeURIComponent(name[1]) : `${work.id}.epub` }).click();
   setTimeout(() => URL.revokeObjectURL(url), 60_000);
-  handed.add(key(work));
-  // Only now, with the whole book here, is nothing in it new any more.
   const state = answer.headers.get("bookweave-state");
-  if (state) await call(`${address(work)}/downloaded`, [["state", state]], { method: "POST" });
+  handed.set(key(work), Math.floor(Number(state) / 1000));
+  // Only now, with the whole book here, is nothing in it new any more.
+  if (!state) return;
+  try {
+    await call(`${address(work)}/downloaded`, [["state", state]], { method: "POST" });
+  } catch {
+    // The reader has the book all the same. What is new is only shown longer.
+  }
 }
 
 /** In the window of BookWeave the program itself saves the book: a web view
@@ -375,7 +380,8 @@ function sayFile(work) {
   else say((now && fileOf(now)?.text) ?? "");
 }
 
-const changed = (work) => KINDS.some((k) => work.news[k].length);
+/** Whether there is something that a file saved before lacks. */
+const changed = (work) => work.book.state === "outdated" || KINDS.some((k) => work.news[k].length);
 
 /** Whether the program knows the file and it is still in its place. */
 const hasFile = (work) => Boolean(window.bookweaveWindow) && work.file === "there";
@@ -385,11 +391,16 @@ function fileOf(work) {
   const row = key(work);
   if (running.get(row) === "download") return null;
   if (failed.has(row)) return { text: failed.get(row), look: "warn" };
-  const old = changed(work);
   if (!window.bookweaveWindow) {
-    return handed.has(row) ? { text: old ? t.file.browserOld : t.file.browser, good: !old } : null;
+    if (!handed.has(row)) return null;
+    const old = changed(work) && handed.get(row) !== Date.parse(work.saved) / 1000;
+    return { text: old ? t.file.browserOld : t.file.browser, good: !old };
   }
-  if (work.file === "gone") return { text: t.file.gone };
+  if (work.file === "gone") {
+    const again = !["missing", "unreadable"].includes(work.book.state);
+    return { text: again ? `${t.file.gone} ${t.file.again}` : t.file.gone };
+  }
+  const old = changed(work);
   return work.file ? { text: old ? t.file.old : t.file.there, good: !old } : null;
 }
 
@@ -441,7 +452,7 @@ const remove = (work) =>
       // Already removed in another window.
       if (error.code !== "no_work") throw error;
     }
-    open.delete(key(work));
+    for (const known of [open, failed, handed]) known.delete(key(work));
     tell(t.removedWork(work.title));
   });
 
