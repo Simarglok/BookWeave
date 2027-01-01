@@ -53,7 +53,7 @@ fn serve(lang: Lang) -> Result<(), server::Error> {
                 "BookWeave is running. Open in the browser:",
             );
             println!("{text}\n{}", server.address());
-            server.run()?;
+            server.with_pictures().run()?;
         }
     }
     Ok(())

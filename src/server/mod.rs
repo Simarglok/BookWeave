@@ -16,6 +16,7 @@
 mod add;
 mod api;
 mod body;
+mod covers;
 mod desktop;
 mod following;
 mod guard;
@@ -29,6 +30,7 @@ mod update;
 
 use crate::book::Lang;
 use crate::follow::Follower;
+use crate::pictures;
 use crate::store::{self, Library};
 use crate::update::Updater;
 use std::io;
@@ -185,6 +187,15 @@ impl Server {
         if let Ok(updater) = Updater::start(update::Around::new(&self.shared)) {
             let _ = self.shared.updater.set(updater);
         }
+        self
+    }
+
+    /// Loads the pictures that authors offer as covers, from now on. Only for
+    /// the program as the user starts it: this asks the sites they are on.
+    /// If that cannot start, the books keep their drawn covers.
+    pub fn with_pictures(self) -> Self {
+        let web = Box::new(pictures::Internet::new());
+        let _ = pictures::covers::start(&self.shared.library, web);
         self
     }
 

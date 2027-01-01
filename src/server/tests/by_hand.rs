@@ -9,13 +9,15 @@
 //! It exists only in the tests, so the program cannot be started with it. Its
 //! data are always in `target/scratch/invented-site-STATE`, emptied at each start.
 //! Links to add: archiveofourown.org/works/20 (loads), /21 (for adults), /22
-//! (registered users), any other number (not there).
+//! (registered users), any other number (not there). Works 1, 2 and 20 begin with
+//! pictures of their authors, see `scenes.rs`.
 
+use super::scenes::{element, Scenes};
 use super::*;
 use crate::sites::by_hand::Page;
 use std::path::PathBuf;
 use std::sync::atomic::Ordering::SeqCst;
-use std::time::{Duration, SystemTime, UNIX_EPOCH};
+use std::time::{Duration, UNIX_EPOCH};
 
 fn work(title: &str, author: &'static str, from: u32, titles: &[&'static str]) -> There {
     let words = [
@@ -146,6 +148,14 @@ fn past(folder: PathBuf) -> Test {
         },
     );
     t.site.lock().unwrap().instead.insert("22".into(), login);
+    for (id, pictures) in [
+        ("1", &["1280x720-dusk"][..]),
+        ("2", &["800x1200-sea", "1280x720-dusk", "900x1200-amber"]),
+        ("20", &["800x1200-amber"]),
+    ] {
+        let pictures: String = pictures.iter().map(|name| element(name)).collect();
+        t.change(id, |w| w.chapters[0].2.insert_str(0, &pictures));
+    }
 
     t.save_file("6", &[("Компас", "north"), ("Привал", "camp")]);
     t.save_file("7", &[("Рассада", "seed"), ("Дождь", "rain")]);
@@ -213,6 +223,7 @@ fn invented_site() {
         _ => {}
     }
     let (library, follower) = t.parts();
+    crate::pictures::covers::start(&library, Box::new(Scenes)).unwrap();
     let mut server = open(&t.folder, 0, library, follower).unwrap();
     // As with the icon, which only says here what it is asked to do.
     let allowed = match std::env::var("BOOKWEAVE_NOTIFICATIONS").as_deref() {

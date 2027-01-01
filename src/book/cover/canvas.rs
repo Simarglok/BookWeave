@@ -101,7 +101,8 @@ impl Canvas {
         }
     }
 
-    pub fn png(&self, ground: [u8; 3], light: [u8; 3]) -> Vec<u8> {
+    /// The colours of the values a pixel can have, one after the other.
+    fn palette(ground: [u8; 3], light: [u8; 3]) -> Vec<u8> {
         let mut palette = ground.to_vec();
         for ink in [light, [255; 3]] {
             for step in 1..=u32::from(STEPS) {
@@ -112,6 +113,21 @@ impl Canvas {
                 }));
             }
         }
+        palette
+    }
+
+    /// Three bytes for each pixel.
+    pub fn rgb(&self, ground: [u8; 3], light: [u8; 3]) -> Vec<u8> {
+        let palette = Self::palette(ground, light);
+        let colour = |&pixel: &u8| {
+            let at = usize::from(pixel) * 3;
+            &palette[at..at + 3]
+        };
+        self.pixels.iter().flat_map(colour).copied().collect()
+    }
+
+    pub fn png(&self, ground: [u8; 3], light: [u8; 3]) -> Vec<u8> {
+        let palette = Self::palette(ground, light);
         // Before each row stands the filter it was written with: none.
         let mut rows = Vec::with_capacity(self.pixels.len() + self.height);
         for row in self.pixels.chunks(self.width) {

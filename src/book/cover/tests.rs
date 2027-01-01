@@ -179,3 +179,91 @@ fn no_empty_boxes() {
     assert_eq!(names.unwrap().lines, ["saltglass"]);
     draw(&work("1", "灯塔", &[]));
 }
+
+#[test]
+fn pictures_before_the_text_are_offered() {
+    let found = |body: &str| -> Vec<(String, String)> {
+        let found = offered(body, "https://site.example/works/7");
+        found.into_iter().map(|o| (o.address, o.about)).collect()
+    };
+    let one = |address: &str, about: &str| vec![(address.to_string(), about.to_string())];
+    let begin = "<p align=\"center\"><img src=\"https://p.example/a.pnj\" alt=\"Cover \n &amp; more\" width=\"7\"></p>";
+    let a = one("https://p.example/a.pnj", "Cover & more");
+    assert_eq!(
+        found(&format!(
+            "{begin}<p>Text</p><img src=\"https://p.example/b\" alt=\"cover\">"
+        )),
+        a
+    );
+    assert_eq!(
+        found(&format!(
+            "<p>&nbsp;</p><hr><p>* * *</p><a href=\"/x\">{begin}</a>{begin}"
+        )),
+        a
+    );
+    assert_eq!(found(&format!("<p>Text</p>{begin}")), []);
+    assert_eq!(
+        found("<img src=\"data:image/png;base64,AA\"><img><img src=\"mailto:a@b\">Text"),
+        []
+    );
+    let base = one("https://site.example/b.png", "");
+    assert_eq!(found("<img src=\"/b.png\">Text"), base);
+    let many: String = (0..9)
+        .map(|n| format!("<img src=\"https://p.example/{n}\">"))
+        .collect();
+    assert_eq!(found(&many).len(), 5);
+}
+
+#[test]
+fn a_picture_as_the_cover() {
+    use crate::pictures::still;
+    use image::{Rgb, RgbImage};
+    for (width, height, fits_cover) in [
+        (1280, 720, true),
+        (800, 1200, true),
+        (600, 600, true),
+        (400, 200, true),
+        (399, 300, false),
+        (500, 199, false),
+        (1500, 500, false),
+        (300, 1000, false),
+    ] {
+        assert_eq!(fits(width, height), fits_cover, "{width} x {height}");
+    }
+    let lamp = Work {
+        site: "ao3".into(),
+        id: "7".into(),
+        ..Work::default()
+    };
+    let file = |w, h| {
+        let edge = |x, y| x < 40 || y < 40 || x + 40 >= w || y + 40 >= h;
+        still::jpeg(&RgbImage::from_fn(w, h, |x, y| {
+            Rgb(if edge(x, y) {
+                [250, 10, 10]
+            } else {
+                [10, 250, 10]
+            })
+        }))
+        .unwrap()
+    };
+    // An upright one is the cover as it is.
+    let upright = file(800, 1200);
+    assert_eq!(with_picture(&lamp, &upright).unwrap(), upright);
+    // A wide one is there with all its edges, on the ground of the work.
+    let cover = with_picture(&lamp, &file(1280, 720)).unwrap();
+    assert_eq!(cover, with_picture(&lamp, &file(1280, 720)).unwrap());
+    let cover = still::read(&cover, 1600, 2400).unwrap();
+    assert_eq!(cover.dimensions(), (1600, 2400));
+    let red = |x, y| cover.get_pixel(x, y).0[0] > 200 && cover.get_pixel(x, y).0[1] < 60;
+    let (top, bottom) = (776 - 450, 776 + 450);
+    for (x, y) in [
+        (20, top + 20),
+        (1580, top + 20),
+        (20, bottom - 20),
+        (1580, bottom - 20),
+    ] {
+        assert!(red(x, y), "{x} {y}");
+    }
+    assert!(!red(800, top - 20) && !red(800, bottom + 20) && !red(800, 776));
+    assert!(with_picture(&lamp, b"no picture").is_none());
+}

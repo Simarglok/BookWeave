@@ -6,7 +6,7 @@ import { showHelp } from "./help.js";
 import { leadToNews, tellLanguage } from "./news.js";
 import { TEXTS } from "./texts.js";
 import { showUpdate, updating, watchUpdates } from "./update.js";
-import { askAdult, askChapters, askOlder, askRemove, askSettings, el } from "./questions.js";
+import { askAdult, askChapters, askCover, askOlder, askRemove, askSettings, el } from "./questions.js";
 
 const byId = (id) => document.getElementById(id);
 const KINDS = ["added", "corrected", "removed", "returned"];
@@ -124,6 +124,7 @@ async function loadNow() {
   trouble = why;
   show();
   lookAgain();
+  offerCovers();
 }
 
 let timer;
@@ -135,9 +136,12 @@ function lookAgain() {
   if (document.hidden) return;
   const all = list ? [...list.works, ...list.links].map((work) => work.follow) : [];
   let wait = 60_000;
-  if (list && !all.some((f) => f.followed || f.wanted)) return;
+  // A picture for the cover comes in seconds, and the question waits for a quiet moment.
+  const covers = Boolean(list?.works.some(({ cover }) => cover.loading || cover.offer === "ask"));
+  if (list && !covers && !all.some((f) => f.followed || f.wanted)) return;
+  if (covers) wait = 5_000;
   if (list?.site.state === "free" && all.some((f) => f.wanted && !f.next)) wait = 5_000;
-  if (list?.site.until) {
+  if (list?.site.until && !covers) {
     const rest = new Date(list.site.until) - Date.now() + 2_000;
     wait = Math.max(5_000, Math.min(wait, rest));
   }
@@ -389,7 +393,7 @@ function sayFile(work) {
 }
 
 /** Whether there is something that a file saved before lacks. */
-const changed = (work) => work.book.state === "outdated" || KINDS.some((k) => work.news[k].length);
+const changed = (work) => work.book.state === "outdated" || work.cover.changed || KINDS.some((k) => work.news[k].length);
 
 /** Whether the program knows the file and it is still in its place. */
 const hasFile = (work) => Boolean(window.bookweaveWindow) && work.file === "there";
@@ -425,6 +429,77 @@ const build = (work) =>
     await call(`${address(work)}/book`, [], { method: "POST" });
     tell(t.built(work.title));
   });
+
+// Covers
+
+/** Shows the author's pictures and the drawn cover as they will look in the book, and
+ * returns what the reader has chosen, or null. `ready` has the last word before that. */
+async function pickCover(work, more = 0, ready = () => true) {
+  const offer = await whole((await call(`${address(work)}/covers`)).json());
+  const many = offer.pictures.length > 1;
+  const covers = offer.pictures.map((picture, i) => ({
+    name: String(picture.key),
+    text: t.coverPicture(many ? i + 1 : 0),
+    image: el("img", { src: `${address(work)}/covers/${picture.key}`, alt: picture.about }),
+  }));
+  covers.push({ name: "drawn", text: t.coverDrawn, image: el("img", { src: `${address(work)}/covers/drawn`, alt: "" }) });
+  // Complete from the start, so that nothing moves under the finger.
+  await Promise.all(covers.map(({ image }) => image.decode().catch(() => {})));
+  if (!(await ready())) return null;
+  const shown = offer.pictures.map((picture) => ["cover", picture.key]);
+  await call(`${address(work)}/covers/seen`, shown, { method: "POST" });
+  const chosen = String(offer.chosen ?? "drawn");
+  return askCover(t, { title: offer.title, chosen, bare: offer.bare, covers, more });
+}
+
+async function takeCover(work, name) {
+  const before = work.saved;
+  const sent = await call(`${address(work)}/covers`, [["cover", name]], { method: "POST" });
+  const { work: now } = await whole(sent.json());
+  if (now.saved !== before) tell(t.coverTaken(work.title));
+}
+
+const chooseCover = (work) =>
+  withRow(work, "cover", async () => {
+    const answer = await pickCover(work);
+    if (answer) await takeCover(work, answer.cover);
+  });
+
+/** Nothing else is under way, and the reader is not writing. */
+const quiet = () =>
+  !document.hidden &&
+  !document.querySelector("dialog[open]") &&
+  !(batches || running.size || sending || updating()) &&
+  !byId("link").value &&
+  byId("help").hidden;
+
+let offering = false;
+
+/** Asks by itself about the covers of new works: once, and about the next one only if
+ * the reader goes on. The others have a mark in their rows then. */
+async function offerCovers() {
+  const waiting = list?.works.filter((work) => work.cover.offer === "ask") ?? [];
+  if (!waiting.length || offering || !quiet()) return;
+  offering = true;
+  let asked = false;
+  try {
+    for (const [i, work] of waiting.entries()) {
+      const ready = async () => {
+        if (!quiet()) return false;
+        if (!i) await call("/api/covers/asked", [], { method: "POST" });
+        asked = true;
+        return true;
+      };
+      const answer = await pickCover(work, waiting.length - i - 1, ready);
+      if (answer) await withRow(work, "cover", () => takeCover(work, answer.cover));
+      if (!answer?.next) break;
+    }
+  } catch {
+    // Nobody has asked for this. The row still has the way to choose.
+  }
+  offering = false;
+  if (asked) load();
+}
 
 /** An order about the work on its site. The server only takes it. */
 const order = (work, action, path = action, method = "POST") =>
@@ -487,6 +562,8 @@ function news(work) {
   // Every chapter is new: the book was never downloaded.
   const fresh = lists.added.length === work.chapters;
   const tags = fresh ? [t.newBook, ...counts({ ...lists, added: [] })] : counts(lists);
+  const cover = work.cover.changed && !fresh ? el("span", { className: "tag" }, t.coverChanged) : null;
+  if (!tags.length && cover) return el("p", { className: "quiet" }, cover);
   if (!tags.length) {
     // Beside "The book is not up to date" this would only confuse.
     const more = found(work).length || work.follow.question || problemOf(work);
@@ -498,7 +575,7 @@ function news(work) {
     el(
       "summary",
       { "data-focus": `${key(work)} news` },
-      el("span", { className: "tags" }, ...tags.map((text) => el("span", { className: "tag" }, text))),
+      el("span", { className: "tags" }, ...tags.map((text) => el("span", { className: "tag" }, text)), cover),
     ),
     el(
       "div",
@@ -528,6 +605,7 @@ const ACTIONS = {
   follow: (work) => order(work, "follow"),
   unfollow: (work) => order(work, "unfollow", "follow", "DELETE"),
   remove,
+  cover: chooseCover,
 };
 
 function button(work, action, text, { look = "", off = false } = {}) {
@@ -694,7 +772,13 @@ function row(work) {
       onSite(work),
       following(work),
       // On a line of its own, away from what is pressed often.
-      el("div", { className: "remove" }, button(work, "remove", t.removeLoaded, { look: "quiet" })),
+      el(
+        "div",
+        { className: "remove" },
+        work.cover.offer === "new" ? el("span", { className: "tag there" }, t.coverNew) : null,
+        work.cover.offer ? button(work, "cover", t.cover, { look: "quiet" }) : null,
+        button(work, "remove", t.removeLoaded, { look: "quiet" }),
+      ),
     ),
     el("div", { className: "side" }, el("div", { className: "actions" }, siteButton(work), ...buttons[state]()), fileLine(work)),
   );

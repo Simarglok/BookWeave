@@ -1,0 +1,126 @@
+//! Loads the pictures that stand at the beginning of the saved works, one at a
+//! time with a pause, each once. `src/store/covers.rs` keeps which ones and
+//! what has become of them.
+//!
+//! The book never waits for this: it is there with its drawn cover, and the
+//! reader is asked when the picture has come.
+
+use super::{still, Trouble, Web};
+use crate::book::{fits_cover, COVER};
+use crate::store::{Error, Library};
+use std::io;
+use std::sync::{Arc, Mutex, PoisonError, Weak};
+use std::time::{Duration, SystemTime};
+
+/// Between two requests, also to different sites.
+pub const PAUSE: Duration = Duration::from_secs(3);
+const HOUR: Duration = Duration::from_secs(60 * 60);
+/// After an attempt that failed for a reason that may pass. After the last one
+/// the drawn cover stays.
+const WAITS: [Duration; 3] = [
+    HOUR,
+    Duration::from_secs(24 * 60 * 60),
+    Duration::from_secs(7 * 24 * 60 * 60),
+];
+/// The clock goes on while the computer sleeps, the timer of a thread may not.
+const LONGEST: Duration = Duration::from_secs(10 * 60);
+
+/// What to do after a step.
+#[derive(Debug, PartialEq)]
+pub enum Next {
+    /// A picture was asked for: look again after the pause.
+    Pause,
+    /// Nothing before this time, or before a work is saved.
+    Wait(Duration),
+    /// The library is closed.
+    End,
+}
+
+/// Loads in the background for as long as the library is open.
+pub fn start(library: &Arc<Mutex<Library>>, web: Box<dyn Web>) -> io::Result<()> {
+    let bell = {
+        let library = library.lock().unwrap_or_else(PoisonError::into_inner);
+        library.bell()
+    };
+    let library = Arc::downgrade(library);
+    let work = move || loop {
+        match step(&library, &*web, SystemTime::now()) {
+            Next::Pause => std::thread::sleep(PAUSE),
+            Next::Wait(time) => bell.wait(time),
+            Next::End => return,
+        }
+    };
+    let thread = std::thread::Builder::new().name("pictures".into());
+    thread.spawn(work).map(|_| ())
+}
+
+/// Loads the next picture, if one is due. The library is free meanwhile.
+pub fn step(library: &Weak<Mutex<Library>>, web: &dyn Web, now: SystemTime) -> Next {
+    let wanted = {
+        let Some(library) = library.upgrade() else {
+            return Next::End;
+        };
+        let library = library.lock().unwrap_or_else(PoisonError::into_inner);
+        library.next_picture(now)
+    };
+    // If the database fails, nothing is asked: the result would be lost.
+    let Ok(Some(wanted)) = wanted else {
+        return Next::Wait(LONGEST);
+    };
+    if let Ok(rest) = wanted.due.duration_since(now) {
+        // Farther ahead than any wait: the clock was wrong then.
+        if !rest.is_zero() && rest <= 2 * WAITS[2] {
+            return Next::Wait(rest.min(LONGEST));
+        }
+    }
+    let wait = WAITS.get(wanted.tries as usize);
+    let later = |least: Duration| Some(now + least.max(*wait?));
+    let keep = |change: &dyn Fn(&mut Library) -> Result<(), Error>| {
+        let Some(library) = library.upgrade() else {
+            return Some(Next::End);
+        };
+        let mut library = library.lock().unwrap_or_else(PoisonError::into_inner);
+        // Not at once again and again.
+        change(&mut library).err().map(|_| Next::Wait(LONGEST))
+    };
+    let result = match web.load(&wanted.address) {
+        Ok(data) => {
+            // Should a picture ever bring down the whole program, the next
+            // start must not begin with the same one.
+            if let Some(next) = keep(&|l| l.picture_came(&wanted, later(Duration::ZERO))) {
+                return next;
+            }
+            cover(&data)
+        }
+        Err(trouble) => Err(trouble),
+    };
+    let kept = keep(&|library| match &result {
+        Ok(picture) => library.keep_picture(&wanted, picture),
+        Err(trouble) => {
+            let again = trouble.again.and_then(later);
+            library.no_picture(&wanted, again)?;
+            if !trouble.busy {
+                // "Not found" is an answer too.
+                return match trouble.again {
+                    None => library.site_answers(&wanted),
+                    Some(_) => Ok(()),
+                };
+            }
+            // Longer each time, whichever of its pictures was asked for.
+            let wait = WAITS[WAITS.len().min(wanted.refusals as usize + 1) - 1];
+            let until = now + wait.max(trouble.again.unwrap_or_default());
+            library.leave_alone(&wanted, until, now)
+        }
+    });
+    kept.unwrap_or(Next::Pause)
+}
+
+/// The file as it is kept, if the picture can be a cover.
+fn cover(data: &[u8]) -> Result<Vec<u8>, Trouble> {
+    let none = || Trouble::lasting("no picture for a cover");
+    let picture = still::read(data, COVER.0, COVER.1).ok_or_else(none)?;
+    if !fits_cover(picture.width(), picture.height()) {
+        return Err(none());
+    }
+    still::jpeg(&picture).ok_or_else(none)
+}

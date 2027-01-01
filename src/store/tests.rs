@@ -1,5 +1,6 @@
 //! Tests of the library. All texts are invented; all folders are temporary.
 
+mod covers;
 mod remove;
 
 use super::works::{reading_order, to_ms, write};

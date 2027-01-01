@@ -2,6 +2,7 @@
 
 use super::add::{self, Wishes};
 use super::body::whole;
+use super::covers;
 use super::guard::{guard, language, parameter};
 use super::problem::Problem;
 use super::{desktop, following, names, page, update, Shared};
@@ -29,6 +30,7 @@ pub fn routes(shared: Arc<Shared>) -> Router {
     Router::new()
         .merge(page::routes())
         .merge(following::routes())
+        .merge(covers::routes())
         .merge(desktop::routes())
         .merge(update::routes())
         .route("/api/status", get(status))
@@ -171,7 +173,7 @@ async fn add_file(
 }
 
 /// `{"work": WORK}` as it is now.
-async fn work_answer(shared: Arc<Shared>, key: (String, String), lang: Lang) -> Answer {
+pub async fn work_answer(shared: Arc<Shared>, key: (String, String), lang: Lang) -> Answer {
     let (site, id) = key.clone();
     let work = with_library(shared.clone(), move |library| {
         let work = known(library, &site, &id)?;
@@ -247,6 +249,7 @@ pub fn work_json(library: &Library, work: &Listed, lang: Lang) -> Result<Value, 
         "removed_chapters": work.removed,
         "saved": timestamp(work.saved),
         "news": news_json(&work.news),
+        "cover": covers::cover_json(&work.cover),
         "book": book,
         "file": file,
     }))

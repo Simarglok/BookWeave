@@ -391,9 +391,16 @@ p.quiet {
   margin-right: 6px;
 }
 /* Quieter than what is pressed often; its text stands below the other texts. */
+.remove {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+}
 .remove button {
-  margin-left: -10px;
   color: var(--muted);
+}
+.remove button:first-child {
+  margin-left: -10px;
 }
 .trouble {
   margin-top: 6px;
@@ -566,6 +573,7 @@ dialog .actions {
   margin-top: 20px;
 }
 /* It gets the focus to be read aloud; nothing can be done with it. */
+#question h1:focus,
 #updating h1:focus {
   outline: none;
 }
@@ -631,6 +639,40 @@ legend + * {
 .choice .begins {
   display: block;
   margin-top: 3px;
+}
+/* The covers side by side, as they will look. */
+.covers {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 12px;
+  padding-top: 16px;
+}
+.covers .choice {
+  flex: 1 1 128px;
+  max-width: 200px;
+  flex-direction: column;
+  justify-content: flex-start;
+  margin: 0;
+  padding: 10px;
+}
+.covers img {
+  display: block;
+  width: 100%;
+  aspect-ratio: 2 / 3;
+  object-fit: contain;
+}
+.covers .choice > span {
+  display: flex;
+  gap: 8px;
+}
+/* With many covers the buttons stay in sight. */
+form:has(.covers) .actions {
+  position: sticky;
+  bottom: -24px;
+  margin: 8px 0 -24px;
+  padding: 12px 0 24px;
+  background: var(--card);
 }
 .error {
   color: var(--warn);

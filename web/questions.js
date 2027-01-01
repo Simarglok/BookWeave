@@ -34,7 +34,7 @@ function askNow(title, content, buttons, answer = () => true) {
     let result = null;
     form.addEventListener("submit", (event) => {
       event.preventDefault();
-      result = answer(form);
+      result = answer(form, event.submitter);
       if (result !== null) dialog.close();
     });
     dialog.addEventListener(
@@ -115,6 +115,38 @@ export function askChapters(t, { title, chapters }, words = t.inFile) {
     }
     return [...chosen].map(([number, value]) => `${number}:${value}`);
   });
+}
+
+/** Which cover the book gets: { cover: "drawn" or the number of a picture, next }, or
+ * null. `covers` are [{ name, text, image }], as they will look; `more`: so many other
+ * books wait for the same question, and with `next` the reader goes on to them; `bare`:
+ * the book of now has no cover at all. */
+export function askCover(t, { title, chosen, bare, covers, more }) {
+  const choices = covers.map(({ name, text, image }) =>
+    el(
+      "label",
+      { className: "choice" },
+      image,
+      el(
+        "span",
+        {},
+        el("input", { type: "radio", name: "cover", value: name, checked: name === chosen }),
+        el("span", {}, text, name === chosen && !bare ? el("span", { className: "begins" }, t.coverNow) : null),
+      ),
+    ),
+  );
+  const take = (text, value, look) => el("button", { type: "submit", value, className: look }, text);
+  const buttons = [cancel(t.close), take(t.coverTake, "", more ? "" : "primary")];
+  if (more) buttons.push(take(t.coverNext, "next", "primary"));
+  const content = [
+    el("p", {}, t.coverWhat(title, covers.length - 1)),
+    el("fieldset", { className: "covers", "aria-labelledby": "question-title" }, ...choices),
+    el("p", { className: "muted" }, more ? `${t.coverMore(more)} ${t.coverLater}` : t.coverLater),
+  ];
+  return ask(t.coverTitle, content, buttons, (form, pressed) => ({
+    cover: form.elements.cover.value,
+    next: pressed?.value === "next",
+  }));
 }
 
 /** Whether to confirm to the site that the user wants works for adults. */

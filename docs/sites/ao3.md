@@ -326,6 +326,7 @@ Read by `src/sites/ao3/page.rs`. It makes no requests: `address.rs` gives them, 
 - Text in a place where AO3's templates have none is an error, as with a file, and so are fewer chapters than "Chapters: 2/5" says, a missing `</html>`, and links to another work.
 - The text lies deeper in a page than in a file, so already about 50 `div` inside each other in a text are an error.
 - Left out: the same as with a [file](#downloaded-files).
+- **AO3 has no cover of a work.** The table `works` in `db/structure.sql` has no field for one (otwarchive `3af0d888bf`, 1 January 2027). Authors put a picture into the text instead, as an `img` with an address on another site. What BookWeave does with it: [pictures](../pictures.md).
 
 **Page and file** of the same work, read on the same day: title, details, all nine chapters, their notes and the HTML of the text were equal to the byte. Differences to expect, from the code:
 
