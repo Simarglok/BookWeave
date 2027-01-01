@@ -2,8 +2,10 @@
 
 BookWeave is an application for macOS and Windows that follows serialized fiction and builds one up-to-date EPUB per work. The first sites are the Archive of Our Own (AO3) and Ficbook. See [README.md](README.md) for the plan.
 
+Its readers read a lot and are not at home with computers. Measure every screen and every text for them by someone who does not know what an EPUB or a server is, not by the owner or yourself ([decision](docs/decisions.md)).
+
 - Talk to the owner in Russian. Everything in the repository is in English, except texts for users, which are also in Russian.
-- How a task runs from issue to merge: [docs/workflow.md](docs/workflow.md). Steps: the skills `/task-start` and `/task-finish`.
+- How a task runs from issue to merge: [docs/workflow.md](docs/workflow.md). Steps: the skills `/task-start` and `/task-finish`; without skills, read their files in `.claude/skills/`.
 - What the owner has decided: [docs/decisions.md](docs/decisions.md). Mistakes not to repeat: [docs/pitfalls.md](docs/pitfalls.md).
 - Betas and stable releases: [docs/releases.md](docs/releases.md).
 
@@ -31,11 +33,11 @@ Parts marked *planned* do not exist yet. Whoever builds one updates the page in 
 - Merge with a merge commit (`gh pr merge --merge`), only when the checks of exactly that commit are green ([one exception for macOS](docs/workflow.md#when-github-has-no-mac)). Never force-push, never push to `main`.
 - A real defect found on the way becomes an issue at once. Do not repair it in passing.
 - A check that could not run is a failed check. Say so in the report, together with what was not verified.
-- After merging, delete your own branch. Leave other agents' branches, worktrees and processes alone.
+- After merging, delete your own branch. Leave other agents' branches and worktrees alone.
 
 ## Stack
 
-- One Rust program, edition 2021, the same compiler as BookSplice (1.94.0, set in `.github/workflows/checks.yml`). Reason: BookSplice already has an EPUB writer and checker and a reader of AO3 downloads in Rust.
+- One Rust program, edition 2021, the same compiler as BookSplice (1.94.0, set in `.github/workflows/checks.yml`).
 - The program is a local server with an [API](docs/api.md) (`src/server/`, axum); one per data folder. It also provides the web interface: plain HTML, CSS and JavaScript in `web/`, held in the program, without a framework or a build step.
 - While it runs, the server [checks followed works](docs/following.md) (`src/follow/`).
 - On macOS and Windows the program shows an icon in the menu bar or beside the clock (`src/tray/`) and the page in a window of its own, in the web view of the system (wry: WKWebView, WebView2). The window exists only while it is open; closing it leaves the icon. Where there can be no window, the page opens in the user's browser. With `--no-icon`, and always on Linux, it runs in the terminal (`src/terminal.rs`). Tests start it only with `--no-icon`. "Start with the computer" (`src/tray/startup.rs`) is a setting of the system, and the program keeps no copy of it. Tests never change it, and never open the window; [the packaging on GitHub](docs/releases.md#packages) does.
@@ -48,7 +50,7 @@ Parts marked *planned* do not exist yet. Whoever builds one updates the page in 
 
 ## Checks
 
-Before every push:
+Before the review, and before every push after it:
 
 1. `python3 -B tools/repo_check.py` (links in the documentation, source files, tests and scripts of at most 1000 lines)
 2. `python3 -B tools/licences.py` (licences of the dependencies; writes their texts to `target/licences.txt`)
@@ -66,7 +68,7 @@ Tests never use the network. A live check of a site is separate, done by hand, w
 - Seen in `robots.txt` on 27 December 2026: AO3 disallows `/downloads/` and `/works?`; Ficbook disallows addresses with a query (`/*?*`, with a few exceptions) and `*download*`. AO3's terms generally allow programs that read, but not for commercial use or for an app that hosts its content (the Terms page itself was read only in AO3's published source). It serves programs from separate servers that are often overloaded and answer 429. Details: [AO3](docs/sites/ao3.md).
 - Every request goes through the site's queue, `Queue` in `src/sites/`. Its rules and closed addresses are in the site's own module (`src/sites/ao3.rs`); no other code opens a connection to a site.
 - One request at a time per site, with a pause between requests. Obey `Retry-After`. After 429, 503 or a block, wait longer each time and show the user that the site is busy.
-- Never get around a captcha, a block, a paywall or a login. Signing in with the user's own account, at their wish, is not getting around a login; for AO3 nothing is built before the owner's trial, which comes after the first version ([decision](docs/decisions.md)); until then works for registered users come as files. Do not imitate a browser to hide what the program is. The name in the User-Agent carries no personal data.
+- Never get around a captcha, a block, a paywall or a login. Signing in with the user's own account, at their wish, is not getting around a login, but for AO3 it waits for the owner's trial ([decision](docs/decisions.md)). Do not imitate a browser to hide what the program is. The name in the User-Agent carries no personal data.
 - Download only what has changed. Keep the pages you need for development on disk instead of loading them again.
 - A page that cannot be read is an error, not an empty chapter or a deleted work.
 
@@ -93,13 +95,20 @@ Tests never use the network. A live check of a site is separate, done by hand, w
 - Consult the `modern-web-guidance` plugin before changing HTML, CSS or browser JavaScript. Use `frontend-design` only for new screens or a redesign.
 - Check changes with `chrome-devtools-mcp` at phone and desktop widths. If a plugin is not available, continue without it and say so in the report.
 - On phones and tablets, buttons, fields, ticks and links are at least 44 px high. Controls have names for screen readers.
-- Use plain words and no technical settings where the program can decide itself.
+- Use plain words and no technical settings where the program can decide itself. Write the Russian as Russian, not as a translation.
 - The help for readers is in `web/help-texts.js`. Whoever changes what it describes changes it in the same pull request.
 - MCP answers are short: counts and samples first, long lists only on request.
 
-## Where things live
+## The owner's Mac
 
-This describes the owner's Mac as of 27 December 2026. Check that a path still exists before relying on it.
+Agents work on the Mac on which the owner may also use BookWeave.
+
+- Leave the owner's BookWeave alone: the application in `/Applications`, its data in `~/Library/Application Support/BookWeave`, its running process. The same goes for the login items and settings of the system.
+- Start your own only with `BOOKWEAVE_DATA` set to a folder in `target/scratch`. Without it even `cargo run` opens the owner's books.
+- Add `--no-icon`. To try the icon or the window, build an application with another bundle ID in `target/scratch` (`make_app` in `tools/package.py` takes the ID) and start the program inside it directly. With the same ID macOS takes it for the owner's.
+- Stop only processes and containers you started yourself. The others belong to the owner or to other agents.
+
+Paths as of 27 December 2026; check that one still exists before relying on it:
 
 | What | Where |
 | --- | --- |
@@ -109,4 +118,3 @@ This describes the owner's Mac as of 27 December 2026. Check that a path still e
 
 - `target/`, `dist/` and `data/` are not in git. Removing a worktree deletes its copies for good.
 - Before deleting files outside git, look inside, check that no settings or running program points at them, and ask the owner about anything that is not a build result.
-- Stop only processes and containers you started yourself.
