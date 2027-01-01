@@ -26,7 +26,7 @@ When chapter 13 comes out, your library still has one book, now with chapters 1�
 ## What goes into the EPUB
 
 - Title, authors, language and summary.
-- A cover with the title and the authors, which BookWeave draws. Each work has its own colour and pattern.
+- A cover with the title and the authors, which BookWeave draws. Each work has its own colour and pattern. If the author has put a picture at the beginning of the first chapter, you can choose it as the cover instead.
 - Fandoms, characters, relationships, tags, rating and warnings.
 - Series and number, completion status, number of chapters, date of the last update.
 - A link to the original and the work's ID on the site.
@@ -34,6 +34,7 @@ When chapter 13 comes out, your library still has one book, now with chapters 1�
 ## Principles
 
 - **Your computer, your files.** BookWeave runs on your own computer and is not a public service. Books and data stay on your machine. A finished EPUB does not need BookWeave to be read.
+- **Pictures come from other sites.** Authors usually keep their pictures not on the Archive of Our Own but elsewhere. To offer one as the cover, BookWeave downloads it from there once. That site sees the name and version of BookWeave and the address of your internet connection, as with any page you open, but not which work you read or who you are.
 - **Calibre is optional.** So are AI agents: checking for updates and building books work without them.
 - **Careful with the sites.** Few requests, spaced out, only for what you follow. BookWeave does not get around paywalls, captchas or access limits.
 - **For personal reading.** The rights to the texts belong to their authors. Please do not republish the books you build.
@@ -159,6 +160,7 @@ BookWeave – приложение для macOS и Windows, которое со�
 ### Принципы
 
 - **Всё остаётся у вас.** BookWeave работает на вашем компьютере, это не публичный сервис. Книги и данные хранятся у вас. Готовый EPUB читается и без BookWeave.
+- **Картинки берутся с других сайтов.** У каждой книги есть обложка, которую рисует BookWeave. Если автор поместил картинку в начале первой главы, можно выбрать её. Такие картинки обычно лежат не на Archive of Our Own, поэтому BookWeave один раз скачивает картинку с того сайта, где она находится. Этот сайт видит название и версию BookWeave и адрес вашего подключения к интернету, как при открытии любой страницы. Какую работу вы читаете и кто вы, он не узнаёт.
 - **Calibre не обязателен.** ИИ-агенты тоже: проверка подписок и сборка работают без них.
 - **Бережно к площадкам.** Мало запросов, с паузами, только по вашим подпискам. BookWeave не обходит платный доступ, капчи и ограничения.
 - **Для личного чтения.** Права на тексты принадлежат авторам. Не публикуйте собранные книги.

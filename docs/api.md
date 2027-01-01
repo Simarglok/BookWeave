@@ -32,15 +32,17 @@ Messages are in Russian or English: `?lang=ru` or `?lang=en`, else by `Accept-La
 | `POST /api/works/SITE/ID/book` | Builds the book anew from what is saved: `{"work": WORK}` |
 | `DELETE /api/works/SITE/ID` | Removes the work for good: all its chapters with their earlier texts, also those gone from the site, its book, its following and its order. Ask the user first; there is no way back. Copies in `backups/` from before an update of the database keep it. `{"removed": true}`. Added again, it is a new work |
 
+The calls about covers are [below](#covers).
+
 The calls `save`, `show` and `window`, and `POST` and `DELETE` of `update`, need the program with the icon. With `--no-icon` and on Linux they answer 404 `no_window`.
 
 In the last moment before a restart all calls that change something answer 503 `updating`.
 
-**WORK:** `site`, `id`, `title`, `authors`, `status` (`unknown`, `in-progress`, `complete`, `on-hold`), `updated` (the site's date, may be empty), `chapters` (all in the book), `removed_chapters` (those of them that are gone from the site), `saved` (UTC), `news`, `book`, `file` and [`follow`](#works-on-their-sites).
+**WORK:** `site`, `id`, `title`, `authors`, `status` (`unknown`, `in-progress`, `complete`, `on-hold`), `updated` (the site's date, may be empty), `chapters` (all in the book), `removed_chapters` (those of them that are gone from the site), `saved` (UTC; a new choice of the cover moves it too), `news`, `book`, `file`, [`cover`](#covers) and [`follow`](#works-on-their-sites).
 
 `news` is what is new since the user last had the book: `added`, `corrected` (not those that are also in `added`), `removed` and `returned`, lists as in the answer to a file below. Several files add up; a chapter that went and came back is in neither of the last two. When all chapters are in `added`, the book was never downloaded. The server clears `news` only by the call `downloaded`, because an answer that was sent may still get lost: call it when the whole book is there.
 
-`file` says what has become of the file that `save` wrote last: `there`, `gone` (moved, renamed or deleted), or null when there is none. It lacks what is in `news`; as there, other details of the work, such as its status or summary, do not count as a change. When `downloaded` empties `news`, the reader has a newer book by another way: `file` becomes null.
+`file` says what has become of the file that `save` wrote last: `there`, `gone` (moved, renamed or deleted), or null when there is none. It lacks what is in `news`; as there, other details of the work, such as its status or summary, do not count as a change. A new cover does: `cover.changed`. When `downloaded` empties `news`, the reader has a newer book by another way: `file` becomes null.
 
 | `book.state` | Meaning |
 | --- | --- |
@@ -78,6 +80,27 @@ A call never waits for a site, whose answer can take hours. It takes the order a
 **`links`** are works that are not loaded yet: `site`, `id`, `follow`, no title.
 
 **`site`** holds for all works: `state` (`free`, `busy`, `day_full`, `given_up`, `stopped`), `until` (the next attempt) and a `message` when there is something to tell, also when the last request found no connection.
+
+## Covers
+
+A book has the cover that BookWeave draws until the user chooses a picture of the author. The [pictures](pictures.md) are loaded in the background; no call waits for them.
+
+| Call | Does |
+| --- | --- |
+| `GET /api/works/SITE/ID/covers` | `title`, `chosen` (the key of a picture, null: the drawn cover) and `pictures`, each with `key`, `about` (the author's description, may be empty) and `new`. 404 `no_cover` when the work never had one |
+| `GET /api/works/SITE/ID/covers/KEY` (or `drawn`) | The cover as it is, or would be, in the book: JPEG or PNG |
+| `POST /api/works/SITE/ID/covers?cover=KEY` (or `drawn`) | Keeps the choice and builds the book: `{"work": WORK}`. 404 `no_cover` when the picture is gone by now |
+| `POST /api/works/SITE/ID/covers/seen` | The user has seen the pictures there are now: `offer` is no longer `ask` or `new` |
+| `POST /api/covers/asked` | The question comes up by itself now: all works with `ask` become `there`, so that none asks a second time |
+
+`cover` of a WORK: `loading` (pictures are on their way), `changed` (another cover since the user last had the book) and `offer`:
+
+| `offer` | Meaning |
+| --- | --- |
+| null | There is nothing to choose from |
+| `ask` | There are pictures, and the user has not been asked yet |
+| `new` | The author has put another picture there since |
+| `there` | The choice is open at any time |
 
 ## A newer BookWeave
 

@@ -572,6 +572,7 @@ dialog .actions {
   margin-top: 20px;
 }
 /* It gets the focus to be read aloud; nothing can be done with it. */
+#question h1:focus,
 #updating h1:focus {
   outline: none;
 }
@@ -640,15 +641,17 @@ legend + * {
 }
 /* The covers side by side, as they will look. */
 .covers {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(128px, 100%), 190px));
+  display: flex;
+  flex-wrap: wrap;
   justify-content: center;
   gap: 12px;
   padding-top: 16px;
 }
 .covers .choice {
+  flex: 1 1 128px;
+  max-width: 200px;
   flex-direction: column;
-  justify-content: space-between;
+  justify-content: flex-start;
   margin: 0;
   padding: 10px;
 }
@@ -666,7 +669,7 @@ legend + * {
 form:has(.covers) .actions {
   position: sticky;
   bottom: -24px;
-  margin-bottom: -24px;
+  margin: 8px 0 -24px;
   padding: 12px 0 24px;
   background: var(--card);
 }
