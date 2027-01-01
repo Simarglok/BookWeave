@@ -93,6 +93,7 @@ Tests never use the network. A live check of a site is separate, done by hand, w
 - Check changes with `chrome-devtools-mcp` at phone and desktop widths. If a plugin is not available, continue without it and say so in the report.
 - On phones and tablets, buttons, fields, ticks and links are at least 44 px high. Controls have names for screen readers.
 - Use plain words and no technical settings where the program can decide itself.
+- The help for readers is in `web/help-texts.js`. Whoever changes what it describes changes it in the same pull request.
 - MCP answers are short: counts and samples first, long lists only on request.
 
 ## Where things live
