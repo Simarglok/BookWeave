@@ -348,6 +348,8 @@ def try_newer(system, notices, call, quit_program, older, finished):
         until("the older one", lambda: call_or_none(call))
 
         def leave_one():
+            # The server answers before the window is there, and a key pressed too early is lost.
+            until("the window before it is closed", system.window)
             system.close_window()
             until("the window has closed", lambda: not system.window())
             call(f"/api/news/ao3/{FIRST}", "POST")
