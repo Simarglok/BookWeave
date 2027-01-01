@@ -23,7 +23,7 @@ fn crc_table() -> [u32; 256] {
     }
     t
 }
-fn crc32(data: &[u8]) -> u32 {
+pub(super) fn crc32(data: &[u8]) -> u32 {
     let t = crc_table();
     let mut c = !0u32;
     for &b in data {
@@ -124,7 +124,7 @@ const DEXT: [u8; 30] = [
 
 // Raw DEFLATE with fixed Huffman codes and LZ77 matches (RFC 1951). Good
 // enough for text: about a third of the stored size.
-fn deflate(data: &[u8]) -> Vec<u8> {
+pub(super) fn deflate(data: &[u8]) -> Vec<u8> {
     struct W {
         out: Vec<u8>,
         acc: u32,

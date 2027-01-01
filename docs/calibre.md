@@ -148,7 +148,7 @@ The server's other switch, "Allow un-authenticated local connections to make cha
 - The identifier needs no option: Calibre makes it from the EPUB's own `urn:bookweave:ao3:1` (tried). `identifiers:"=bookweave:=ao3:1"` finds exactly this work (tried).
 - Calibre fills in from the EPUB: title, authors, series with number, tags (fandoms, rating, tags and the rest), summary, language, date and cover (tried). After that the fields belong to the user.
 - A date without a time is moved by Calibre from the last day of a month to the day before (not in December), and from the first to the second, so that the month is right in all time zones (31 January tried; source: `utils/date.py:119`).
-- A book without a cover gets a picture of its first page (tried; source: `ebooks/metadata/epub.py:255`). BookWeave builds no covers yet; a cover in the EPUB would also make adding quick.
+- A book without a cover gets a picture of its first page (tried; source: `ebooks/metadata/epub.py:255`). Every book from BookWeave has a cover now, which should also make adding quick (not tried).
 
 ### Replacing the EPUB
 

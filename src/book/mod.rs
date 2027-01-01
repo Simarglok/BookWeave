@@ -5,6 +5,7 @@
 
 mod check;
 mod clean;
+mod cover;
 pub(crate) mod entities;
 mod media;
 mod package;
@@ -36,7 +37,8 @@ pub struct Options<'a> {
     pub lang: Lang,
     /// The time of the build, for the metadata.
     pub modified: SystemTime,
-    /// A JPEG, PNG or GIF file. Only its first bytes are looked at.
+    /// A JPEG, PNG or GIF file. Only its first bytes are looked at. Without
+    /// one BookWeave draws the cover (`cover::draw`).
     pub cover: Option<&'a [u8]>,
 }
 
@@ -90,6 +92,24 @@ pub fn build(work: &Work, options: &Options) -> Result<Vec<u8>, Error> {
         return Err(Error::Damaged("it did not read back the same".into()));
     }
     Ok(book)
+}
+
+/// A book as it was before the covers.
+#[cfg(test)]
+pub(crate) fn without_cover(book: &[u8]) -> Vec<u8> {
+    let mut files = zip::read(book).unwrap();
+    files.retain(|(name, _)| !name.starts_with("OEBPS/cover."));
+    for (name, bytes) in &mut files {
+        if name == "OEBPS/content.opf" {
+            let opf = String::from_utf8(std::mem::take(bytes)).unwrap();
+            let lines = opf.split_inclusive('\n');
+            *bytes = lines
+                .filter(|l| !l.contains("cover-image"))
+                .collect::<String>()
+                .into();
+        }
+    }
+    zip::write(&files).unwrap()
 }
 
 /// The identifier in the book's metadata: the site and the work's ID there.
