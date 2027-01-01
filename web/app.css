@@ -101,12 +101,14 @@ button:hover,
 a.button:hover {
   border-color: var(--edge);
 }
-button.primary {
+button.primary,
+a.primary {
   background: var(--violet);
   color: var(--on-violet);
   border-color: transparent;
 }
-button.primary:hover {
+button.primary:hover,
+a.primary:hover {
   filter: brightness(1.08);
 }
 button[aria-disabled="true"] {
@@ -176,6 +178,19 @@ header svg {
   stroke: var(--violet);
   stroke-width: 2;
   stroke-linecap: round;
+}
+#update {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 16px;
+  padding: 10px max(20px, calc(50vw - 480px));
+  background: var(--soft);
+  border-bottom: 1px solid var(--line);
+}
+#update p {
+  flex: 1;
+  min-width: 200px;
 }
 main {
   max-width: 1000px;
@@ -493,6 +508,11 @@ dialog p {
 dialog .actions {
   margin-top: 20px;
 }
+progress {
+  display: block;
+  width: 100%;
+  margin-top: 18px;
+}
 dialog label.field {
   display: block;
   margin-top: 18px;
@@ -590,6 +610,12 @@ legend + * {
   }
   header :is(a, button) {
     padding: 0 12px;
+  }
+  #update {
+    padding: 10px 16px;
+  }
+  #update button {
+    flex: 1;
   }
   .row .actions button,
   dialog .actions button {

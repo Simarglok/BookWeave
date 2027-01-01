@@ -25,14 +25,17 @@ mod problem;
 mod running;
 #[cfg(test)]
 mod tests;
+mod update;
 
 use crate::book::Lang;
 use crate::follow::Follower;
 use crate::store::{self, Library};
+use crate::update::Updater;
 use std::io;
 use std::net::{Ipv4Addr, TcpListener};
 use std::path::Path;
 use std::sync::{Arc, Mutex, OnceLock};
+use std::time::{Duration, Instant};
 
 pub use desktop::{Desktop, Wish};
 pub use running::show;
@@ -40,6 +43,11 @@ pub use running::show;
 /// Tried first, so that the address usually stays the same. Below the ports
 /// that systems hand out on their own.
 pub const PORT: u16 = 27483;
+
+/// Another program may have the folder and not answer yet, because bringing a
+/// large database up to date takes a while. Or it does not answer any more, and
+/// gives the folder free in a moment.
+const PATIENCE: Duration = Duration::from_secs(15);
 
 /// What [`start`] has found.
 pub enum Start {
@@ -92,6 +100,10 @@ struct Shared {
     cookie: String,
     /// Set when the program has an icon and can open a window.
     desktop: OnceLock<Desktop>,
+    /// The same, when it also looks for newer versions of itself.
+    updater: OnceLock<Updater>,
+    /// Changes the calls of the API are making right now.
+    changes: update::Changes,
 }
 impl Shared {
     fn address(&self) -> String {
@@ -102,15 +114,18 @@ impl Shared {
 /// Opens the folder and takes a port of this computer: `port`, or any free one
 /// when that is taken.
 pub fn start(folder: &Path, port: u16) -> Result<Start, Error> {
-    let library = match Library::open(folder) {
-        Ok(library) => library,
-        Err(store::Error::InUse) => {
-            let found = running::find(folder);
-            return found
-                .map(Start::Running)
-                .ok_or(Error::Store(store::Error::InUse));
+    let end = Instant::now() + PATIENCE;
+    let library = loop {
+        match Library::open(folder) {
+            Ok(library) => break library,
+            Err(store::Error::InUse) if Instant::now() < end => {
+                if let Some(address) = running::find(folder) {
+                    return Ok(Start::Running(address));
+                }
+            }
+            Err(e) => return Err(Error::Store(e)),
         }
-        Err(e) => return Err(Error::Store(e)),
+        std::thread::sleep(Duration::from_millis(100));
     };
     let library = Arc::new(Mutex::new(library));
     let follower = Arc::new(Follower::start(library.clone(), folder)?);
@@ -132,6 +147,8 @@ fn open(
         token: secret()?,
         cookie: secret()?,
         desktop: OnceLock::new(),
+        updater: OnceLock::new(),
+        changes: update::Changes::default(),
     };
     running::write(folder, &shared.host, &shared.token)?;
     let shared = Arc::new(shared);
@@ -148,6 +165,14 @@ impl Server {
     pub fn with(self, desktop: Desktop) -> Self {
         let _ = self.shared.desktop.set(desktop);
         self
+    }
+
+    /// Looks for newer versions of BookWeave from now on, and can replace it.
+    /// Only for the program as the user starts it: this asks GitHub.
+    pub fn with_updates(self) -> io::Result<Self> {
+        let updater = Updater::start(update::Around::new(&self.shared))?;
+        let _ = self.shared.updater.set(updater);
+        Ok(self)
     }
 
     /// Answers until the program ends. It may be stopped at any moment: the

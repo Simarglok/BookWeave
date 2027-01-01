@@ -21,7 +21,7 @@ jobs:
       matrix:
         system: [windows, macos]
     runs-on: ${{ matrix.system }}-latest
-    timeout-minutes: 40
+    timeout-minutes: 60
     defaults:
       run:
         shell: bash
@@ -42,6 +42,10 @@ jobs:
       # Takes the mouse and the keyboard.
       - name: The window
         run: python3 -B tools/window_check.py
+
+      # Builds an older version and has it replace itself with the package.
+      - name: An update
+        run: python3 -B tools/update_check.py
 
       - name: Pictures of the window
         if: always()

@@ -98,4 +98,10 @@ impl ByHand {
     pub fn state(&self) -> State {
         self.0.state()
     }
+    pub fn rest(&self, on: bool) {
+        self.0.rest(on);
+    }
+    pub fn is_quiet(&self) -> bool {
+        self.0.is_quiet()
+    }
 }

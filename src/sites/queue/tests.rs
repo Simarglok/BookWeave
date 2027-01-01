@@ -213,6 +213,20 @@ fn the_user_comes_first() {
 }
 
 #[test]
+fn a_resting_queue_sends_nothing_and_forgets_nothing() {
+    let test = Test::new();
+    let reply = test.load("/works/1", Order::User);
+    test.core.rest(true);
+    assert!(test.core.is_quiet());
+    test.run_until(START + DAY);
+    assert!(test.times().is_empty());
+    test.core.rest(false);
+    test.run_until(START + 2 * DAY);
+    assert_eq!(test.paths(), ["/works/1"]);
+    assert!(reply.try_recv().unwrap().is_ok());
+}
+
+#[test]
 fn the_day_has_a_limit_that_survives_a_restart() {
     let mut t = Test::new();
     for n in 0..9 {

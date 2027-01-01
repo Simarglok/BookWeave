@@ -607,6 +607,10 @@ fn it_runs_on_its_own() {
             Ok(receiver)
         }
         fn withdraw(&self, _: &Request) {}
+        fn rest(&self, _: bool) {}
+        fn is_quiet(&self) -> bool {
+            true
+        }
         fn state(&self) -> State {
             State::Free
         }
@@ -626,6 +630,83 @@ fn it_runs_on_its_own() {
     drop(follower);
     t.open();
     assert_eq!(ids(&t, "1"), ["11", "12"]);
+}
+
+/// Before an end of the program: what is on its way is saved, and nothing new
+/// is asked for.
+#[test]
+fn a_rest_waits_for_the_page_on_its_way() {
+    /// The page comes when the test says so.
+    #[derive(Clone, Default)]
+    struct Late(Arc<Mutex<Inside>>);
+    #[derive(Default)]
+    struct Inside {
+        resting: bool,
+        asked: Vec<(Request, std::sync::mpsc::Sender<Reply>)>,
+    }
+    impl Pages for Late {
+        fn load(&self, request: Request, _: Order) -> Result<Receiver<Reply>, NotAllowed> {
+            let (sender, receiver) = std::sync::mpsc::channel();
+            let mut inside = self.0.lock().unwrap();
+            if !inside.resting {
+                inside.asked.push((request, sender));
+            }
+            Ok(receiver)
+        }
+        fn withdraw(&self, _: &Request) {}
+        fn state(&self) -> State {
+            State::Free
+        }
+        fn rest(&self, on: bool) {
+            self.0.lock().unwrap().resting = on;
+        }
+        fn is_quiet(&self) -> bool {
+            self.0.lock().unwrap().asked.is_empty()
+        }
+    }
+    fn until(what: &str, done: impl Fn() -> bool) {
+        let end = std::time::Instant::now() + Duration::from_secs(20);
+        while !done() {
+            assert!(std::time::Instant::now() < end, "{what}");
+            std::thread::sleep(Duration::from_millis(10));
+        }
+    }
+    let mut t = Test::new();
+    t.put("1", two());
+    t.close();
+    let library = Arc::new(Mutex::new(Library::open(&t.folder).unwrap()));
+    let late = Late::default();
+    let pages = Box::new(late.clone());
+    let follower = Follower::run(library, pages, Box::new(SystemClock)).unwrap();
+    follower
+        .follow_link("https://archiveofourown.org/works/1", Lang::Ru)
+        .unwrap();
+    until("the request", || !late.is_quiet());
+
+    follower.rest(true);
+    for _ in 0..20 {
+        assert!(!follower.is_settled());
+        std::thread::sleep(Duration::from_millis(5));
+    }
+    // As in the queue: first the answer, and only then it is quiet.
+    let (request, sender) = late.0.lock().unwrap().asked[0].clone();
+    let (status, headers, body) = (t.world.site)("/works/1?view_full_work=true").unwrap();
+    let answer = crate::sites::Answer {
+        url: request.url().clone(),
+        status,
+        headers,
+        body: body.into(),
+    };
+    sender.send(Ok(Arc::new(answer))).unwrap();
+    late.0.lock().unwrap().asked.clear();
+    until("the rest", || follower.is_settled());
+    assert!(follower.work("ao3", "1").unwrap().unwrap().saved);
+
+    follower.load("ao3", "1", Lang::Ru).unwrap();
+    until("a step", || follower.is_settled());
+    assert!(late.is_quiet());
+    follower.rest(false);
+    assert!(!follower.is_settled());
 }
 
 /// Nothing of the work is there, and nothing comes back.

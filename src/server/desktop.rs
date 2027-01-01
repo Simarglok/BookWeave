@@ -29,7 +29,7 @@ type Files = HashMap<(String, String), PathBuf>;
 pub struct Desktop {
     /// The system's folder for downloads.
     downloads: Option<PathBuf>,
-    act: Box<dyn Fn(Wish) + Send + Sync>,
+    pub(super) act: Box<dyn Fn(Wish) + Send + Sync>,
     /// Where the books of this run were saved last, by site and ID.
     saved: Mutex<Files>,
 }
@@ -40,6 +40,10 @@ pub enum Wish {
     Window,
     /// Show this file in the Finder or the File Explorer.
     Show(PathBuf),
+    /// Tell that there is a newer version, with this label.
+    Newer(String),
+    /// End the program: the new one waits for that.
+    End,
 }
 
 impl Desktop {
@@ -63,7 +67,7 @@ pub fn routes() -> Router<Arc<Shared>> {
         .route("/api/works/{site}/{id}/show", post(show))
 }
 
-fn desktop(shared: &Shared) -> Result<&Desktop, Problem> {
+pub(super) fn desktop(shared: &Shared) -> Result<&Desktop, Problem> {
     shared.desktop.get().ok_or_else(|| {
         Problem::new(
             StatusCode::NOT_FOUND,

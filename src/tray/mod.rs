@@ -21,6 +21,7 @@ mod window;
 
 use crate::say;
 use bookweave::book::Lang;
+use bookweave::update::release;
 use bookweave::{server, store};
 use place::Kept;
 use std::panic::{catch_unwind, AssertUnwindSafe};
@@ -67,11 +68,22 @@ enum Event {
     Zoom(i8),
     #[cfg(target_os = "macos")]
     Help,
+    /// There is a newer version, with this label.
+    Newer(String),
+    /// The new version starts as soon as this program has ended.
+    Replaced,
     /// "Start with the computer" was pressed.
     Startup,
     /// The user has read that only the settings of the system can help.
     Settings,
     Quit,
+}
+
+/// Started by the version before, which has just been replaced.
+#[cfg(target_os = "windows")]
+pub fn run_after_update() -> ExitCode {
+    bookweave::update::after_update();
+    run()
 }
 
 pub fn run() -> ExitCode {
@@ -215,6 +227,17 @@ impl Program {
                 }
             }
             Event::Settings => startup::open_settings(),
+            Event::Newer(label) => {
+                if let Some(shown) = &mut self.shown {
+                    // Without it there is still the button in the window.
+                    let _ = shown.tell_newer(newer_name(self.lang, &label));
+                }
+            }
+            Event::Replaced => {
+                self.keep();
+                system::let_others_to_front();
+                return false;
+            }
             Event::Running(at) => {
                 if self.wanted {
                     // Only the program the user has just started may give this away.
@@ -311,11 +334,13 @@ fn serve(lang: Lang, proxy: &EventLoopProxy<Event>) -> std::io::Result<()> {
                         let _ = proxy.send_event(match wish {
                             server::Wish::Window => Event::Open,
                             server::Wish::Show(file) => Event::Show(file),
+                            server::Wish::Newer(label) => Event::Newer(label),
+                            server::Wish::End => Event::Replaced,
                         });
                     };
                     let desktop = server::Desktop::new(system::downloads(), act);
                     tell(Event::Ready(server.address()));
-                    server.with(desktop).run()?;
+                    server.with(desktop).with_updates()?.run()?;
                 }
             }
             Ok(())
@@ -350,15 +375,38 @@ struct Shown {
     _icon: TrayIcon,
     #[cfg(target_os = "macos")]
     _menus: Menu,
+    menu: Menu,
     startup: CheckMenuItem,
+    /// In the menu once there is a newer version. It opens the window, where
+    /// the button is: a page that is busy can say so there.
+    newer: MenuItem,
+    has_newer: bool,
+}
+
+impl Shown {
+    fn tell_newer(&mut self, text: String) -> Result<(), tray_icon::menu::Error> {
+        self.newer.set_text(text);
+        if !std::mem::replace(&mut self.has_newer, true) {
+            self.menu.insert(&self.newer, 0)?;
+        }
+        Ok(())
+    }
+}
+
+fn newer_name(lang: Lang, label: &str) -> String {
+    format!(
+        "{} {label}…",
+        say(lang, "Есть новая версия", "New version available:")
+    )
 }
 
 fn show(lang: Lang, proxy: &EventLoopProxy<Event>) -> Result<Shown, Box<dyn std::error::Error>> {
     let version = format!(
         "{} {}",
         say(lang, "Версия", "Version"),
-        env!("CARGO_PKG_VERSION")
+        release::label(env!("CARGO_PKG_VERSION"))
     );
+    let newer = MenuItem::new("", true, None);
     let open = MenuItem::new(open_name(lang), true, None);
     let version = MenuItem::new(version, false, None);
     let startup = startup::entry(lang);
@@ -375,6 +423,7 @@ fn show(lang: Lang, proxy: &EventLoopProxy<Event>) -> Result<Shown, Box<dyn std:
     let more = vec![];
     let entries: Vec<(MenuId, Event)> = [
         (open.id().clone(), Event::Open),
+        (newer.id().clone(), Event::Open),
         (startup.id().clone(), Event::Startup),
         (quit.id().clone(), Event::Quit),
     ]
@@ -389,12 +438,15 @@ fn show(lang: Lang, proxy: &EventLoopProxy<Event>) -> Result<Shown, Box<dyn std:
     })));
     let icon = TrayIconBuilder::new()
         .with_tooltip("BookWeave")
-        .with_menu(Box::new(menu));
+        .with_menu(Box::new(menu.clone()));
     Ok(Shown {
         _icon: system::draw(icon)?.build()?,
         #[cfg(target_os = "macos")]
         _menus,
+        menu,
         startup,
+        newer,
+        has_newer: false,
     })
 }
 

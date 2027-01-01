@@ -6,4 +6,5 @@ pub mod follow;
 pub mod server;
 pub mod sites;
 pub mod store;
+pub mod update;
 pub mod work;
