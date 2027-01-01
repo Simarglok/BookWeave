@@ -244,6 +244,9 @@ ul.card {
 .notice ul {
   padding-left: 20px;
 }
+.notice p:has(> button) {
+  margin-top: 10px;
+}
 .notice > button {
   background: none;
   border-color: transparent;
