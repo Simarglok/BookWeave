@@ -1,5 +1,5 @@
 //! Pictures from other sites: the covers that authors put at the beginning of
-//! a work (`covers.rs`).
+//! a work, and the pictures in its text (`loader.rs`).
 //!
 //! An author's page names the address, so nothing here trusts it. `address.rs`
 //! says what may be asked, also after a redirect and after the name was looked
@@ -11,7 +11,7 @@
 //! business of their queue (`src/sites/`).
 
 mod address;
-pub mod covers;
+pub mod loader;
 pub mod still;
 #[cfg(test)]
 mod tests;

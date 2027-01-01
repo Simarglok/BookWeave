@@ -176,30 +176,34 @@ function notifications(t, state, openSettings) {
 
 const mac = navigator.platform.startsWith("Mac");
 
-/** The chosen language, "" for the system's, and whether to load works for
- * adults. `adult` is null when the server did not say what is set. */
-export function askSettings(t, { language, adult, notify, openSettings }) {
+/** The chosen language, "" for the system's, whether to load pictures and works
+ * for adults. `adult` and `pictures` are null when the server did not say what is set. */
+export function askSettings(t, { language, adult, notify, pictures, openSettings }) {
   const languages = [
     ["", t.systemLanguage, ""],
     ["ru", "Русский", "ru"],
     ["en", "English", "en"],
   ].map(([value, text, lang]) => el("option", { value, lang, selected: value === language }, text));
-  const content = [
-    el("label", { className: "field" }, t.language, el("select", { name: "language" }, ...languages)),
-    notifications(t, notify, openSettings),
-    adult === null
+  const tick = (name, checked, text, more) =>
+    checked === null
       ? null
       : el(
           "label",
           { className: "choice" },
-          el("input", { type: "checkbox", name: "adult", checked: adult }),
-          el("span", {}, t.adult, el("span", { className: "begins" }, t.adultWhat.join(" "))),
-        ),
+          el("input", { type: "checkbox", name, checked }),
+          el("span", {}, text, el("span", { className: "begins" }, more)),
+        );
+  const content = [
+    el("label", { className: "field" }, t.language, el("select", { name: "language" }, ...languages)),
+    notifications(t, notify, openSettings),
+    tick("pictures", pictures, t.pictures.load, t.pictures.what),
+    tick("adult", adult, t.adult, t.adultWhat.join(" ")),
   ].filter(Boolean);
   const buttons = [cancel(t.cancel), el("button", { type: "submit", className: "primary" }, t.save)];
   return ask(t.settings, content, buttons, (form) => ({
     language: form.elements.language.value,
     adult: adult === null ? null : form.elements.adult.checked,
+    pictures: form.elements.pictures?.checked ?? null,
     notify: form.elements.notifications?.checked ?? null,
   }));
 }

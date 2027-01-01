@@ -4,7 +4,7 @@
 //! BookWeave kept this, the news begin with the next saving.
 
 use super::works::to_ms;
-use super::{covers, saved_file, Changes, Error, Library};
+use super::{covers, illustrations, saved_file, Changes, Error, Library};
 use rusqlite::{params, Connection};
 use std::time::SystemTime;
 
@@ -99,7 +99,9 @@ impl Library {
             let sql = "DELETE FROM news WHERE chapter IN (SELECT c.key FROM chapters c
                 JOIN works w ON w.key = c.work WHERE w.site = ?1 AND w.id = ?2)";
             let chapters = change.execute(sql, [site, id])? > 0;
-            if covers::downloaded(&change, site, id)? || chapters {
+            let cover = covers::downloaded(&change, site, id)?;
+            let pictures = illustrations::downloaded(&change, site, id)?;
+            if cover || pictures || chapters {
                 saved_file::forget(&change, site, id)?;
             }
         }

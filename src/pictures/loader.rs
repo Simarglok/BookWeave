@@ -1,14 +1,16 @@
-//! Loads the pictures that stand at the beginning of the saved works, one at a
-//! time with a pause, each once. `src/store/covers.rs` keeps which ones and
-//! what has become of them.
+//! Loads the pictures of the saved works, one at a time with a pause, each once:
+//! those on offer as covers and those in the text. `src/store/loading.rs` keeps
+//! which ones and what has become of them.
 //!
-//! The book never waits for this: it is there with its drawn cover, and the
-//! reader is asked when the picture has come.
+//! The book never waits for this: it is there with its drawn cover and links in
+//! place of the pictures. The reader is asked when a picture for the cover has
+//! come, and when those of the text have come, the book is built anew here.
 
 use super::{still, Trouble, Web};
 use crate::book::{fits_cover, COVER};
 use crate::store::{Error, Library};
 use std::io;
+use std::panic::{catch_unwind, AssertUnwindSafe};
 use std::sync::{Arc, Mutex, PoisonError, Weak};
 use std::time::{Duration, SystemTime};
 
@@ -30,6 +32,8 @@ const LONGEST: Duration = Duration::from_secs(10 * 60);
 pub enum Next {
     /// A picture was asked for: look again after the pause.
     Pause,
+    /// No site was asked: go on at once.
+    Go,
     /// Nothing before this time, or before a work is saved.
     Wait(Duration),
     /// The library is closed.
@@ -46,6 +50,7 @@ pub fn start(library: &Arc<Mutex<Library>>, web: Box<dyn Web>) -> io::Result<()>
     let work = move || loop {
         match step(&library, &*web, SystemTime::now()) {
             Next::Pause => std::thread::sleep(PAUSE),
+            Next::Go => {}
             Next::Wait(time) => bell.wait(time),
             Next::End => return,
         }
@@ -54,8 +59,12 @@ pub fn start(library: &Arc<Mutex<Library>>, web: Box<dyn Web>) -> io::Result<()>
     thread.spawn(work).map(|_| ())
 }
 
-/// Loads the next picture, if one is due. The library is free meanwhile.
+/// Builds the book that is next for it, or loads the next picture, if one is
+/// due. The library is free meanwhile.
 pub fn step(library: &Weak<Mutex<Library>>, web: &dyn Web, now: SystemTime) -> Next {
+    if illustrate(library, now) {
+        return Next::Go;
+    }
     let wanted = {
         let Some(library) = library.upgrade() else {
             return Next::End;
@@ -83,19 +92,27 @@ pub fn step(library: &Weak<Mutex<Library>>, web: &dyn Web, now: SystemTime) -> N
         // Not at once again and again.
         change(&mut library).err().map(|_| Next::Wait(LONGEST))
     };
-    let result = match web.load(&wanted.address) {
+    let loaded = match &wanted.kept {
+        Some(file) => Ok(file.clone()),
+        None => web.load(&wanted.address),
+    };
+    let result = match loaded {
         Ok(data) => {
             // Should a picture ever bring down the whole program, the next
             // start must not begin with the same one.
             if let Some(next) = keep(&|l| l.picture_came(&wanted, later(Duration::ZERO))) {
                 return next;
             }
-            cover(&data)
+            read(&data).map(|(file, is_cover)| {
+                // Written by us before: it does not get worse a second time.
+                let file = if wanted.kept.is_some() { data } else { file };
+                (file, is_cover)
+            })
         }
         Err(trouble) => Err(trouble),
     };
     let kept = keep(&|library| match &result {
-        Ok(picture) => library.keep_picture(&wanted, picture),
+        Ok((picture, is_cover)) => library.keep_picture(&wanted, picture, *is_cover),
         Err(trouble) => {
             let again = trouble.again.and_then(later);
             library.no_picture(&wanted, again)?;
@@ -112,15 +129,35 @@ pub fn step(library: &Weak<Mutex<Library>>, web: &dyn Web, now: SystemTime) -> N
             library.leave_alone(&wanted, until, now)
         }
     });
-    kept.unwrap_or(Next::Pause)
+    kept.unwrap_or(match wanted.kept {
+        Some(_) => Next::Go,
+        None => Next::Pause,
+    })
 }
 
-/// The file as it is kept, if the picture can be a cover.
-fn cover(data: &[u8]) -> Result<Vec<u8>, Trouble> {
-    let none = || Trouble::lasting("no picture for a cover");
-    let picture = still::read(data, COVER.0, COVER.1).ok_or_else(none)?;
-    if !fits_cover(picture.width(), picture.height()) {
-        return Err(none());
+/// Builds the next book that lacks pictures which have come. False when there
+/// is none. One that fails has its turn again later.
+fn illustrate(library: &Weak<Mutex<Library>>, now: SystemTime) -> bool {
+    let draft = library.upgrade().and_then(|library| {
+        let mut library = library.lock().unwrap_or_else(PoisonError::into_inner);
+        library.next_illustrated(now).ok().flatten()
+    });
+    let Some(draft) = draft else {
+        return false;
+    };
+    let epub = catch_unwind(AssertUnwindSafe(|| draft.build()));
+    if let (Ok(Ok(epub)), Some(library)) = (epub, library.upgrade()) {
+        let library = library.lock().unwrap_or_else(PoisonError::into_inner);
+        let _ = library.put_illustrated(&draft, &epub, now);
     }
-    still::jpeg(&picture).ok_or_else(none)
+    true
+}
+
+/// The file as it is kept, and whether the picture can be a cover. A picture in
+/// the text needs no more points than one.
+fn read(data: &[u8]) -> Result<(Vec<u8>, bool), Trouble> {
+    let none = || Trouble::lasting("no picture, or too large");
+    let picture = still::read(data, COVER.0, COVER.1).ok_or_else(none)?;
+    let is_cover = fits_cover(picture.width(), picture.height());
+    Ok((still::jpeg(&picture).ok_or_else(none)?, is_cover))
 }

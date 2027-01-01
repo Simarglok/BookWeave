@@ -1,6 +1,8 @@
 //! Saving and loading works.
 
-use super::{covers, follow, news, remove, waiting, CoverState};
+use super::{
+    covers, follow, illustrations, loading, news, remove, waiting, CoverState, Illustrated,
+};
 use super::{Error, Follow, Library, Loaded, News, Outline, OutlineChapter};
 use crate::book;
 use crate::chapters::name;
@@ -88,6 +90,8 @@ pub struct Listed {
     pub news: News,
     /// Whether the author offers pictures for it.
     pub cover: CoverState,
+    /// How it stands with the pictures of the text.
+    pub pictures: Illustrated,
 }
 
 impl Library {
@@ -246,6 +250,7 @@ impl Library {
                 removed: row.get::<_, u32>(8)? as usize,
                 news: news::of(&read, row.get(0)?)?,
                 cover: covers::state(&read, row.get(0)?)?,
+                pictures: illustrations::state(&read, row.get(0)?)?,
             });
         }
         Ok(works)
@@ -349,6 +354,8 @@ pub(super) fn write(db: &Connection, work: &Work, now: i64) -> Result<Changes, E
     }
     news::note(db, &changes)?;
     covers::find(db, key, now)?;
+    illustrations::find(db, key, now)?;
+    loading::nobody_waits(db, now)?;
     Ok(changes)
 }
 
@@ -525,7 +532,7 @@ fn write_details(db: &Connection, work: &Work, now: i64) -> Result<(i64, bool), 
 }
 
 /// The work without lists, series and chapters.
-fn details(
+pub(super) fn details(
     db: &Connection,
     site: &str,
     id: &str,
@@ -557,7 +564,7 @@ fn details(
     Ok(Some((key, work, saved)))
 }
 
-fn chapters(db: &Connection, work: i64) -> Result<Vec<SavedChapter>, Error> {
+pub(super) fn chapters(db: &Connection, work: i64) -> Result<Vec<SavedChapter>, Error> {
     let sql = "SELECT key, site_id, own_id, title, summary, notes, body, end_notes, saved_at,
             removed_at
         FROM chapters WHERE work = ?1 ORDER BY position, key";

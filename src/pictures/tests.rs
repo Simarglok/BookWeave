@@ -2,7 +2,7 @@
 //! which only the relaxed rules of a test let through.
 
 use super::address::{allowed, is_near, is_outside, of_page, Outside};
-use super::covers::{step, Next};
+use super::loader::{step, Next};
 use super::web::{ask, config, follow};
 use super::*;
 use crate::store::{Library, Offer};
@@ -368,8 +368,13 @@ fn each_picture_is_loaded_once() {
     let _ = std::fs::remove_dir_all(&folder);
     let library = Arc::new(Mutex::new(Library::open(&folder).unwrap()));
     let (web, weak) = (Arc::new(Invented::default()), Arc::downgrade(&library));
+    // The busy site is another one.
+    let at = |name: &str| {
+        let host = if name.starts_with("busy") { "q" } else { "p" };
+        format!("http://{host}.example/{name}")
+    };
     let images = ["wide.pnj", "line.png", "gone.png", "page.jpg", "busy.png"]
-        .map(|name| format!("<img src=\"http://p.example/{name}\">"));
+        .map(|name| format!("<img src=\"{}\">", at(name)));
     let work = Work {
         site: "ao3".into(),
         id: "7".into(),
@@ -399,24 +404,85 @@ fn each_picture_is_loaded_once() {
     assert_eq!(covers.pictures.len(), 1);
     assert_eq!(web.asked.lock().unwrap().len(), 5);
 
-    // Only the busy one again, three times more.
+    // After an update those that gave no picture once more, but not at once.
+    // Then only the busy one.
     let hours = |n: u64| now + Duration::from_secs(n * 60 * 60);
     let wait = Duration::from_secs(600);
     library.lock().unwrap().save(&work, now).unwrap();
     for (early, due) in [(0, 1), (24, 25), (192, 193)] {
         assert_eq!(step(&weak, &web, hours(early)), Next::Wait(wait));
         assert_eq!(step(&weak, &web, hours(due)), Next::Pause);
+        if due == 1 {
+            assert_eq!(step(&weak, &web, hours(due)), Next::Pause);
+            assert_eq!(step(&weak, &web, hours(due)), Next::Pause);
+        }
     }
     assert_eq!(step(&weak, &web, hours(9999)), Next::Wait(wait));
     let asked = web.asked.lock().unwrap()[5..].to_vec();
-    assert_eq!(asked, vec!["http://p.example/busy.png"; 3]);
+    let names = ["busy.png", "gone.png", "page.jpg", "busy.png", "busy.png"];
+    assert_eq!(asked, names.map(at));
     // After its last attempt too, the site is left alone for other works.
     let mut other = work.clone();
     other.id = "8".into();
+    other.chapters[0].body = format!("<img src=\"{}\">Text", at("busy.png"));
     library.lock().unwrap().save(&other, hours(194)).unwrap();
     assert_eq!(step(&weak, &web, hours(194)), Next::Wait(wait));
     assert_eq!(step(&weak, &web, hours(193 + 168)), Next::Pause);
     drop(library);
     assert_eq!(step(&weak, &web, SystemTime::now()), Next::End);
+    let _ = std::fs::remove_dir_all(&folder);
+}
+
+/// From the page of a site to the book, with one request for each address.
+#[test]
+fn the_pictures_of_the_text_come_into_the_book() {
+    let name = format!("bookweave-illustrations-{}", std::process::id());
+    let folder = std::env::temp_dir().join(name);
+    let _ = std::fs::remove_dir_all(&folder);
+    let library = Arc::new(Mutex::new(Library::open(&folder).unwrap()));
+    let (web, weak) = (Arc::new(Invented::default()), Arc::downgrade(&library));
+    let image = |name: &str| format!("<img src=\"http://p.example/{name}\">");
+    let chapter = |id: &str, body: String| Chapter {
+        site_id: Some(id.into()),
+        body,
+        ..Chapter::default()
+    };
+    let (wide, line) = (image("wide.pnj"), image("line.png"));
+    let work = Work {
+        site: "ao3".into(),
+        id: "7".into(),
+        link: "https://site.example/works/7".into(),
+        title: "The Lamp".into(),
+        chapters: vec![
+            chapter("1", format!("{wide}One")),
+            chapter("2", format!("Two{line}Three{line}{}", image("gone.png"))),
+        ],
+        ..Work::default()
+    };
+    let now = UNIX_EPOCH + Duration::from_secs(1_798_329_600);
+    let listed = || {
+        let library = library.lock().unwrap();
+        library.listed_work("ao3", "7").unwrap().unwrap()
+    };
+    library.lock().unwrap().save(&work, now).unwrap();
+    let lang = crate::book::Lang::En;
+    let build = || library.lock().unwrap().build_book("ao3", "7", lang);
+    build().unwrap();
+    for _ in 0..3 {
+        assert_eq!(step(&weak, &web, now), Next::Pause);
+    }
+    assert_eq!(listed().cover.offer, Offer::Ask);
+    assert!(!listed().pictures.changed);
+    assert_eq!(step(&weak, &web, now), Next::Go);
+    assert!(matches!(step(&weak, &web, now), Next::Wait(_)));
+    assert_eq!(web.asked.lock().unwrap().len(), 3);
+    let now = listed();
+    assert!(now.pictures.changed && !now.pictures.loading);
+    assert_eq!(now.pictures.missing, 1);
+    let epub = library.lock().unwrap().read_book(&now).unwrap().unwrap().1;
+    let has = |name: &[u8]| epub.windows(name.len()).any(|w| w == name);
+    assert!(has(b"OEBPS/picture-1.jpg") && has(b"OEBPS/picture-2.jpg"));
+    assert!(!has(b"OEBPS/picture-3.jpg"));
+    drop(library);
     let _ = std::fs::remove_dir_all(&folder);
 }

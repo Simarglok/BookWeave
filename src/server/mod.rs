@@ -190,12 +190,13 @@ impl Server {
         self
     }
 
-    /// Loads the pictures that authors offer as covers, from now on. Only for
+    /// Loads the pictures of the authors, for covers and texts, from now on. Only for
     /// the program as the user starts it: this asks the sites they are on.
-    /// If that cannot start, the books keep their drawn covers.
+    /// If that cannot start, the books keep their drawn covers, and links in
+    /// place of the pictures.
     pub fn with_pictures(self) -> Self {
         let web = Box::new(pictures::Internet::new());
-        let _ = pictures::covers::start(&self.shared.library, web);
+        let _ = pictures::loader::start(&self.shared.library, web);
         self
     }
 

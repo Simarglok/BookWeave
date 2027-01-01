@@ -225,7 +225,7 @@ fn works_for_adults_wait_for_the_setting() {
     let client = Client::new(&t);
     assert_eq!(
         client.send("GET /api/settings", "").1,
-        json!({ "loads_adult": false, "notifications": null })
+        json!({ "loads_adult": false, "notifications": null, "pictures": true })
     );
     client.send("POST /api/links", LINK);
     t.run(HOUR);
@@ -240,7 +240,10 @@ fn works_for_adults_wait_for_the_setting() {
     let (status, answer) = client.send("POST /api/settings?adult=yes", "");
     assert_eq!(
         (status, answer),
-        (200, json!({ "loads_adult": true, "notifications": null }))
+        (
+            200,
+            json!({ "loads_adult": true, "notifications": null, "pictures": true })
+        )
     );
     t.run(HOUR);
     let list = client.list();

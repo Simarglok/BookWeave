@@ -19,6 +19,7 @@ mod tests;
 
 pub use check::{check, Contents};
 pub use cover::{fits as fits_cover, offered, Offered};
+pub use media::{addresses, Illustration};
 pub(crate) use package::timestamp;
 
 use crate::work::{Chapter, Work};
@@ -44,6 +45,9 @@ pub struct Options<'a> {
     /// A JPEG, PNG or GIF file. Only its first bytes are looked at. Without
     /// one BookWeave draws the cover (`cover::draw`).
     pub cover: Option<&'a [u8]>,
+    /// The pictures of the text that have been loaded. In place of the others
+    /// stand the description and a link.
+    pub illustrations: &'a [Illustration],
 }
 
 /// Why there is no book.
@@ -53,6 +57,8 @@ pub enum Error {
     Work(String),
     /// The cover is not a picture that books can have.
     Cover,
+    /// The same of a picture in the text.
+    Picture,
     /// More than fits into an EPUB.
     TooLarge,
     /// The finished file did not pass the check.
@@ -66,6 +72,8 @@ impl Error {
             (Error::Work(s), Lang::En) => format!("This work cannot become a book: {s}"),
             (Error::Cover, Lang::Ru) => "Обложка должна быть в формате JPEG, PNG или GIF.".into(),
             (Error::Cover, Lang::En) => "The cover has to be a JPEG, PNG or GIF file.".into(),
+            (Error::Picture, Lang::Ru) => "Картинка из текста повреждена.".into(),
+            (Error::Picture, Lang::En) => "A picture of the text is damaged.".into(),
             (Error::TooLarge, Lang::Ru) => "Работа слишком велика для одного EPUB.".into(),
             (Error::TooLarge, Lang::En) => "The work is too large for one EPUB.".into(),
             (Error::Damaged(s), Lang::Ru) => format!("Готовый EPUB не прошёл проверку: {s}"),
@@ -148,9 +156,22 @@ pub fn chapter_name(chapter: &Chapter) -> Option<String> {
 }
 
 /// What a reader sees of a chapter. Two texts with the same page differ only
-/// in what the book leaves out. None when nothing of the text is left to read.
+/// in what the book leaves out. Pictures are only named here, whether they are
+/// loaded or not: a picture that comes is no correction. None when nothing of the text is left to read.
 pub(crate) fn page(work: &Work, chapter: &Chapter) -> Option<String> {
-    pages::chapter(work, chapter, "", Lang::En, true)
+    let look = pages::Look {
+        lang: Lang::En,
+        copies: true,
+        files: &media::Files::new(),
+    };
+    pages::chapter(work, chapter, "", look)
+}
+
+/// The language a finished book was built in. None when it is damaged.
+pub(crate) fn language_of(book: &[u8]) -> Option<Lang> {
+    let first = check(book).ok()?.toc.into_iter().next()?.1;
+    let all = [Lang::Ru, Lang::En];
+    all.into_iter().find(|l| pages::about_title(*l) == first)
 }
 
 /// An ID as a file name for every system: other characters than small

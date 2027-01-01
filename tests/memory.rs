@@ -49,6 +49,7 @@ fn cost(body: String) -> (usize, usize) {
         lang: Lang::En,
         modified: UNIX_EPOCH,
         cover: None,
+        illustrations: &[],
     };
     let (held, asked) = (HELD.load(Relaxed), ASKED.load(Relaxed));
     PEAK.store(held, Relaxed);

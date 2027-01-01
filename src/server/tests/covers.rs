@@ -2,7 +2,7 @@
 
 use super::scenes::{element, Scenes};
 use super::*;
-use crate::pictures::covers::{step, Next};
+use crate::pictures::loader::{step, Next};
 use std::sync::Arc;
 
 fn picture(client: &Client, path: &str) -> (String, Vec<u8>) {
@@ -100,4 +100,30 @@ fn the_reader_chooses_a_cover() {
     // The first one stands no more in the work and is not the cover either.
     let list = client.send("GET /api/works/ao3/1/covers", "").1;
     assert_eq!(list["pictures"].as_array().unwrap().len(), 1);
+}
+
+/// Pictures of the text are no news, and the reader can do without them.
+#[test]
+fn pictures_of_the_text() {
+    let mut there = two();
+    there.chapters[1].2.push_str(&element("640x360-dusk"));
+    let t = Test::with(there);
+    let client = Client::new(&t);
+    let pictures = || client.list()["works"][0]["pictures"].clone();
+    let expected = |loading: bool, changed: bool| json!({ "loading": loading, "missing": 0, "left_out": 0, "changed": changed });
+    assert_eq!(pictures(), expected(true, false));
+    assert_eq!(client.send("POST /api/settings?pictures=x", "").0, 400);
+    let (status, answer) = client.send("POST /api/settings?pictures=no", "");
+    assert_eq!((status, &answer["pictures"]), (200, &json!(false)));
+    assert_eq!(pictures(), expected(false, false));
+    let library = Arc::downgrade(&t.parts().0);
+    let step = || step(&library, &Scenes, SystemTime::now());
+    assert!(matches!(step(), Next::Wait(_)));
+    client.send("POST /api/settings?pictures=yes", "");
+    assert_eq!((step(), step()), (Next::Pause, Next::Go));
+    let work = client.list()["works"][0].clone();
+    assert_eq!(work["pictures"], expected(false, true));
+    assert_eq!(work["book"]["state"], "ready");
+    assert_eq!(work["news"]["corrected"], json!([]));
+    assert_eq!(work["cover"]["changed"], false);
 }

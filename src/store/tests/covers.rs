@@ -26,8 +26,11 @@ fn load_all(library: &mut Library) -> Vec<String> {
     while let Some(wanted) = library.next_picture(day(1)).unwrap() {
         let name = wanted.address.rsplit('/').next().unwrap().to_string();
         let picture = jpeg(name.as_bytes()[0], 1280, 720);
-        library.keep_picture(&wanted, &picture).unwrap();
-        asked.push(name);
+        library.keep_picture(&wanted, &picture, true).unwrap();
+        // The one in the second chapter is no cover: see illustrations.rs.
+        if wanted.cover.is_some() {
+            asked.push(name);
+        }
     }
     asked
 }
@@ -200,7 +203,9 @@ fn a_late_picture_reaches_no_other_work() {
     library.remove("ao3", "7").unwrap();
     library.save(&with(&["b"]), day(1)).unwrap();
     library.picture_came(&wanted, None).unwrap();
-    library.keep_picture(&wanted, &jpeg(1, 400, 600)).unwrap();
+    library
+        .keep_picture(&wanted, &jpeg(1, 400, 600), true)
+        .unwrap();
     library.no_picture(&wanted, None).unwrap();
     assert_eq!(offered(&library), []);
     assert_eq!(load_all(&mut library), ["b"]);
@@ -212,12 +217,10 @@ fn what_came_too_late_to_be_seen_is_new() {
     let mut library = folder.open();
     library.save(&with(&["a", "b"]), day(0)).unwrap();
     let a = library.next_picture(day(1)).unwrap().unwrap();
-    library.keep_picture(&a, &jpeg(1, 400, 600)).unwrap();
-    library.saw_covers("ao3", "7", &[a.key]).unwrap();
+    library.keep_picture(&a, &jpeg(1, 400, 600), true).unwrap();
+    library.saw_covers("ao3", "7", &[a.cover.unwrap()]).unwrap();
     load_all(&mut library);
-    library
-        .choose_cover("ao3", "7", Some(a.key), day(1))
-        .unwrap();
+    library.choose_cover("ao3", "7", a.cover, day(1)).unwrap();
     assert_eq!(state(&library).offer, Offer::New);
     let expected = [("a".to_string(), false), ("b".to_string(), true)];
     assert_eq!(offered(&library), expected);
@@ -228,6 +231,7 @@ fn a_busy_site_is_left_alone_and_an_attempt_counts_before_its_end() {
     let folder = Folder::new();
     let mut library = folder.open();
     let mut work = with(&["a", "b"]);
+    work.chapters.truncate(1);
     let more = "<img src=\"https://q.example/c\">";
     work.chapters[0].body.insert_str(0, more);
     library.save(&work, day(0)).unwrap();
@@ -244,10 +248,11 @@ fn a_busy_site_is_left_alone_and_an_attempt_counts_before_its_end() {
     library.leave_alone(&a, day(3), day(1)).unwrap();
     assert!(!state(&library).loading);
     // Also for a work that is saved during the pause.
-    let other = Work {
+    let mut other = Work {
         id: "8".into(),
         ..with(&["d"])
     };
+    other.chapters.truncate(1);
     library.save(&other, day(1)).unwrap();
     let listed = library.listed_work("ao3", "8").unwrap().unwrap();
     assert!(!listed.cover.loading);

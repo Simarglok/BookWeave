@@ -2,6 +2,7 @@
 
 use super::clean::{web_address, Cleaner};
 use super::entities::escape;
+use super::media::Files;
 use super::Lang;
 use crate::work::{Chapter, Status, Work};
 use std::fmt::Write as _;
@@ -19,7 +20,23 @@ td,th{padding:.2em .5em;vertical-align:top}
 .text{margin:1.5em 0}
 .details p{margin:0 0 .4em}
 .media{font-style:italic}
+.picture{max-width:100%;max-height:95vh;height:auto;object-fit:contain}
 ";
+
+/// How the texts of a book are written.
+#[derive(Clone, Copy)]
+pub struct Look<'a> {
+    pub lang: Lang,
+    /// Whether formatting around blocks is copied into them.
+    pub copies: bool,
+    /// The pictures that are in the book.
+    pub files: &'a Files,
+}
+impl<'a> Look<'a> {
+    fn cleaner(self, work: &'a Work) -> Cleaner<'a> {
+        Cleaner::new(&work.link, self.lang, self.copies, self.files)
+    }
+}
 
 /// A word of BookWeave in the language of the user.
 pub fn word(lang: Lang, ru: &'static str, en: &'static str) -> &'static str {
@@ -68,14 +85,9 @@ pub fn page(work: &Work, title: &str, body: &str) -> String {
 /// The one exception is `copies`: when a book passes the limit in `package`,
 /// which only a book made to do harm does, all its chapters are written again
 /// without copies of formatting, so there a new chapter can change the others.
-pub fn chapter(
-    work: &Work,
-    chapter: &Chapter,
-    name: &str,
-    lang: Lang,
-    copies: bool,
-) -> Option<String> {
-    let [summary, notes, text, end_notes] = Cleaner::new(&work.link, lang, copies).page([
+pub fn chapter(work: &Work, chapter: &Chapter, name: &str, look: Look) -> Option<String> {
+    let lang = look.lang;
+    let [summary, notes, text, end_notes] = look.cleaner(work).page([
         &chapter.summary,
         &chapter.notes,
         &chapter.body,
@@ -122,8 +134,9 @@ pub fn end_notes_title(lang: Lang) -> &'static str {
 }
 
 /// The page after the last chapter. None when there is nothing to read on it.
-pub fn end_notes(work: &Work, lang: Lang, copies: bool) -> Option<String> {
-    let [notes] = Cleaner::new(&work.link, lang, copies).page([&work.end_notes]);
+pub fn end_notes(work: &Work, look: Look) -> Option<String> {
+    let lang = look.lang;
+    let [notes] = look.cleaner(work).page([&work.end_notes]);
     if notes.is_empty() {
         return None;
     }
@@ -140,7 +153,8 @@ pub fn about_title(lang: Lang) -> &'static str {
 
 /// The first page: the details of the work and the link to the original. Not
 /// a word about end notes, which may give the end away.
-pub fn about(work: &Work, lang: Lang, copies: bool) -> String {
+pub fn about(work: &Work, look: Look) -> String {
+    let lang = look.lang;
     let mut body = format!("<h1>{}</h1>\n", escape(&work.title));
     if !work.authors.is_empty() {
         let _ = writeln!(
@@ -196,8 +210,7 @@ pub fn about(work: &Work, lang: Lang, copies: bool) -> String {
         format!("<a href=\"{link}\">{link}</a>"),
     );
     body.push_str("</div>\n");
-    let [summary, notes] =
-        Cleaner::new(&work.link, lang, copies).page([&work.summary, &work.notes]);
+    let [summary, notes] = look.cleaner(work).page([&work.summary, &work.notes]);
     aside(&mut body, word(lang, "Описание", "Summary"), &summary);
     aside(&mut body, word(lang, "Примечания", "Notes"), &notes);
     page(work, &work.title, &body)

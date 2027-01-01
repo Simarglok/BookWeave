@@ -1,13 +1,13 @@
 //! The calls about the cover of a book: what the reader can choose from, how
 //! each looks, and the choice. The pictures themselves are loaded in the
-//! background (`src/pictures/covers.rs`); no call waits for them.
+//! background (`src/pictures/loader.rs`); no call waits for them.
 
 use super::api::{json_answer, known, with_library, work_answer, Answer, Of};
 use super::guard::{language, parameter};
 use super::problem::Problem;
 use super::Shared;
 use crate::book;
-use crate::store::{CoverState, Offer};
+use crate::store::{CoverState, Illustrated, Offer};
 use crate::work::Work;
 use axum::extract::rejection::PathRejection;
 use axum::extract::{Path, RawQuery, State};
@@ -39,6 +39,16 @@ pub fn cover_json(cover: &CoverState) -> Value {
         Offer::There => Some("there"),
     };
     json!({ "offer": offer, "loading": cover.loading, "changed": cover.changed })
+}
+
+/// "pictures" of a work in the list: those of its text.
+pub fn pictures_json(pictures: &Illustrated) -> Value {
+    json!({
+        "loading": pictures.loading,
+        "missing": pictures.missing,
+        "left_out": pictures.left_out,
+        "changed": pictures.changed,
+    })
 }
 
 fn no_cover() -> Problem {

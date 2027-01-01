@@ -82,6 +82,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         lang: Lang::Ru,
         modified: SystemTime::now(),
         cover: cover.as_deref(),
+        illustrations: &[],
     };
     std::fs::write(&output, build(&work, &options)?)?;
     println!("{}", output.to_string_lossy());

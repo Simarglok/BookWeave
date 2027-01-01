@@ -138,10 +138,13 @@ function lookAgain() {
   let wait = 60_000;
   // A picture for the cover comes in seconds, and the question waits for a quiet moment.
   const covers = Boolean(list?.works.some(({ cover }) => cover.loading || cover.offer === "ask"));
-  if (list && !covers && !all.some((f) => f.followed || f.wanted)) return;
+  // Then the book is built anew with the pictures of its text.
+  const pictures = Boolean(list?.works.some((work) => work.pictures.loading));
+  if (list && !covers && !pictures && !all.some((f) => f.followed || f.wanted)) return;
+  if (pictures) wait = 10_000;
   if (covers) wait = 5_000;
   if (list?.site.state === "free" && all.some((f) => f.wanted && !f.next)) wait = 5_000;
-  if (list?.site.until && !covers) {
+  if (list?.site.until && !covers && !pictures) {
     const rest = new Date(list.site.until) - Date.now() + 2_000;
     wait = Math.max(5_000, Math.min(wait, rest));
   }
@@ -393,7 +396,9 @@ function sayFile(work) {
 }
 
 /** Whether there is something that a file saved before lacks. */
-const changed = (work) => work.book.state === "outdated" || work.cover.changed || KINDS.some((k) => work.news[k].length);
+const changed = (work) => lacksMore(work) || work.pictures.changed;
+/** Something else than pictures of the text. */
+const lacksMore = (work) => work.book.state === "outdated" || work.cover.changed || KINDS.some((k) => work.news[k].length);
 
 /** Whether the program knows the file and it is still in its place. */
 const hasFile = (work) => Boolean(window.bookweaveWindow) && work.file === "there";
@@ -406,14 +411,16 @@ function fileOf(work) {
   if (!window.bookweaveWindow) {
     if (!handed.has(row)) return null;
     const old = changed(work) && handed.get(row) !== Date.parse(work.saved) / 1000;
-    return { text: old ? t.file.browserOld : t.file.browser, good: !old };
+    const lacks = lacksMore(work) ? t.file.browserOld : t.file.browserBare;
+    return { text: old ? lacks : t.file.browser, good: !old };
   }
   if (work.file === "gone") {
     const again = !["missing", "unreadable"].includes(work.book.state);
     return { text: again ? `${t.file.gone} ${t.file.again}` : t.file.gone };
   }
   const old = changed(work);
-  return work.file ? { text: old ? t.file.old : t.file.there, good: !old } : null;
+  const lacks = lacksMore(work) ? t.file.old : t.file.bare;
+  return work.file ? { text: old ? lacks : t.file.there, good: !old } : null;
 }
 
 function fileLine(work) {
@@ -562,12 +569,13 @@ function news(work) {
   // Every chapter is new: the book was never downloaded.
   const fresh = lists.added.length === work.chapters;
   const tags = fresh ? [t.newBook, ...counts({ ...lists, added: [] })] : counts(lists);
-  const cover = work.cover.changed && !fresh ? el("span", { className: "tag" }, t.coverChanged) : null;
-  if (!tags.length && cover) return el("p", { className: "quiet" }, cover);
+  const tag = (there, text) => (there && !fresh ? el("span", { className: "tag" }, text) : null);
+  const more = [tag(work.cover.changed, t.coverChanged), tag(work.pictures.changed, t.pictures.changed)].filter(Boolean);
+  if (!tags.length && more.length) return el("p", { className: "quiet tags" }, ...more);
   if (!tags.length) {
     // Beside "The book is not up to date" this would only confuse.
-    const more = found(work).length || work.follow.question || problemOf(work);
-    return t.states[work.book.state] || more ? null : el("p", { className: "muted quiet" }, t.noNews);
+    const other = found(work).length || work.follow.question || problemOf(work);
+    return t.states[work.book.state] || other ? null : el("p", { className: "muted quiet" }, t.noNews);
   }
   const details = el(
     "details",
@@ -575,7 +583,7 @@ function news(work) {
     el(
       "summary",
       { "data-focus": `${key(work)} news` },
-      el("span", { className: "tags" }, ...tags.map((text) => el("span", { className: "tag" }, text)), cover),
+      el("span", { className: "tags" }, ...tags.map((text) => el("span", { className: "tag" }, text)), ...more),
     ),
     el(
       "div",
@@ -628,6 +636,12 @@ function button(work, action, text, { look = "", off = false } = {}) {
 }
 
 const muted = (text) => el("p", { className: "muted" }, text);
+
+/** The pictures of the text that are not in the book, and why. */
+function pictures({ pictures: { loading, missing, left_out } }) {
+  const says = [loading && t.pictures.loading, missing && t.pictures.missing(missing), left_out && t.pictures.leftOut(left_out)];
+  return says.filter(Boolean).map(muted);
+}
 
 /** What the site has and the book does not. */
 function found(work) {
@@ -769,6 +783,7 @@ function row(work) {
           // For the others the words above say it all.
           state === "unreadable" ? el("p", { className: "muted" }, message) : null,
         ),
+      ...pictures(work),
       onSite(work),
       following(work),
       // On a line of its own, away from what is pressed often.
@@ -886,14 +901,15 @@ addEventListener("drop", (event) => {
 byId("settings").onclick = async () => {
   let adult = null;
   let notify = null;
+  let pictures = null;
   try {
-    ({ loads_adult: adult, notifications: notify } = await whole((await call("/api/settings")).json()));
+    ({ loads_adult: adult, notifications: notify, pictures } = await whole((await call("/api/settings")).json()));
   } catch {
     // The language can be chosen all the same.
   }
   const before = chosenLanguage();
   const openSettings = () => call("/api/notifications/settings", [], { method: "POST" }).catch((error) => tell(error.message, { warn: true }));
-  const chosen = await askSettings(t, { language: before, adult, notify, openSettings });
+  const chosen = await askSettings(t, { language: before, adult, notify, pictures, openSettings });
   if (!chosen) return;
   clear();
   if (chosen.language !== before) {
@@ -906,11 +922,15 @@ byId("settings").onclick = async () => {
   // On, but macOS has not asked yet: saving brings its question.
   const asks = chosen.notify && notify?.system === "unasked";
   const turned = notify && chosen.notify !== null && (chosen.notify !== notify.on || asks);
-  if (chosen.adult !== adult || turned) leaveHelp();
+  if (chosen.adult !== adult || chosen.pictures !== pictures || turned) leaveHelp();
   try {
     if (turned) {
       await call("/api/settings", [["notifications", chosen.notify ? "yes" : "no"]], { method: "POST" });
       tell(asks ? t.notifyAsks : chosen.notify ? t.notifyOn : t.notifyOff);
+    }
+    if (chosen.pictures !== pictures) {
+      await call("/api/settings", [["pictures", chosen.pictures ? "yes" : "no"]], { method: "POST" });
+      tell(chosen.pictures ? t.pictures.on : t.pictures.off);
     }
     if (chosen.adult !== adult) await setAdult(chosen.adult);
   } catch (error) {

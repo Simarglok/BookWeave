@@ -1,8 +1,9 @@
 //! Where the reader has the book: the file the program saved last for a work,
 //! in the folder for downloads. Only its path is kept. Whether the book has
 //! changed since is told by the news ([`super::News`]): saving the file empties
-//! them, and what comes later is not in it. So only chapters count, and
-//! a cover the reader has chosen ([`super::CoverState`]): a new
+//! them, and what comes later is not in it. So only chapters count, a cover the
+//! reader has chosen ([`super::CoverState`]), and pictures that have come into
+//! the text ([`super::Illustrated`]), which are no news otherwise: a new
 //! status or summary alone makes no file old, as the list calls it no change.
 
 use super::{Error, Library};

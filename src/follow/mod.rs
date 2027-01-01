@@ -446,6 +446,15 @@ impl Follower {
         Ok(self.core.library().notify(yes)?)
     }
 
+    /// Whether pictures are loaded from the sites they are on. At first yes.
+    pub fn loads_pictures(&self) -> Result<bool, Error> {
+        Ok(self.core.library().loads_pictures()?)
+    }
+
+    pub fn load_pictures(&self, yes: bool) -> Result<(), Error> {
+        Ok(self.core.library().load_pictures(yes)?)
+    }
+
     /// The language of the page, which notifications have too. None: no page
     /// has said it yet.
     pub fn language(&self) -> Result<Option<Lang>, Error> {
