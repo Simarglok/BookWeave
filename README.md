@@ -4,22 +4,28 @@
 
 [По-русски](#bookweave-на-русском) · [Install](#install) · [Build from source](#build-from-source) · [Instructions for agents](AGENTS.md)
 
-BookWeave is a macOS and Windows application for fiction that is published chapter by chapter. You follow a work, and BookWeave keeps one EPUB of it up to date: all chapters, a table of contents, a cover and full metadata.
+BookWeave is a macOS and Windows application for fiction that is published chapter by chapter. You follow a work, and BookWeave keeps one EPUB of it up to date: all chapters, a table of contents and full metadata.
 
-> **Status: early development.** There is no released version and no download yet. This page describes the plan for the first one. What works so far, [built from source](#build-from-source): an icon in the menu bar of macOS or beside the clock on Windows, and a window with your books. Add a work from the Archive of Our Own by its link or as a downloaded file, follow it, see what is new on the site and in the book, update by a button, download the EPUB. BookWeave also replaces itself with a newer version at the press of a button. How to use it, and answers to questions, are in the program itself, under "Help". Ficbook, Calibre, and following tags and series do not work yet. A Docker image is planned for later. Also planned for later is a browser extension that hands the open page of the Archive of Our Own over to BookWeave with one press.
+> **Status: the first beta.** You can [download it](https://github.com/Simarglok/BookWeave/releases) for a Mac with Apple silicon and for Windows; [how to install it](#install) is below.
+>
+> What works: an icon in the menu bar of macOS or beside the clock on Windows, and a window with your books. Add a work from the Archive of Our Own by its link or as a downloaded file, follow it, see what is new on the site and in the book, update by a button, download the EPUB, remove a work from the list. BookWeave also replaces itself with a newer version at the press of a button. How to use it, and answers to questions, are in the program itself, under "Help".
+>
+> What has not been tried: no person has loaded a work from the live site of the Archive of Our Own yet; this has been tested only without the site. If it fails, add the work as a downloaded file.
+>
+> What does not work yet: Ficbook, Calibre, following tags and series, notifications, covers and pictures in the books. Planned for later are a Docker image and a browser extension that hands the open page of the Archive of Our Own over to BookWeave with one press.
 
-## How it will work
+## How it works
 
-1. Add a link to a work on the Archive of Our Own or Ficbook. Following tags and series helps to find new works. For the Archive of Our Own you can also hand over a file you have downloaded yourself.
-2. BookWeave checks what you follow while the application is running and shows what has changed.
-3. Choose an update. BookWeave downloads the new and changed chapters and rebuilds the whole work as a single EPUB.
-4. Download the EPUB. If Calibre is connected, BookWeave adds the book or updates the file of the existing one.
+1. Add a link to a work on the Archive of Our Own, or a file you have downloaded there yourself. *Planned:* works from Ficbook, and following tags and series, which helps to find new works.
+2. BookWeave checks the works you follow while it is running and shows what has changed.
+3. Press "Update". BookWeave loads the work again, takes over the new and changed chapters and rebuilds the book as a single EPUB.
+4. Download the EPUB. *Planned:* if Calibre is connected, BookWeave adds the book or updates the file of the existing one.
 
 When chapter 13 comes out, your library still has one book, now with chapters 1–13. A new title does not create a duplicate, because the book is tied to the work's ID on the site.
 
 ## What goes into the EPUB
 
-- Title, authors, translator, language, summary, and the cover when there is one.
+- Title, authors, language and summary. There is no cover yet.
 - Fandoms, characters, relationships, tags, rating and warnings.
 - Series and number, completion status, number of chapters, date of the last update.
 - A link to the original and the work's ID on the site.
@@ -33,7 +39,7 @@ When chapter 13 comes out, your library still has one book, now with chapters 1�
 
 ## Install
 
-*There is nothing to download yet. These steps apply from the first beta on; its files will be on the [releases page](https://github.com/Simarglok/BookWeave/releases).*
+*The files are on the [releases page](https://github.com/Simarglok/BookWeave/releases), in the list "Assets" under the newest version.*
 
 BookWeave has no installer. The file for a Mac with Apple silicon (M1 or newer) is the disk image `…-macos-arm64.dmg`, the one for Windows on an Intel or AMD processor is `…-windows-x64.zip`. There is no package for Macs with an Intel processor.
 
@@ -88,22 +94,30 @@ cargo run --locked
 
 ## BookWeave на русском
 
-BookWeave – приложение для macOS и Windows, которое собирает книги, выходящие по главам. Вы подписываетесь на работу, а BookWeave поддерживает один актуальный EPUB: все главы, оглавление, обложка и метаданные.
+BookWeave – приложение для macOS и Windows, которое собирает книги, выходящие по главам. Вы подписываетесь на работу, а BookWeave поддерживает один актуальный EPUB: все главы, оглавление и метаданные.
 
-> **Проект в начале разработки.** Выпущенной версии пока нет, скачать её нельзя; ниже описан план первой. Пока работает [сборка из исходного кода](#build-from-source): значок в строке меню macOS или у часов Windows и окно с вашими книгами. С параметром `--no-icon`, а на Linux всегда, программа работает в терминале. Уже можно добавить работу с Archive of Our Own по ссылке или скачанным файлом, отслеживать её, видеть, что нового на сайте и в книге, обновлять кнопкой и скачивать EPUB. Сам BookWeave тоже обновляется кнопкой, когда выходит новая версия. Инструкция и ответы на вопросы есть в самой программе: кнопка «Помощь». Если сайт занят, загрузка может длиться часами: окно можно закрыть, но программа должна работать. Работы для взрослых загружаются только после разрешения в настройках, работы для зарегистрированных пользователей добавляются только файлом. Ficbook, Calibre и подписки на теги и серии пока не работают. Образ Docker планируется позже. Также позже планируется расширение для браузера, которое одним нажатием передаёт в BookWeave открытую страницу Archive of Our Own.
+> **Вышла первая бета-версия.** Её можно [скачать](https://github.com/Simarglok/BookWeave/releases) для Mac с процессором Apple и для Windows; [как установить](#установка) – ниже.
+>
+> Что работает: значок в строке меню macOS или у часов Windows и окно с вашими книгами. Можно добавить работу с Archive of Our Own по ссылке или скачанным файлом, отслеживать её, видеть, что нового на сайте и в книге, обновлять кнопкой, скачивать EPUB и убирать работу из списка. Сам BookWeave тоже обновляется кнопкой, когда выходит новая версия. Инструкция и ответы на вопросы есть в самой программе: кнопка «Помощь». Если сайт занят, загрузка может длиться часами: окно можно закрыть, но программа должна работать. Работы для взрослых загружаются только после разрешения в настройках, работы для зарегистрированных пользователей добавляются только файлом.
+>
+> Что не проверено: никто из людей ещё не загружал работы с настоящего сайта Archive of Our Own, проверки шли без обращения к сайту. Если она не получится, добавьте работу скачанным файлом.
+>
+> Что пока не работает: Ficbook, Calibre, подписки на теги и серии, уведомления, обложки и картинки в книгах. Позже планируются образ Docker и расширение для браузера, которое одним нажатием передаёт в BookWeave открытую страницу Archive of Our Own.
+>
+> Программу можно и [собрать из исходного кода](#build-from-source). С параметром `--no-icon`, а на Linux всегда, она работает в терминале.
 
-### Как это будет работать
+### Как это работает
 
-1. Добавьте ссылку на работу с Archive of Our Own или Ficbook. Подписки на теги и серии помогают находить новые работы. Для Archive of Our Own можно также передать файл, который вы скачали сами.
-2. BookWeave проверяет подписки, пока приложение запущено, и показывает, что изменилось.
-3. Выберите обновление. BookWeave загрузит новые и изменённые главы и пересоберёт всю работу в один EPUB.
-4. Скачайте EPUB. Если подключён Calibre, BookWeave добавит книгу или обновит файл в существующей записи.
+1. Добавьте ссылку на работу с Archive of Our Own или файл, который вы скачали там сами. *В планах:* работы с Ficbook и подписки на теги и серии, которые помогают находить новые работы.
+2. BookWeave проверяет работы, которые вы отслеживаете, пока приложение запущено, и показывает, что изменилось.
+3. Нажмите «Обновить». BookWeave загрузит работу заново, возьмёт из неё новые и изменённые главы и пересоберёт книгу в один EPUB.
+4. Скачайте EPUB. *В планах:* если подключён Calibre, BookWeave добавит книгу или обновит файл в существующей записи.
 
 После выхода 13-й главы в библиотеке остаётся одна книга с главами 1–13. Смена названия не создаёт дубликат: книга связана с идентификатором работы на площадке.
 
 ### Установка
 
-*Скачивать пока нечего. Эти шаги действуют начиная с первой бета-версии: её файлы появятся на [странице выпусков](https://github.com/Simarglok/BookWeave/releases).*
+*Файлы лежат на [странице выпусков](https://github.com/Simarglok/BookWeave/releases), в списке «Assets» под самой новой версией.*
 
 Установщика у BookWeave нет. Файл для Mac с процессором Apple (M1 и новее) – образ диска `…-macos-arm64.dmg`, для Windows на процессоре Intel или AMD – `…-windows-x64.zip`. Для Mac с процессором Intel пакета нет.
 
