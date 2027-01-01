@@ -98,7 +98,7 @@ impl Library {
             work: saved.work(),
             saved: saved.saved,
             cover: self.chosen_picture(site, id)?,
-            illustrations: illustrations::of(&self.db, key)?,
+            illustrations: self.illustrations(key)?,
             lang,
         }))
     }

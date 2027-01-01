@@ -6,8 +6,8 @@
 //! saved is ever deleted, unless the user removes the whole work (`remove.rs`).
 //!
 //! In the folder: `bookweave.db` (SQLite, see `schema.rs`), `bookweave.lock`,
-//! `backups/` (copies made before the database was brought up to date) and
-//! `books/`. The server adds `server.json`, see `src/server/running.rs`.
+//! `backups/` (copies made before the database was brought up to date),
+//! `pictures/` (see `picture_files.rs`) and `books/`. The server adds `server.json`, see `src/server/running.rs`.
 
 mod books;
 mod covers;
@@ -16,6 +16,7 @@ mod follow;
 mod illustrations;
 mod loading;
 mod news;
+mod picture_files;
 mod remove;
 mod saved_file;
 mod schema;
@@ -55,6 +56,11 @@ pub enum Error {
     },
     /// The file is not a database of BookWeave, or it holds something wrong.
     Damaged(String),
+    /// The disk is too full to bring the database up to date, or to make one.
+    NoRoom {
+        /// So much free room is enough.
+        megabytes: u64,
+    },
     /// The system does not say where the data of programs belong.
     NoFolder,
     /// The work lacks something or its chapters contradict the saved ones.
@@ -67,9 +73,27 @@ pub enum Error {
 }
 
 impl Error {
+    fn is_full_disk(&self) -> bool {
+        use io::ErrorKind::{QuotaExceeded, StorageFull};
+        match self {
+            Error::NoRoom { .. } => true,
+            Error::Database(e) => e.sqlite_error_code() == Some(rusqlite::ErrorCode::DiskFull),
+            Error::File(_, e) => matches!(e.kind(), StorageFull | QuotaExceeded),
+            _ => false,
+        }
+    }
+
     /// For the user. The detail after the colon is in English.
     pub fn message(&self, lang: Lang) -> String {
         let (ru, en) = match self {
+            Error::NoRoom { megabytes } => (
+                format!("На диске не хватает места, и BookWeave не может начать работу. Освободите место: нужно не меньше {megabytes} МБ. Потом откройте BookWeave снова. Ваши работы и книги на месте."),
+                format!("The disk is too full for BookWeave to start. Free some room: it needs at least {megabytes} MB. Then open BookWeave again. Your works and books are still there."),
+            ),
+            e if e.is_full_disk() => (
+                "На диске не хватает места. Освободите место и попробуйте ещё раз. То, что было сохранено раньше, на месте.".into(),
+                "The disk is full. Free some room and try again. What was saved before is still there.".into(),
+            ),
             Error::InUse => (
                 "BookWeave уже запущен и работает с этой папкой.".into(),
                 "BookWeave is already running and uses this folder.".into(),
@@ -174,6 +198,7 @@ impl Library {
         // Nor must pictures. Without them the books have their drawn covers.
         let _ = covers::find_in_old_works(&mut library.db);
         let _ = illustrations::find_in_old_works(&mut library.db);
+        let _ = library.note_lost_pictures();
         // First: a book of a removed work must not be put in place.
         let _ = library.clear_removed();
         // Books must not keep the program from starting: what cannot be put

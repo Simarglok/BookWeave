@@ -23,6 +23,7 @@ use crate::book::Lang;
 pub use place::{after_update, AFTER_UPDATE};
 use place::{Installed, Place};
 use release::Release;
+pub(crate) use sha256::sha256;
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::{Duration, SystemTime};
 use web::{GitHub, Trouble, Web};

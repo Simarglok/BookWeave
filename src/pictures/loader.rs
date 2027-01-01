@@ -112,7 +112,13 @@ pub fn step(library: &Weak<Mutex<Library>>, web: &dyn Web, now: SystemTime) -> N
         Err(trouble) => Err(trouble),
     };
     let kept = keep(&|library| match &result {
-        Ok((picture, is_cover)) => library.keep_picture(&wanted, picture, *is_cover),
+        Ok((picture, is_cover)) => {
+            let kept = library.keep_picture(&wanted, picture, *is_cover);
+            if kept.is_err() {
+                let _ = library.not_kept(&wanted, now + HOUR);
+            }
+            kept
+        }
         Err(trouble) => {
             let again = trouble.again.and_then(later);
             library.no_picture(&wanted, again, trouble.useless)?;
