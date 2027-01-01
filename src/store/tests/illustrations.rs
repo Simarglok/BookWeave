@@ -151,6 +151,32 @@ fn a_useless_file_is_not_loaded_again() {
     assert_eq!(next(&library, day(30)), None);
 }
 
+/// Room for more pictures does not bring the useless ones back.
+#[test]
+fn a_useless_file_is_not_one_too_many() {
+    let folder = Folder::new();
+    let mut library = folder.open();
+    library
+        .save(&with(&["gone-large", "a", "b", "c"]), day(0))
+        .unwrap();
+    let useless = next(&library, day(0)).unwrap();
+    library.no_picture(&useless, None, true).unwrap();
+    let big = vec![0; BYTES as usize / 2 + 1];
+    let a = next(&library, day(0)).unwrap();
+    library.keep_picture(&a, &big, false).unwrap();
+    // The last attempt for this one, and it is good.
+    let b = next(&library, day(0)).unwrap();
+    library.picture_came(&b, None).unwrap();
+    library.keep_picture(&b, &big, false).unwrap();
+    assert_eq!(next(&library, day(30)), None);
+    let now = state(&library);
+    assert_eq!((now.missing, now.left_out), (1, 2));
+    library
+        .save(&with(&["gone-large", "b", "c"]), day(1))
+        .unwrap();
+    assert_eq!(load_all(&mut library, day(30)), ["b", "c"]);
+}
+
 #[test]
 fn several_works_load_the_same_picture_once() {
     let folder = Folder::new();

@@ -163,9 +163,11 @@ pub(super) fn keep(db: &Connection, key: i64, picture: &[u8]) -> Result<(), Erro
     let Some((work, kept)) = row.optional()? else {
         return Ok(());
     };
+    // It was marked before the last attempt, in case that ended the program.
+    db.execute("UPDATE illustrations SET useless = 0 WHERE key = ?1", [key])?;
     if kept + picture.len() as i64 > BYTES {
         let sql = "UPDATE illustrations SET over = 1, due = NULL, fresh = 0
-            WHERE work = ?1 AND picture IS NULL";
+            WHERE work = ?1 AND picture IS NULL AND NOT useless";
         db.execute(sql, [work])?;
         return Ok(());
     }
