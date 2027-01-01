@@ -159,7 +159,7 @@ CREATE TABLE saved_files (
     "
 -- Pictures at the beginning of a work, offered as its cover, and the choice: covers.rs.
 CREATE TABLE pictures (
-    key INTEGER PRIMARY KEY,
+    key INTEGER PRIMARY KEY AUTOINCREMENT, -- never given out twice
     work INTEGER NOT NULL REFERENCES works (key),
     address TEXT NOT NULL,
     about TEXT NOT NULL, -- the author's description
@@ -167,6 +167,8 @@ CREATE TABLE pictures (
     picture BLOB, -- JPEG, written by BookWeave; NULL: not loaded
     tries INTEGER NOT NULL, -- attempts that failed
     due INTEGER, -- the next attempt not before; NULL: none
+    fresh INTEGER NOT NULL, -- 0 or 1: the first attempt is still to come
+    twin INTEGER, -- the key of the same picture at another address of this work
     seen INTEGER NOT NULL, -- 0 or 1: by the reader
     UNIQUE (work, address)
 ) STRICT;
@@ -174,6 +176,7 @@ CREATE TABLE covers (
     work INTEGER PRIMARY KEY REFERENCES works (key),
     picture INTEGER REFERENCES pictures (key), -- NULL: the drawn cover
     asked INTEGER NOT NULL, -- 0 or 1
+    bare INTEGER NOT NULL, -- 0 or 1: the book was built before books had covers
     changed INTEGER NOT NULL -- 0 or 1: since the last download
 ) STRICT;
 ",

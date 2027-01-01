@@ -104,6 +104,7 @@ pub fn follow(
                 return Err(Trouble {
                     why: format!("HTTP {status}"),
                     again: Some(Duration::from_secs(wait.min(LONGEST))),
+                    busy: matches!(status, 429 | 503),
                 });
             }
             _ => return Err(Trouble::lasting(&format!("HTTP {status}"))),

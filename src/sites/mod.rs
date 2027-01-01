@@ -43,15 +43,9 @@ pub struct Site {
 /// Whether the host belongs to a site that BookWeave asks, or will ask, only
 /// through its queue.
 pub fn is_site(host: &str) -> bool {
-    const SITES: [&str; 5] = [
-        "archiveofourown.org",
-        "archiveofourown.com",
-        "archiveofourown.net",
-        "ao3.org",
-        "ficbook.net",
-    ];
     let host = host.trim_end_matches('.').to_ascii_lowercase();
-    SITES.iter().any(|site| {
+    let sites = ao3::address::HOSTS.into_iter().chain(["ficbook.net"]);
+    sites.into_iter().any(|site| {
         let rest = host.strip_suffix(site);
         rest.is_some_and(|r| r.is_empty() || r.ends_with('.'))
     })

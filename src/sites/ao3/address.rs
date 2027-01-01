@@ -6,7 +6,7 @@ use crate::book::Lang;
 
 /// Where links to works come from: the names of the site itself. They only
 /// serve to read the ID; every request goes to the one host in [`SITE`].
-const HOSTS: [&str; 4] = [
+pub(in crate::sites) const HOSTS: [&str; 4] = [
     "archiveofourown.org",
     "archiveofourown.com",
     "archiveofourown.net",

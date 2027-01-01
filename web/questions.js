@@ -119,8 +119,8 @@ export function askChapters(t, { title, chapters }, words = t.inFile) {
 
 /** Which cover the book gets: { cover: "drawn" or the number of a picture, next }, or
  * null. `covers` are [{ name, text, image }], as they will look; `more`: so many other
- * books wait for the same question, and with `next` the reader goes on to them. */
-export function askCover(t, { title, chosen, covers, more }) {
+ * books wait for the same question; `bare`: the book of now has no cover at all, and with `next` the reader goes on to them. */
+export function askCover(t, { title, chosen, bare, covers, more }) {
   const choices = covers.map(({ name, text, image }) =>
     el(
       "label",
@@ -130,7 +130,7 @@ export function askCover(t, { title, chosen, covers, more }) {
         "span",
         {},
         el("input", { type: "radio", name: "cover", value: name, checked: name === chosen }),
-        el("span", {}, text, name === chosen ? el("span", { className: "begins" }, t.coverNow) : null),
+        el("span", {}, text, name === chosen && !bare ? el("span", { className: "begins" }, t.coverNow) : null),
       ),
     ),
   );

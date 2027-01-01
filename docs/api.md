@@ -87,10 +87,10 @@ A book has the cover that BookWeave draws until the user chooses a picture of th
 
 | Call | Does |
 | --- | --- |
-| `GET /api/works/SITE/ID/covers` | `title`, `chosen` (the key of a picture, null: the drawn cover) and `pictures`, each with `key`, `about` (the author's description, may be empty) and `new`. 404 `no_cover` when the work never had one |
+| `GET /api/works/SITE/ID/covers` | `title`, `chosen` (the key of a picture, null: the drawn cover), `bare` (true: the book was built before books had covers and has none yet; any choice builds it) and `pictures`, each with `key`, `about` (the author's description, may be empty) and `new`. 404 `no_cover` when the work never had one |
 | `GET /api/works/SITE/ID/covers/KEY` (or `drawn`) | The cover as it is, or would be, in the book: JPEG or PNG |
 | `POST /api/works/SITE/ID/covers?cover=KEY` (or `drawn`) | Keeps the choice and builds the book: `{"work": WORK}`. 404 `no_cover` when the picture is gone by now |
-| `POST /api/works/SITE/ID/covers/seen` | The user has seen the pictures there are now: `offer` is no longer `ask` or `new` |
+| `POST /api/works/SITE/ID/covers/seen?cover=KEY&cover=KEY` | The user has seen these pictures. `offer` is no longer `ask`, and no longer `new` unless another picture has come meanwhile |
 | `POST /api/covers/asked` | The question comes up by itself now: all works with `ask` become `there`, so that none asks a second time |
 
 `cover` of a WORK: `loading` (pictures are on their way), `changed` (another cover since the user last had the book) and `offer`:

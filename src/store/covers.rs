@@ -5,7 +5,8 @@
 //! In `pictures`, each address of a work is asked for once. `position` is its
 //! place in the first chapter, NULL when it does not stand there any more: then
 //! the picture is kept only as long as it is the cover. A row without a
-//! `picture` and without a `due` time is not tried again.
+//! `picture` and without a `due` time is not tried again. `twin`: what came was
+//! the picture of that other row, which then stands for both.
 //!
 //! In `covers`, `picture` is the chosen one, NULL for the drawn cover
 //! ("Threads"). `asked`: the question has come up by itself once, or the work
@@ -47,6 +48,8 @@ pub struct Covers {
     /// None: the drawn one.
     pub chosen: Option<i64>,
     pub pictures: Vec<Picture>,
+    /// The book of now has no cover at all.
+    pub bare: bool,
 }
 #[derive(Clone, Debug, PartialEq)]
 pub struct Picture {
@@ -100,19 +103,41 @@ pub(super) fn find(db: &Connection, work: i64) -> Result<(), Error> {
         .optional()?
         .map(|(body, link)| book::offered(&body, &link))
         .unwrap_or_default();
-    let sql = "INSERT OR IGNORE INTO covers (work, picture, asked, changed)
-        VALUES (?1, NULL, ?2, 0)";
+    let sql = "INSERT OR IGNORE INTO covers (work, picture, asked, bare, changed)
+        VALUES (?1, NULL, ?2, 0, 0)";
     db.execute(sql, params![work, found.is_empty()])?;
     let sql = "UPDATE pictures SET position = NULL WHERE work = ?1";
     db.execute(sql, [work])?;
     for (i, Offered { address, about }) in found.iter().enumerate() {
-        let sql = "INSERT INTO pictures (work, address, about, position, tries, due, seen)
-            VALUES (?1, ?2, ?3, ?4, 0, 0, 0)
+        let sql = "INSERT INTO pictures (work, address, about, position, tries, due, fresh, seen)
+            VALUES (?1, ?2, ?3, ?4, 0, 0, 1, 0)
             ON CONFLICT (work, address) DO UPDATE
             SET about = excluded.about, position = excluded.position";
         db.execute(sql, params![work, address, about, i as i64])?;
     }
+    // A picture that has left one address but not the other stays what it is.
+    let sql = "SELECT t.key, t.twin FROM pictures t JOIN pictures p ON p.key = t.twin
+        WHERE t.work = ?1 AND t.position IS NOT NULL AND p.position IS NULL
+        ORDER BY t.position LIMIT 1";
+    while let Some((twin, picture)) = db
+        .query_row(sql, [work], |row| Ok((row.get(0)?, row.get(1)?)))
+        .optional()?
+    {
+        moved(db, twin, picture)?;
+    }
     tidy(db, work)
+}
+
+/// The row with the picture takes the place of the other one.
+fn moved(db: &Connection, from: i64, to: i64) -> Result<(), Error> {
+    let sql = "DELETE FROM pictures WHERE key = ?1 RETURNING address, position, about";
+    let (address, position, about): (String, Option<i64>, String) =
+        db.query_row(sql, [from], |row| {
+            Ok((row.get(0)?, row.get(1)?, row.get(2)?))
+        })?;
+    let sql = "UPDATE pictures SET address = ?2, position = ?3, about = ?4 WHERE key = ?1";
+    db.execute(sql, params![to, address, position, about])?;
+    Ok(())
 }
 
 /// For works saved before BookWeave looked for pictures.
@@ -126,7 +151,10 @@ pub(super) fn find_in_old_works(db: &mut Connection) -> Result<(), Error> {
     };
     for work in works {
         find(&change, work)?;
+        change.execute("UPDATE covers SET bare = 1 WHERE work = ?1", [work])?;
     }
+    // The program ended in the middle of a first attempt.
+    change.execute("UPDATE pictures SET fresh = 0 WHERE tries > 0", [])?;
     Ok(change.commit()?)
 }
 
@@ -147,7 +175,7 @@ pub(super) fn state(db: &Connection, work: i64) -> Result<CoverState, Error> {
     let known = db.query_row(sql, [work], |row| Ok((row.get(0)?, row.get(1)?)));
     let (asked, changed) = known.optional()?.unwrap_or((true, false));
     let sql = "SELECT count(picture), count(picture) FILTER (WHERE NOT seen),
-            count(due) FILTER (WHERE picture IS NULL AND position IS NOT NULL AND tries = 0)
+            count(*) FILTER (WHERE fresh AND position IS NOT NULL)
         FROM pictures WHERE work = ?1";
     let (there, new, loading): (u32, u32, u32) = db.query_row(sql, [work], |row| {
         Ok((row.get(0)?, row.get(1)?, row.get(2)?))
@@ -174,6 +202,14 @@ pub(super) fn downloaded(db: &Connection, site: &str, id: &str) -> Result<bool, 
     Ok(db.execute(sql, [site, id])? > 0)
 }
 
+/// The book was built, and with a cover.
+pub(super) fn built(db: &Connection, site: &str, id: &str) -> Result<(), Error> {
+    let sql = "UPDATE covers SET bare = 0
+        WHERE bare AND work = (SELECT key FROM works WHERE site = ?1 AND id = ?2)";
+    db.execute(sql, [site, id])?;
+    Ok(())
+}
+
 impl Library {
     pub(crate) fn bell(&self) -> Arc<Bell> {
         self.bell.clone()
@@ -195,58 +231,85 @@ impl Library {
         Ok(wanted.optional()?)
     }
 
-    /// What has come of [`Library::next_picture`]: the picture as
-    /// `crate::pictures` has written it anew, or when to try again. Nothing
-    /// happens when the work or the picture in it is gone meanwhile.
-    pub fn keep_picture(
+    /// The file is there and is about to be looked at: an attempt, whatever
+    /// happens now. If nothing more is heard of it, the next one is at `again`.
+    pub fn picture_came(
         &mut self,
-        key: i64,
-        result: Result<Vec<u8>, Option<SystemTime>>,
+        wanted: &Wanted,
+        again: Option<SystemTime>,
     ) -> Result<(), Error> {
+        let sql = "UPDATE pictures SET tries = ?2, due = ?3 WHERE key = ?1";
+        let again = again.map(to_ms);
+        self.db
+            .execute(sql, params![wanted.key, wanted.tries + 1, again])?;
+        Ok(())
+    }
+
+    /// Nothing has come of [`Library::next_picture`]. None: no other attempt.
+    pub fn no_picture(&mut self, wanted: &Wanted, again: Option<SystemTime>) -> Result<(), Error> {
         let change = self
             .db
             .transaction_with_behavior(TransactionBehavior::Immediate)?;
-        let sql = "SELECT work, address, position, about FROM pictures WHERE key = ?1";
-        let row = change.query_row(sql, [key], |row| {
-            Ok((
-                row.get::<_, i64>(0)?,
-                row.get::<_, String>(1)?,
-                row.get::<_, Option<i64>>(2)?,
-                row.get::<_, String>(3)?,
-            ))
-        });
-        let Some((work, address, position, about)) = row.optional()? else {
+        let sql = "UPDATE pictures SET tries = ?2, due = ?3, fresh = 0 WHERE key = ?1
+            RETURNING work";
+        let row = params![wanted.key, wanted.tries + 1, again.map(to_ms)];
+        let work = change.query_row(sql, row, |row| row.get(0)).optional()?;
+        if let Some(work) = work {
+            tidy(&change, work)?;
+        }
+        Ok(change.commit()?)
+    }
+
+    /// The site of this picture is busy: none of its others before this time.
+    pub fn leave_alone(&mut self, wanted: &Wanted, until: SystemTime) -> Result<(), Error> {
+        let change = self
+            .db
+            .transaction_with_behavior(TransactionBehavior::Immediate)?;
+        let host = host(&wanted.address);
+        let others: Vec<(i64, String)> = {
+            let sql = "SELECT key, address FROM pictures WHERE picture IS NULL AND due < ?1";
+            let mut rows = change.prepare(sql)?;
+            let rows = rows.query_map([to_ms(until)], |row| Ok((row.get(0)?, row.get(1)?)))?;
+            rows.collect::<Result<_, _>>()?
+        };
+        for (key, address) in others {
+            if self::host(&address) == host {
+                // The reader is not kept waiting for it.
+                let sql = "UPDATE pictures SET due = ?2, fresh = 0 WHERE key = ?1";
+                change.execute(sql, params![key, to_ms(until)])?;
+            }
+        }
+        Ok(change.commit()?)
+    }
+
+    /// The picture as `crate::pictures` has written it anew. Nothing happens
+    /// when the work or the picture in it is gone meanwhile.
+    pub fn keep_picture(&mut self, wanted: &Wanted, picture: &[u8]) -> Result<(), Error> {
+        let key = wanted.key;
+        let change = self
+            .db
+            .transaction_with_behavior(TransactionBehavior::Immediate)?;
+        let sql = "SELECT work FROM pictures WHERE key = ?1";
+        let row = change.query_row(sql, [key], |row| row.get::<_, i64>(0));
+        let Some(work) = row.optional()? else {
             return Ok(());
         };
-        match result {
-            Err(again) => {
-                let sql = "UPDATE pictures SET tries = tries + 1, due = ?2 WHERE key = ?1";
-                change.execute(sql, params![key, again.map(to_ms)])?;
+        let sql = "SELECT key, position FROM pictures
+            WHERE work = ?1 AND picture = ?2 ORDER BY position IS NOT NULL LIMIT 1";
+        let same = change.query_row(sql, params![work, picture], |row| {
+            Ok((row.get::<_, i64>(0)?, row.get::<_, Option<i64>>(1)?))
+        });
+        match same.optional()? {
+            None => {
+                let sql = "UPDATE pictures SET picture = ?2, due = NULL, fresh = 0 WHERE key = ?1";
+                change.execute(sql, params![key, picture])?;
             }
-            Ok(picture) => {
-                let sql = "SELECT key, position FROM pictures
-                    WHERE work = ?1 AND picture = ?2 ORDER BY position IS NOT NULL LIMIT 1";
-                let same = change.query_row(sql, params![work, picture], |row| {
-                    Ok((row.get::<_, i64>(0)?, row.get::<_, Option<i64>>(1)?))
-                });
-                match same.optional()? {
-                    None => {
-                        let sql = "UPDATE pictures SET picture = ?2, due = NULL WHERE key = ?1";
-                        change.execute(sql, params![key, picture])?;
-                    }
-                    // It only has another address now. The reader knows it.
-                    Some((old, None)) => {
-                        change.execute("DELETE FROM pictures WHERE key = ?1", [key])?;
-                        let sql = "UPDATE pictures SET address = ?2, position = ?3, about = ?4
-                            WHERE key = ?1";
-                        change.execute(sql, params![old, address, position, about])?;
-                    }
-                    // Twice in the chapter: once is enough.
-                    Some(_) => {
-                        let sql = "UPDATE pictures SET due = NULL WHERE key = ?1";
-                        change.execute(sql, [key])?;
-                    }
-                }
+            // It only has another address now. The reader knows it.
+            Some((old, None)) => moved(&change, key, old)?,
+            // Twice in the chapter: once is enough.
+            Some((twin, Some(_))) => {
+                let sql = "UPDATE pictures SET twin = ?2, due = NULL, fresh = 0 WHERE key = ?1";
+                change.execute(sql, [key, twin])?;
             }
         }
         tidy(&change, work)?;
@@ -269,8 +332,11 @@ impl Library {
                 new: row.get(2)?,
             })
         })?;
+        let sql = "SELECT bare FROM covers WHERE work = ?1";
+        let bare = self.db.query_row(sql, [work], |row| row.get(0));
         Ok(Some(Covers {
             chosen,
+            bare: bare.optional()?.unwrap_or(false),
             pictures: pictures.collect::<Result<_, _>>()?,
         }))
     }
@@ -294,7 +360,7 @@ impl Library {
     }
 
     /// The reader's choice; None is the drawn cover. False when the work has no
-    /// such picture. If this changes the cover, the work counts as saved anew,
+    /// such picture. If this changes the cover of the book, the work counts as saved anew,
     /// so that its book is outdated until it is built.
     pub fn choose_cover(
         &mut self,
@@ -314,23 +380,26 @@ impl Library {
         let Some((work, before)) = chosen(&change, site, id)? else {
             return Ok(false);
         };
-        if before != key {
+        let sql = "SELECT 1 FROM covers WHERE work = ?1 AND bare";
+        let bare = change.query_row(sql, [work], |_| Ok(())).optional()?;
+        if before != key || bare.is_some() {
             let sql = "UPDATE covers SET picture = ?2, changed = 1 WHERE work = ?1";
             change.execute(sql, params![work, key])?;
             // A second at least: some callers see only whole ones.
             let sql = "UPDATE works SET saved_at = max(?2, saved_at + 1000) WHERE key = ?1";
             change.execute(sql, [work, to_ms(now)])?;
         }
-        seen(&change, work)?;
+        seen(&change, work, key.as_slice())?;
         tidy(&change, work)?;
         change.commit()?;
         Ok(true)
     }
 
-    /// The reader has the pictures of this work before them.
-    pub fn saw_covers(&mut self, site: &str, id: &str) -> Result<(), Error> {
+    /// The reader has these pictures of the work before them. One that came
+    /// too late for that is still new.
+    pub fn saw_covers(&mut self, site: &str, id: &str, keys: &[i64]) -> Result<(), Error> {
         if let Some((work, _)) = chosen(&self.db, site, id)? {
-            seen(&self.db, work)?;
+            seen(&self.db, work, keys)?;
         }
         Ok(())
     }
@@ -363,9 +432,16 @@ fn chosen(db: &Connection, site: &str, id: &str) -> Result<Option<(i64, Option<i
     Ok(found.optional()?)
 }
 
-fn seen(db: &Connection, work: i64) -> Result<(), Error> {
+fn seen(db: &Connection, work: i64, keys: &[i64]) -> Result<(), Error> {
     db.execute("UPDATE covers SET asked = 1 WHERE work = ?1", [work])?;
-    let sql = "UPDATE pictures SET seen = 1 WHERE work = ?1 AND picture IS NOT NULL";
-    db.execute(sql, [work])?;
+    for key in keys {
+        let sql = "UPDATE pictures SET seen = 1 WHERE work = ?1 AND key = ?2";
+        db.execute(sql, [work, *key])?;
+    }
     Ok(())
+}
+
+fn host(address: &str) -> Option<String> {
+    let url = url::Url::parse(address).ok()?;
+    url.host_str().map(Into::into)
 }

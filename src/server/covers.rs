@@ -68,6 +68,7 @@ async fn list(State(shared): State<Arc<Shared>>, of: Of) -> Answer {
         Ok(json_answer(json!({
             "title": work.title,
             "chosen": covers.chosen,
+            "bare": covers.bare,
             "pictures": pictures.collect::<Vec<_>>(),
         })))
     })
@@ -135,9 +136,16 @@ async fn choose(
     work_answer(shared, of, lang).await
 }
 
-async fn seen(State(shared): State<Arc<Shared>>, of: Of) -> Answer {
+/// The pictures are named: one may have come since the list was asked for.
+async fn seen(State(shared): State<Arc<Shared>>, of: Of, query: RawQuery) -> Answer {
     let Path((site, id)) = of.map_err(|_| Problem::not_found())?;
-    with_library(shared, move |library| Ok(library.saw_covers(&site, &id)?)).await?;
+    let query = query.0.unwrap_or_default();
+    let pairs = url::form_urlencoded::parse(query.as_bytes()).filter(|(name, _)| name == "cover");
+    let keys: Vec<i64> = pairs.filter_map(|(_, key)| key.parse().ok()).collect();
+    with_library(shared, move |library| {
+        Ok(library.saw_covers(&site, &id, &keys)?)
+    })
+    .await?;
     Ok(json_answer(json!({})))
 }
 

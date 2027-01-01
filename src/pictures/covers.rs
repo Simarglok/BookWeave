@@ -7,7 +7,7 @@
 
 use super::{still, Trouble, Web};
 use crate::book::{fits_cover, COVER};
-use crate::store::Library;
+use crate::store::{Error, Library};
 use std::io;
 use std::sync::{Arc, Mutex, PoisonError, Weak};
 use std::time::{Duration, SystemTime};
@@ -73,20 +73,39 @@ pub fn step(library: &Weak<Mutex<Library>>, web: &dyn Web, now: SystemTime) -> N
             return Next::Wait(rest.min(LONGEST));
         }
     }
-    let loaded = web.load(&wanted.address).and_then(|data| cover(&data));
-    let result = loaded.map_err(|trouble| {
-        let wait = WAITS.get(wanted.tries as usize);
-        Some(now + trouble.again?.max(*wait?))
-    });
-    let Some(library) = library.upgrade() else {
-        return Next::End;
-    };
-    let mut library = library.lock().unwrap_or_else(PoisonError::into_inner);
-    match library.keep_picture(wanted.key, result) {
-        Ok(()) => Next::Pause,
+    let wait = WAITS.get(wanted.tries as usize);
+    let later = |least: Duration| Some(now + least.max(*wait?));
+    let keep = |change: &dyn Fn(&mut Library) -> Result<(), Error>| {
+        let Some(library) = library.upgrade() else {
+            return Some(Next::End);
+        };
+        let mut library = library.lock().unwrap_or_else(PoisonError::into_inner);
         // Not at once again and again.
-        Err(_) => Next::Wait(LONGEST),
-    }
+        change(&mut library).err().map(|_| Next::Wait(LONGEST))
+    };
+    let result = match web.load(&wanted.address) {
+        Ok(data) => {
+            // Should a picture ever bring down the whole program, the next
+            // start must not begin with the same one.
+            if let Some(next) = keep(&|l| l.picture_came(&wanted, later(Duration::ZERO))) {
+                return next;
+            }
+            cover(&data)
+        }
+        Err(trouble) => Err(trouble),
+    };
+    let kept = keep(&|library| match &result {
+        Ok(picture) => library.keep_picture(&wanted, picture),
+        Err(trouble) => {
+            let again = trouble.again.and_then(later);
+            library.no_picture(&wanted, again)?;
+            match again {
+                Some(again) if trouble.busy => library.leave_alone(&wanted, again),
+                _ => Ok(()),
+            }
+        }
+    });
+    kept.unwrap_or(Next::Pause)
 }
 
 /// The file as it is kept, if the picture can be a cover.

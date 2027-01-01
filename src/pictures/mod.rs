@@ -16,6 +16,7 @@ pub mod still;
 #[cfg(test)]
 mod tests;
 mod web;
+mod webp;
 
 pub use web::Internet;
 
@@ -29,18 +30,22 @@ pub struct Trouble {
     /// Another attempt may bring it, but not sooner than after this time.
     /// None: it is of no use.
     pub again: Option<Duration>,
+    /// The site wants to be left alone, not only about this address.
+    pub busy: bool,
 }
 impl Trouble {
     fn lasting(why: &str) -> Self {
         Self {
             why: why.into(),
             again: None,
+            busy: false,
         }
     }
     fn passing(why: &str) -> Self {
         Self {
             why: why.into(),
             again: Some(Duration::ZERO),
+            busy: false,
         }
     }
 }

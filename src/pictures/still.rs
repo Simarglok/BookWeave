@@ -3,6 +3,7 @@
 //! What the file is, is told by its first bytes, never by its address or what
 //! the site calls it. Of a moving picture the first image is taken.
 
+use super::webp;
 use image::codecs::jpeg::JpegEncoder;
 use image::{DynamicImage, ImageDecoder, ImageFormat, ImageReader, Limits, Rgb, RgbImage};
 use std::io::Cursor;
@@ -35,6 +36,13 @@ fn decode(data: &[u8], width: u32, height: u32) -> Option<RgbImage> {
     ) {
         return None;
     }
+    let plain;
+    let data = if format == ImageFormat::WebP {
+        plain = webp::plain(data)?;
+        &plain
+    } else {
+        data
+    };
     let mut limits = Limits::default();
     limits.max_image_width = Some(SIDE);
     limits.max_image_height = Some(SIDE);

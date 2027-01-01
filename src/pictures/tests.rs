@@ -275,6 +275,63 @@ fn what_is_no_picture_or_too_much_is_refused() {
     assert!(read(&gif).is_none());
 }
 
+/// A part of a WebP file that says it has this length.
+fn claimed(name: &[u8], length: u32, body: &[u8]) -> Vec<u8> {
+    [name, &length.to_le_bytes(), body].concat()
+}
+fn whole(name: &[u8], body: &[u8]) -> Vec<u8> {
+    let mut part = claimed(name, body.len() as u32, body);
+    part.resize(part.len().next_multiple_of(2), 0);
+    part
+}
+fn webp(parts: &[Vec<u8>]) -> Vec<u8> {
+    let all = [b"WEBP".to_vec(), parts.concat()].concat();
+    whole(b"RIFF", &all)
+}
+
+#[test]
+fn a_webp_file_is_not_believed() {
+    let read = |data: &[u8]| still::read(data, 1600, 2400).map(|p| p.dimensions());
+    let simple = file(640, 360, ImageFormat::WebP);
+    assert_eq!(&simple[12..16], b"VP8L");
+    let image = simple[12..].to_vec();
+    let canvas = |flags: u8, w: u32, h: u32| {
+        let (w, h) = ((w - 1).to_le_bytes(), (h - 1).to_le_bytes());
+        whole(b"VP8X", &[&[flags, 0, 0, 0], &w[..3], &h[..3]].concat())
+    };
+    // Notes of four gigabytes that are not there.
+    let notes = claimed(b"EXIF", 0xffff_fff0, b"MM");
+    let bomb = webp(&[canvas(8, 640, 360), image.clone(), notes]);
+    assert!(webp::plain(&bomb).unwrap().len() < bomb.len() + 20);
+    assert_eq!(read(&bomb), Some((640, 360)));
+    // A small canvas around an image that is far too large.
+    let large = [
+        b"\x10\0\0\x9d\x01\x2a".as_slice(),
+        &[0xff, 0x3f, 0xff, 0x3f],
+        &[0; 90],
+    ];
+    let large = whole(b"VP8 ", &large.concat());
+    assert_eq!(read(&webp(&[canvas(0, 640, 360), large.clone()])), None);
+    assert_eq!(read(&webp(&[large])), None);
+    // Its tables could fill the memory.
+    let mut packed = image[8..].to_vec();
+    packed.resize((4 << 20) + 1, 0);
+    assert_eq!(read(&webp(&[whole(b"VP8L", &packed)])), None);
+    // What is honest: turned by the camera, moving, cut off.
+    let turn = b"MM\0*\0\0\0\x08\0\x01\x01\x12\0\x03\0\0\0\x01\0\x06\0\0\0\0\0\0";
+    let turned = webp(&[canvas(8, 640, 360), image.clone(), whole(b"EXIF", turn)]);
+    assert_eq!(read(&turned), Some((360, 640)));
+    let frame = whole(b"ANMF", &[&[0; 16][..], &image].concat());
+    let moving = webp(&[
+        canvas(2, 640, 360),
+        whole(b"ANIM", &[0; 6]),
+        frame.clone(),
+        frame,
+    ]);
+    assert_eq!(read(&moving), Some((640, 360)));
+    assert_eq!(read(&simple[..simple.len() - 9]), None);
+}
+
 fn crc32(data: &[u8]) -> u32 {
     !data.iter().fold(!0u32, |sum, &byte| {
         (0..8).fold(sum ^ u32::from(byte), |s, _| {
@@ -294,7 +351,10 @@ impl Web for Arc<Invented> {
         match address.rsplit('/').next().unwrap() {
             "wide.pnj" => Ok(file(1280, 720, ImageFormat::Jpeg)),
             "line.png" => Ok(file(900, 60, ImageFormat::Png)),
-            "busy.png" => Err(Trouble::passing("HTTP 503")),
+            "busy.png" => Err(Trouble {
+                busy: true,
+                ..Trouble::passing("HTTP 503")
+            }),
             "page.jpg" => Ok(b"<html>".to_vec()),
             _ => Err(Trouble::lasting("HTTP 404")),
         }

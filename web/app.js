@@ -438,8 +438,10 @@ async function pickCover(work, more = 0, ready = () => true) {
   // Complete from the start, so that nothing moves under the finger.
   await Promise.all(covers.map(({ image }) => image.decode().catch(() => {})));
   if (!(await ready())) return null;
-  await call(`${address(work)}/covers/seen`, [], { method: "POST" });
-  return askCover(t, { title: offer.title, chosen: String(offer.chosen ?? "drawn"), covers, more });
+  const shown = offer.pictures.map((picture) => ["cover", picture.key]);
+  await call(`${address(work)}/covers/seen`, shown, { method: "POST" });
+  const chosen = String(offer.chosen ?? "drawn");
+  return askCover(t, { title: offer.title, chosen, bare: offer.bare, covers, more });
 }
 
 async function takeCover(work, name) {

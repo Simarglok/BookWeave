@@ -42,6 +42,9 @@ fn the_reader_chooses_a_cover() {
     assert_eq!(client.send("POST /api/covers/asked", "").0, 200);
     assert_eq!(cover()["offer"], "new");
     assert_eq!(client.send("POST /api/works/ao3/1/covers/seen", "").0, 200);
+    assert_eq!(cover()["offer"], "new");
+    let seen = format!("POST /api/works/ao3/1/covers/seen?cover={key}&cover=999");
+    assert_eq!(client.send(&seen, "").0, 200);
     assert_eq!(cover(), expected("there".into(), false, false));
 
     let (head, drawn) = picture(&client, "drawn");

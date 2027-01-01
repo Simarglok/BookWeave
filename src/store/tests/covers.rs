@@ -25,8 +25,8 @@ fn load_all(library: &mut Library) -> Vec<String> {
     let mut asked = vec![];
     while let Some(wanted) = library.next_picture().unwrap() {
         let name = wanted.address.rsplit('/').next().unwrap().to_string();
-        let result = Ok(jpeg(name.as_bytes()[0], 1280, 720));
-        library.keep_picture(wanted.key, result).unwrap();
+        let picture = jpeg(name.as_bytes()[0], 1280, 720);
+        library.keep_picture(&wanted, &picture).unwrap();
         asked.push(name);
     }
     asked
@@ -38,6 +38,11 @@ fn offered(library: &Library) -> Vec<(String, bool)> {
         .into_iter()
         .map(|p| (p.about, p.new))
         .collect()
+}
+fn see_all(library: &mut Library) {
+    let covers = library.covers("ao3", "7").unwrap().unwrap();
+    let keys: Vec<i64> = covers.pictures.iter().map(|p| p.key).collect();
+    library.saw_covers("ao3", "7", &keys).unwrap();
 }
 fn key(library: &Library, about: &str) -> i64 {
     let covers = library.covers("ao3", "7").unwrap().unwrap();
@@ -105,7 +110,7 @@ fn an_address_is_asked_once_and_a_later_picture_is_only_marked() {
     library.save(&with(&["a"]), day(0)).unwrap();
     assert_eq!(load_all(&mut library), ["a"]);
     library.asked_about_covers().unwrap();
-    library.saw_covers("ao3", "7").unwrap();
+    see_all(&mut library);
     let a = key(&library, "a");
     library.choose_cover("ao3", "7", Some(a), day(1)).unwrap();
     library.save(&with(&["a", "b"]), day(2)).unwrap();
@@ -113,7 +118,7 @@ fn an_address_is_asked_once_and_a_later_picture_is_only_marked() {
     assert_eq!(state(&library).offer, Offer::There);
     assert_eq!(load_all(&mut library), ["b"]);
     assert_eq!(state(&library).offer, Offer::New);
-    library.saw_covers("ao3", "7").unwrap();
+    see_all(&mut library);
     // The same picture at another address is nothing new, and still chosen.
     library.save(&with(&["a2", "b"]), day(3)).unwrap();
     assert_eq!(load_all(&mut library), ["a2"]);
@@ -127,6 +132,12 @@ fn an_address_is_asked_once_and_a_later_picture_is_only_marked() {
     library.save(&with(&["a2", "b", "b2"]), day(4)).unwrap();
     assert_eq!(load_all(&mut library), ["b2"]);
     assert_eq!(offered(&library).len(), 2);
+    // Its first address goes, and it is still there, without another request.
+    let b = key(&library, "b");
+    library.save(&with(&["a2", "b2"]), day(5)).unwrap();
+    assert_eq!(load_all(&mut library), [""; 0]);
+    assert_eq!(key(&library, "b2"), b);
+    assert_eq!(state(&library).offer, Offer::There);
 
     // A work that had none at first is not asked about by itself.
     let other = Work {
@@ -164,5 +175,80 @@ fn pictures_of_works_saved_before() {
     assert_eq!(state(&library).offer, Offer::Ask);
     library.asked_about_covers().unwrap();
     drop(library);
-    assert_eq!(state(&folder.open()).offer, Offer::New);
+    let mut library = folder.open();
+    assert_eq!(state(&library).offer, Offer::New);
+    // Its book has no cover yet, so the drawn one is a change too.
+    let bare = |library: &Library| library.covers("ao3", "7").unwrap().unwrap().bare;
+    assert!(bare(&library));
+    let saved = |library: &Library| library.listed_work("ao3", "7").unwrap().unwrap().saved;
+    let before = saved(&library);
+    library.choose_cover("ao3", "7", None, day(0)).unwrap();
+    assert!(saved(&library) > before);
+    library.build_book("ao3", "7", Lang::Ru).unwrap();
+    assert!(!bare(&library));
+    let before = saved(&library);
+    library.choose_cover("ao3", "7", None, day(9)).unwrap();
+    assert_eq!(saved(&library), before);
+}
+
+#[test]
+fn a_late_picture_reaches_no_other_work() {
+    let folder = Folder::new();
+    let mut library = folder.open();
+    library.save(&with(&["a"]), day(0)).unwrap();
+    let wanted = library.next_picture().unwrap().unwrap();
+    library.remove("ao3", "7").unwrap();
+    library.save(&with(&["b"]), day(1)).unwrap();
+    library.picture_came(&wanted, None).unwrap();
+    library.keep_picture(&wanted, &jpeg(1, 400, 600)).unwrap();
+    library.no_picture(&wanted, None).unwrap();
+    assert_eq!(offered(&library), []);
+    assert_eq!(load_all(&mut library), ["b"]);
+}
+
+#[test]
+fn what_came_too_late_to_be_seen_is_new() {
+    let folder = Folder::new();
+    let mut library = folder.open();
+    library.save(&with(&["a", "b"]), day(0)).unwrap();
+    let a = library.next_picture().unwrap().unwrap();
+    library.keep_picture(&a, &jpeg(1, 400, 600)).unwrap();
+    library.saw_covers("ao3", "7", &[a.key]).unwrap();
+    load_all(&mut library);
+    library
+        .choose_cover("ao3", "7", Some(a.key), day(1))
+        .unwrap();
+    assert_eq!(state(&library).offer, Offer::New);
+    let expected = [("a".to_string(), false), ("b".to_string(), true)];
+    assert_eq!(offered(&library), expected);
+}
+
+#[test]
+fn a_busy_site_is_left_alone_and_an_attempt_counts_before_its_end() {
+    let folder = Folder::new();
+    let mut library = folder.open();
+    let mut work = with(&["a", "b"]);
+    let more = "<img src=\"https://q.example/c\">";
+    work.chapters[0].body.insert_str(0, more);
+    library.save(&work, day(0)).unwrap();
+    let c = library.next_picture().unwrap().unwrap();
+    assert_eq!(c.address, "https://q.example/c");
+    // The program ends while it looks at the picture.
+    library.picture_came(&c, Some(day(5))).unwrap();
+    assert!(state(&library).loading);
+    drop(library);
+    let mut library = folder.open();
+    let a = library.next_picture().unwrap().unwrap();
+    assert!(a.address.ends_with("/a"));
+    library.no_picture(&a, Some(day(3))).unwrap();
+    library.leave_alone(&a, day(3)).unwrap();
+    assert!(!state(&library).loading);
+    let next = library.next_picture().unwrap().unwrap();
+    assert_eq!((next.due, next.tries), (day(3), 1));
+    library.no_picture(&next, None).unwrap();
+    let b = library.next_picture().unwrap().unwrap();
+    assert_eq!((b.due, b.tries), (day(3), 0));
+    library.no_picture(&b, None).unwrap();
+    let c = library.next_picture().unwrap().unwrap();
+    assert_eq!((c.due, c.tries), (day(5), 1));
 }
