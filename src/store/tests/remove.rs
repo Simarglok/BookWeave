@@ -11,8 +11,14 @@ fn two_works(folder: &Folder) -> Library {
             title: title.into(),
             ..work(chapters)
         };
-        let first = version("The Lamp", &[("1", "One"), ("2", "Two")]);
+        let picture = "<img src=\"https://p.example/1.png\">One";
+        let first = version("The Lamp", &[("1", picture), ("2", "Two")]);
         library.save(&first, day(0)).unwrap();
+        let picture = library.next_picture().unwrap().unwrap().key;
+        library.keep_picture(picture, Ok(vec![1])).unwrap();
+        assert!(library
+            .choose_cover("ao3", id, Some(picture), day(0))
+            .unwrap());
         let next = version("The Tide", &[("1", "Corrected"), ("3", "Three")]);
         library.save(&next, day(1)).unwrap();
         library.build_book("ao3", id, Lang::En).unwrap();

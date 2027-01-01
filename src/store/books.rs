@@ -53,10 +53,12 @@ impl Library {
             return Ok(());
         };
         let work = saved.work();
+        let picture = self.chosen_picture(site, id)?;
+        let cover = picture.and_then(|p| book::cover(&work, Some(&p)));
         let options = Options {
             lang,
             modified: SystemTime::now(),
-            cover: None,
+            cover: cover.as_deref(),
         };
         let epub = book::build(&work, &options)?;
         self.put_book(&work, saved.saved, &epub).map(|_| ())

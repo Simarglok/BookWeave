@@ -1,0 +1,52 @@
+//! Pictures from other sites: the covers that authors put at the beginning of
+//! a work (`covers.rs`).
+//!
+//! An author's page names the address, so nothing here trusts it. `address.rs`
+//! says what may be asked, also after a redirect and after the name was looked
+//! up; `web.rs` loads, with limits for time and size; `still.rs` decodes with
+//! limits and writes the picture anew, without anything else that was in the
+//! file. None of it knows what the picture is for.
+//!
+//! The sites of the works themselves are never asked here: that is the
+//! business of their queue (`src/sites/`).
+
+mod address;
+pub mod covers;
+pub mod still;
+#[cfg(test)]
+mod tests;
+mod web;
+
+pub use web::Internet;
+
+use std::time::Duration;
+
+/// Why there is no picture.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Trouble {
+    /// In English, without the address.
+    pub why: String,
+    /// Another attempt may bring it, but not sooner than after this time.
+    /// None: it is of no use.
+    pub again: Option<Duration>,
+}
+impl Trouble {
+    fn lasting(why: &str) -> Self {
+        Self {
+            why: why.into(),
+            again: None,
+        }
+    }
+    fn passing(why: &str) -> Self {
+        Self {
+            why: why.into(),
+            again: Some(Duration::ZERO),
+        }
+    }
+}
+
+/// The internet, or an invented one in tests.
+pub trait Web: Send {
+    /// The file at this address, whatever it holds.
+    fn load(&self, address: &str) -> Result<Vec<u8>, Trouble>;
+}

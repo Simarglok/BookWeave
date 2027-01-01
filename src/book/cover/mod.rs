@@ -1,6 +1,9 @@
-//! The cover BookWeave draws for a book without a picture of its own: a dark
-//! ground, the title, the authors and seven interwoven threads (the look
-//! "Threads", see docs/decisions.md).
+//! The cover of a book: a picture the author put at the beginning of the work
+//! (`offered.rs`, `picture.rs`), if the reader has chosen it, or the one that
+//! BookWeave draws.
+//!
+//! The drawn one has a dark ground, the title, the authors and seven interwoven
+//! threads (the look "Threads", see docs/decisions.md).
 //!
 //! Colour and threads come from the site and the ID of the work, so they stay
 //! after every update. A change of [`COLOURS`] or [`threads`] gives the books
@@ -11,18 +14,23 @@
 //! differ in the last digit from one system to the next.
 
 mod canvas;
+mod offered;
+mod picture;
 mod text;
 
 #[cfg(test)]
 mod tests;
+
+pub use offered::{offered, Offered};
+pub use picture::{fits, with_picture};
 
 use crate::work::Work;
 use canvas::Canvas;
 use text::{Block, AUTHORS, TITLE};
 
 /// Two to three, and large enough for what Apple, Amazon and Kobo ask for.
-const WIDTH: usize = 1600;
-const HEIGHT: usize = 2400;
+pub const WIDTH: usize = 1600;
+pub const HEIGHT: usize = 2400;
 /// Most measures were set for a cover 200 wide.
 const UNIT: f32 = WIDTH as f32 / 200.0;
 
@@ -50,11 +58,7 @@ const COLOURS: [([u8; 3], [u8; 3]); 10] = [
 
 /// A PNG file for the work. Its texts have tidy lines, see [`super::checked`].
 pub fn draw(work: &Work) -> Vec<u8> {
-    let mut chance = Chance::new(&work.site, &work.id);
-    let (ground, light) = COLOURS[chance.below(COLOURS.len())];
-    let mut canvas = Canvas::new(WIDTH, HEIGHT);
-    threads(&mut canvas, &mut chance);
-
+    let (mut canvas, ground, light) = ground(work);
     let (title, authors) = blocks(work);
     let mut top = TOP;
     if let Some(title) = title {
@@ -65,6 +69,15 @@ pub fn draw(work: &Work) -> Vec<u8> {
         authors.draw(&mut canvas, SIDE, top, canvas::Ink::Light);
     }
     canvas.png(ground, light)
+}
+
+/// The ground of the work with its threads, and the two colours.
+fn ground(work: &Work) -> (Canvas, [u8; 3], [u8; 3]) {
+    let mut chance = Chance::new(&work.site, &work.id);
+    let (ground, light) = COLOURS[chance.below(COLOURS.len())];
+    let mut canvas = Canvas::new(WIDTH, HEIGHT);
+    threads(&mut canvas, &mut chance);
+    (canvas, ground, light)
 }
 
 /// Title and authors in the sizes that fit. None for a text whose letters the

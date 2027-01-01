@@ -3,12 +3,15 @@
 //! can reach a real one: its queue has another transport.
 
 mod by_hand;
+mod covers;
+mod scenes;
 
 use super::*;
 use crate::follow::tests::world::*;
 use serde_json::{json, Value};
 use std::io::{Read, Write};
 use std::net::TcpStream;
+use std::time::SystemTime;
 
 /// The server of a test, and its token.
 struct Client {

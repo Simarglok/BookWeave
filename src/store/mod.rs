@@ -10,6 +10,7 @@
 //! `books/`. The server adds `server.json`, see `src/server/running.rs`.
 
 mod books;
+mod covers;
 mod folder;
 mod follow;
 mod news;
@@ -23,6 +24,7 @@ mod works;
 mod tests;
 
 pub use books::{BookState, Placed};
+pub use covers::{Bell, CoverState, Covers, Offer, Picture, Wanted};
 pub use folder::{default_folder, FOLDER_VARIABLE};
 pub use follow::{Follow, Outline, OutlineChapter, Seen, Wish};
 pub use news::{News, Place};
@@ -35,6 +37,7 @@ use rusqlite::Connection;
 use std::fs::{self, File, TryLockError};
 use std::io;
 use std::path::{Path, PathBuf};
+use std::sync::Arc;
 
 /// Why something was not saved or read. What was saved before is still there.
 #[derive(Debug)]
@@ -122,10 +125,18 @@ fn at(path: &Path) -> impl FnOnce(io::Error) -> Error + '_ {
     |e| Error::File(path.to_path_buf(), e)
 }
 
+impl Drop for Library {
+    fn drop(&mut self) {
+        self.bell.ring();
+    }
+}
+
 /// All that BookWeave has saved in one folder.
 pub struct Library {
     db: Connection,
     folder: PathBuf,
+    /// Rings when there may be pictures to load.
+    bell: Arc<Bell>,
     // Declared last: the folder is free only after the database is closed.
     _lock: File,
 }
@@ -150,11 +161,14 @@ impl Library {
             TryLockError::WouldBlock => Error::InUse,
             TryLockError::Error(e) => Error::File(path, e),
         })?;
-        let library = Self {
+        let mut library = Self {
             db: schema::open(folder, steps)?,
             folder: folder.to_path_buf(),
+            bell: Arc::default(),
             _lock: lock,
         };
+        // Nor must pictures. Without them the books have their drawn covers.
+        let _ = covers::find_in_old_works(&mut library.db);
         // First: a book of a removed work must not be put in place.
         let _ = library.clear_removed();
         // Books must not keep the program from starting: what cannot be put

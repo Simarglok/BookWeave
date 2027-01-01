@@ -18,11 +18,15 @@ mod zip;
 mod tests;
 
 pub use check::{check, Contents};
+pub use cover::{fits as fits_cover, offered, Offered};
 pub(crate) use package::timestamp;
 
 use crate::work::{Chapter, Work};
 use std::collections::HashSet;
 use std::time::SystemTime;
+
+/// The size of a cover. No picture for one needs more.
+pub const COVER: (u32, u32) = (cover::WIDTH as u32, cover::HEIGHT as u32);
 
 /// The language of the words BookWeave adds: "Summary", "Characters".
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -94,6 +98,21 @@ pub fn build(work: &Work, options: &Options) -> Result<Vec<u8>, Error> {
     Ok(book)
 }
 
+/// The file of a cover as [`build`] puts it into the book: with a picture that
+/// `crate::pictures` has written anew, or drawn. Of the work it needs the site,
+/// the ID, the title and the authors. None when the picture cannot be read.
+pub fn cover(work: &Work, picture: Option<&[u8]>) -> Option<Vec<u8>> {
+    match picture {
+        Some(picture) => cover::with_picture(work, picture),
+        None => {
+            let mut work = work.clone();
+            tidy_line(&mut work.title);
+            tidy_lines(&mut work.authors);
+            Some(cover::draw(&work))
+        }
+    }
+}
+
 /// A book as it was before the covers.
 #[cfg(test)]
 pub(crate) fn without_cover(book: &[u8]) -> Vec<u8> {
@@ -148,18 +167,19 @@ pub(crate) fn safe_name(id: &str) -> Option<String> {
     (1..=150).contains(&out.len()).then_some(out)
 }
 
+fn tidy_line(s: &mut String) {
+    let kept: String = s.chars().filter(|&c| entities::shown(c)).collect();
+    *s = entities::squash(&kept);
+}
+fn tidy_lines(list: &mut Vec<String>) {
+    list.iter_mut().for_each(tidy_line);
+    list.retain(|s| !s.is_empty());
+}
+
 // The work with tidy lines, or what is wrong with it.
 pub(crate) fn checked(work: &Work) -> Result<Work, Error> {
     let wrong = |s: &str| Err(Error::Work(s.to_string()));
     let mut w = work.clone();
-    let line = |s: &mut String| {
-        let kept: String = s.chars().filter(|&c| entities::shown(c)).collect();
-        *s = entities::squash(&kept);
-    };
-    let lines = |list: &mut Vec<String>| {
-        list.iter_mut().for_each(line);
-        list.retain(|s| !s.is_empty());
-    };
     for s in [
         &mut w.id,
         &mut w.title,
@@ -168,7 +188,7 @@ pub(crate) fn checked(work: &Work) -> Result<Work, Error> {
         &mut w.published,
         &mut w.updated,
     ] {
-        line(s);
+        tidy_line(s);
     }
     for list in [
         &mut w.authors,
@@ -178,11 +198,11 @@ pub(crate) fn checked(work: &Work) -> Result<Work, Error> {
         &mut w.tags,
         &mut w.warnings,
     ] {
-        lines(list);
+        tidy_lines(list);
     }
-    w.series.iter_mut().for_each(|s| line(&mut s.title));
+    w.series.iter_mut().for_each(|s| tidy_line(&mut s.title));
     w.series.retain(|s| !s.title.is_empty());
-    w.chapters.iter_mut().for_each(|c| line(&mut c.title));
+    w.chapters.iter_mut().for_each(|c| tidy_line(&mut c.title));
 
     let site_char = |b: u8| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'-';
     if w.site.is_empty() || !w.site.bytes().all(site_char) {

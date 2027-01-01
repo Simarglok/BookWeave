@@ -391,9 +391,16 @@ p.quiet {
   margin-right: 6px;
 }
 /* Quieter than what is pressed often; its text stands below the other texts. */
+.remove {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+}
 .remove button {
-  margin-left: -10px;
   color: var(--muted);
+}
+.remove button:first-child {
+  margin-left: -10px;
 }
 .trouble {
   margin-top: 6px;
@@ -630,6 +637,38 @@ legend + * {
 .choice .begins {
   display: block;
   margin-top: 3px;
+}
+/* The covers side by side, as they will look. */
+.covers {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(128px, 100%), 190px));
+  justify-content: center;
+  gap: 12px;
+  padding-top: 16px;
+}
+.covers .choice {
+  flex-direction: column;
+  justify-content: space-between;
+  margin: 0;
+  padding: 10px;
+}
+.covers img {
+  display: block;
+  width: 100%;
+  aspect-ratio: 2 / 3;
+  object-fit: contain;
+}
+.covers .choice > span {
+  display: flex;
+  gap: 8px;
+}
+/* With many covers the buttons stay in sight. */
+form:has(.covers) .actions {
+  position: sticky;
+  bottom: -24px;
+  margin-bottom: -24px;
+  padding: 12px 0 24px;
+  background: var(--card);
 }
 .error {
   color: var(--warn);
