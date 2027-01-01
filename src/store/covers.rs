@@ -114,20 +114,23 @@ fn moved(db: &Connection, from: i64, to: i64) -> Result<(), Error> {
 
 /// For works saved before BookWeave looked for pictures.
 pub(super) fn find_in_old_works(db: &mut Connection) -> Result<(), Error> {
-    let change = db.transaction_with_behavior(TransactionBehavior::Immediate)?;
+    // The program ended in the middle of a first attempt.
+    db.execute("UPDATE pictures SET fresh = 0 WHERE tries > 0", [])?;
     let works: Vec<i64> = {
         let sql = "SELECT key FROM works WHERE key NOT IN (SELECT work FROM covers)";
-        let mut rows = change.prepare(sql)?;
+        let mut rows = db.prepare(sql)?;
         let works = rows.query_map([], |row| row.get(0))?;
         works.collect::<Result<_, _>>()?
     };
     for work in works {
-        find(&change, work, to_ms(SystemTime::now()))?;
-        change.execute("UPDATE covers SET bare = 1 WHERE work = ?1", [work])?;
+        let change = db.transaction_with_behavior(TransactionBehavior::Immediate)?;
+        // One that cannot be read must not hold up the others.
+        if find(&change, work, to_ms(SystemTime::now())).is_ok() {
+            change.execute("UPDATE covers SET bare = 1 WHERE work = ?1", [work])?;
+            change.commit()?;
+        }
     }
-    // The program ended in the middle of a first attempt.
-    change.execute("UPDATE pictures SET fresh = 0 WHERE tries > 0", [])?;
-    Ok(change.commit()?)
+    Ok(())
 }
 
 /// Deletes pictures that are of no use any more. As long as one is on its way,

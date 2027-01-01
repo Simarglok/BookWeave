@@ -195,6 +195,35 @@ fn pictures_of_works_saved_before() {
 }
 
 #[test]
+fn an_unreadable_work_does_not_hold_up_the_others() {
+    let folder = Folder::new();
+    let library = open_with(&folder, &schema::STEPS[..6]).unwrap();
+    for (key, id, body) in [
+        (1, "6", "'<img src=\"https://p.example/a\">One'"),
+        (2, "5", "CAST(x'ff' AS TEXT)"),
+        (3, "7", "'<img src=\"https://p.example/b\">One'"),
+    ] {
+        let sql = format!(
+            "INSERT INTO works VALUES ({key}, 'ao3', '{id}', 'https://site.example/works/{id}',
+                'The Lamp', 'en', '', '', '', 'complete', '2026-01-31', '', 1798329600000, '');
+            INSERT INTO chapters VALUES ({key}, {key}, '1', NULL, 0, '', '', '', {body}, '', 5, NULL);"
+        );
+        library.db.execute_batch(&sql).unwrap();
+    }
+    drop(library);
+    let mut library = folder.open();
+    let bare = |id| library.covers("ao3", id).unwrap().unwrap().bare;
+    assert!(bare("6") && bare("7") && !bare("5"));
+    assert_eq!(load_all(&mut library), ["a", "b"]);
+    assert_eq!(state(&library).offer, Offer::Ask);
+    // Once it can be read, the next start finds its pictures too.
+    let sql = "UPDATE chapters SET body = '<img src=\"https://p.example/c\">One' WHERE key = 2";
+    library.db.execute(sql, []).unwrap();
+    drop(library);
+    assert_eq!(load_all(&mut folder.open()), ["c"]);
+}
+
+#[test]
 fn a_late_picture_reaches_no_other_work() {
     let folder = Folder::new();
     let mut library = folder.open();
