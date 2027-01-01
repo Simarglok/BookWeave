@@ -25,7 +25,8 @@ function ask(...question) {
 }
 
 function askNow(title, content, buttons, answer = () => true) {
-  // The heading gets the focus, so that no answer is chosen in advance.
+  // The heading gets the focus, so that no answer is chosen in advance; where
+  // one answer is dangerous, the safe one.
   const heading = el("h1", { id: "question-title", tabIndex: -1, autofocus: true }, title);
   const form = el("form", { noValidate: true }, heading, ...content, el("div", { className: "actions" }, ...buttons));
   dialog.replaceChildren(form);
@@ -45,7 +46,7 @@ function askNow(title, content, buttons, answer = () => true) {
       { once: true },
     );
     dialog.showModal();
-    heading.focus();
+    (form.querySelector("button.safe") ?? heading).focus();
   });
 }
 
@@ -59,6 +60,20 @@ export function askOlder(t, day, { title, saved, file }) {
     el("p", {}, t.olderEffect),
   ];
   return ask(t.olderTitle, content, [cancel(t.olderKeep), el("button", { type: "submit" }, t.olderTake)]);
+}
+
+/** Whether to delete the work with its chapters: true or null. */
+export function askRemove(t, title) {
+  // Read aloud with the heading: the focus is already behind it.
+  const what = el(
+    "div",
+    { id: "question-about" },
+    el("p", {}, el("strong", { dir: "auto" }, title)),
+    ...t.removeWhat.map((text) => el("p", {}, text)),
+  );
+  const keep = cancel(t.removeKeep);
+  keep.className = "safe";
+  return ask(t.removeTitle, [what], [keep, el("button", { type: "submit" }, t.removeYes)]);
 }
 
 /** Which saved chapters these are: ["3:17", "4:new"], or null. */

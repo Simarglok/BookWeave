@@ -1,6 +1,6 @@
 //! Saving and loading works.
 
-use super::{follow, news, waiting};
+use super::{follow, news, remove, waiting};
 use super::{Error, Follow, Library, Loaded, News, Outline, OutlineChapter};
 use crate::book;
 use crate::chapters::name;
@@ -100,6 +100,8 @@ impl Library {
     /// incomplete work.
     pub fn save(&mut self, work: &Work, now: SystemTime) -> Result<Changes, Error> {
         checked(work)?;
+        // A book that is left of a removed work is not that of a new one.
+        let _ = self.clear_removed();
         let change = self
             .db
             .transaction_with_behavior(TransactionBehavior::Immediate)?;
@@ -121,6 +123,7 @@ impl Library {
     ) -> Result<Changes, Error> {
         let work = &loaded.work;
         checked(work)?;
+        let _ = self.clear_removed();
         let change = self
             .db
             .transaction_with_behavior(TransactionBehavior::Immediate)?;
@@ -295,6 +298,7 @@ fn checked(work: &Work) -> Result<(), Error> {
 /// The change itself, without the commit.
 pub(super) fn write(db: &Connection, work: &Work, now: i64) -> Result<Changes, Error> {
     let (key, new_work) = write_details(db, work, now)?;
+    remove::forget(db, &work.site, &work.id)?;
     let old = chapters(db, key)?;
     let mut changes = Changes {
         new_work,

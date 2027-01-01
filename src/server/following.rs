@@ -18,7 +18,7 @@ use axum::body::Body;
 use axum::extract::{Path, RawQuery, State};
 use axum::http::{HeaderMap, StatusCode};
 use axum::response::{IntoResponse, Response};
-use axum::routing::{get, post};
+use axum::routing::{delete, get, post};
 use axum::Router;
 use serde_json::{json, Value};
 use std::sync::Arc;
@@ -31,6 +31,7 @@ pub fn routes() -> Router<Arc<Shared>> {
     Router::new()
         .route("/api/links", post(add_link))
         .route("/api/settings", get(settings).post(change_settings))
+        .route("/api/works/{site}/{id}", delete(remove))
         .route(
             "/api/works/{site}/{id}/follow",
             post(start_following).delete(stop_following),
@@ -180,6 +181,13 @@ async fn stop_following(
         f.stop_following(site, id)
     })
     .await
+}
+
+/// Done when it answers: nothing of this waits for a site.
+async fn remove(State(shared): State<Arc<Shared>>, of: Of) -> Answer {
+    let Path((site, id)) = of.map_err(|_| Problem::not_found())?;
+    ask(shared, move |follower| follower.remove(&site, &id)).await?;
+    Ok(json_answer(json!({ "removed": true })))
 }
 
 async fn check(

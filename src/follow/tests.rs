@@ -5,6 +5,7 @@ pub(crate) mod world;
 use super::state::Found;
 use super::*;
 use crate::store::BookState;
+use std::sync::atomic::Ordering::SeqCst;
 use world::*;
 
 fn two() -> There {
@@ -164,9 +165,7 @@ fn after_days_of_absence_the_checks_come_one_by_one() {
     }
     t.run(DAY);
     t.close();
-    t.world
-        .now
-        .fetch_add(10 * DAY, std::sync::atomic::Ordering::SeqCst);
+    t.world.now.fetch_add(10 * DAY, SeqCst);
     t.open();
     t.forget();
     // The order of the user does not wait for them.
@@ -627,4 +626,85 @@ fn it_runs_on_its_own() {
     drop(follower);
     t.open();
     assert_eq!(ids(&t, "1"), ["11", "12"]);
+}
+
+/// Nothing of the work is there, and nothing comes back.
+fn gone(t: &Test, id: &str) {
+    assert_eq!(t.follower().work("ao3", id).unwrap(), None);
+    let library = t.library();
+    assert!(library.load("ao3", id).unwrap().is_none());
+    assert!(!library.is_waiting("ao3", id).unwrap());
+    assert!(!library.book_path("ao3", id).unwrap().exists());
+}
+
+#[test]
+fn a_removed_work_does_not_come_back_from_the_site() {
+    // While its page is on the way, for an order, a check of the user and one
+    // that is due; the answer is there, but not read yet.
+    for wish in [Some(Wish::Load), Some(Wish::Check), None] {
+        let mut t = Test::with(two());
+        match wish {
+            Some(Wish::Load) => t.load("1"),
+            Some(Wish::Check) => t.follower().check_now("ao3", "1").unwrap(),
+            None => t.world.now.store(t.now() + DAY, SeqCst),
+        }
+        t.answer_only();
+        assert_eq!(t.paths().len(), 1, "{wish:?}");
+        t.follower().remove("ao3", "1").unwrap();
+        t.run(3 * DAY);
+        gone(&t, "1");
+        assert_eq!(t.paths().len(), 1, "{wish:?}");
+        t.restart();
+        t.run(3 * DAY);
+        gone(&t, "1");
+        assert!(t.follower().load("ao3", "1", Lang::Ru).is_err());
+        assert!(t.follower().remove("ao3", "1").is_err());
+    }
+}
+
+#[test]
+fn a_removed_work_gives_up_its_place_in_the_queue() {
+    let mut t = Test::with(two());
+    t.put("2", two());
+    t.save_file("2", &[("Pier", "pier"), ("Fog", "fog")]);
+    // The other one is asked for first, and this one waits behind it.
+    t.load("2");
+    t.world.now.fetch_add(1, SeqCst);
+    t.load("1");
+    t.step();
+    t.follower().remove("ao3", "1").unwrap();
+    t.run(HOUR);
+    assert_eq!(t.paths(), ["/works/2?view_full_work=true"]);
+    gone(&t, "1");
+    assert_eq!(t.saved("2").chapters.len(), 2);
+
+    // Added again by its link it is a new work.
+    t.follower().follow_link(LINK, Lang::Ru).unwrap();
+    t.run(HOUR);
+    assert_eq!(news(&t, "1"), [vec![1, 2], vec![], vec![], vec![]]);
+    assert!(t.work("1").followed);
+}
+
+#[test]
+fn a_question_goes_with_the_removed_work() {
+    let mut t = Test::new();
+    t.put("1", two());
+    t.save_file("1", &[("Pier", "pier"), ("Fog", "calm")]);
+    t.load("1");
+    t.run(HOUR);
+    let question = t.follower().question("ao3", "1").unwrap().unwrap();
+    let key = question.chapters[0].candidates[0].key;
+    t.follower().remove("ao3", "1").unwrap();
+    for choice in [Some(key), None] {
+        let answer = Decisions::from([(2, choice)]);
+        let answer = t.follower().answer("ao3", "1", &answer, Lang::Ru);
+        assert!(matches!(answer, Err(Error::NoQuestion)));
+    }
+    t.run(3 * DAY);
+    gone(&t, "1");
+
+    // Added again by a file, there is nothing left to ask about.
+    t.save_file("1", &[("Pier", "pier"), ("Fog", "calm")]);
+    assert_eq!(t.saved("1").chapters.len(), 2);
+    assert_eq!(t.follower().question("ao3", "1").unwrap(), None);
 }
