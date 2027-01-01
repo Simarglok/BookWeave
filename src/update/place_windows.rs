@@ -4,7 +4,7 @@
 //! script is needed that works after the end of BookWeave: the new program
 //! itself waits for that, see [`after_update`].
 
-use super::{exchange, output, starts, take_back, Exchange, Failure, Place, STAGE};
+use super::{exchange, output, starts, take_back, Broken, Exchange, Failure, Place, STAGE};
 use std::fs;
 use std::io::{self, Read};
 use std::os::windows::process::CommandExt;
@@ -30,7 +30,10 @@ fn folder() -> Option<PathBuf> {
     let program = std::env::current_exe().ok()?;
     let folder = program.parent()?;
     let good = program.file_name()?.eq_ignore_ascii_case(PROGRAM);
-    (good && folder.join("licences.txt").is_file()).then(|| folder.to_path_buf())
+    // Without the program itself an exchange has failed: then nothing here is
+    // cleared away.
+    let whole = program.is_file() && folder.join("licences.txt").is_file();
+    (good && whole).then(|| folder.to_path_buf())
 }
 
 /// Opened inside the ZIP file: Windows deletes that copy sooner or later.
@@ -99,7 +102,7 @@ impl Place for Installed {
     fn exchange(&self) -> Result<(), Failure> {
         let folder = folder().ok_or(Failure::NoPackage)?;
         let all = all(&folder).map_err(refused)?;
-        exchange(&all).map_err(refused)?;
+        exchange(&all)?;
         let next = Command::new(folder.join(PROGRAM))
             .arg(AFTER_UPDATE)
             .current_dir(&folder)
@@ -112,9 +115,9 @@ impl Place for Installed {
                 *self.next.lock().unwrap_or_else(PoisonError::into_inner) = Some(child);
                 Ok(())
             }
-            Err(e) => {
-                let _ = take_back(&all);
-                Err(refused(e))
+            Err(error) => {
+                let whole = take_back(&all);
+                Err(Broken { error, whole }.into())
             }
         }
     }

@@ -5,7 +5,7 @@
 //! ask again. It lets an application that is not protected by a paid signature
 //! be renamed by its own process.
 
-use super::{exchange, output, starts, take_back, Exchange, Failure, Place, STAGE};
+use super::{exchange, output, starts, take_back, Broken, Exchange, Failure, Place, STAGE};
 use crate::store::FOLDER_VARIABLE;
 use std::fs::{self, DirBuilder};
 use std::io;
@@ -26,7 +26,7 @@ for n in 1 2 3 4 5; do
   /bin/sleep 1
 done
 /bin/mv "$0" "$1/refused.app" && /bin/mv "$1/old.app" "$0" && start "$0" "$2"
-/bin/rm -rf "$1"
+if [ -d "$0" ]; then /bin/rm -rf "$1"; fi
 "#;
 
 pub struct Installed {
@@ -105,6 +105,9 @@ fn copy_out(image: &Path, volume: &Path, goal: &Path) -> Result<(), Failure> {
         "-mountpoint",
     ];
     if !hdiutil(&options, &[volume, image]) {
+        // It may be there all the same.
+        let mut detach = Command::new("/usr/bin/hdiutil");
+        output(detach.args(["detach", "-force"]).arg(volume));
         return Err(Failure::Unusable);
     }
     let mut copy = Command::new("/usr/bin/ditto");
@@ -168,11 +171,10 @@ impl Place for Installed {
             place: app.clone(),
             old: stage.join("old.app"),
         }];
-        let refused = |e: io::Error| Failure::Refused(e.to_string());
-        exchange(&one).map_err(refused)?;
-        self.start_later(&app, &stage).map_err(|e| {
-            let _ = take_back(&one);
-            refused(e)
+        exchange(&one)?;
+        self.start_later(&app, &stage).map_err(|error| {
+            let whole = take_back(&one);
+            Broken { error, whole }.into()
         })
     }
 

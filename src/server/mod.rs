@@ -169,10 +169,12 @@ impl Server {
 
     /// Looks for newer versions of BookWeave from now on, and can replace it.
     /// Only for the program as the user starts it: this asks GitHub.
-    pub fn with_updates(self) -> io::Result<Self> {
-        let updater = Updater::start(update::Around::new(&self.shared))?;
-        let _ = self.shared.updater.set(updater);
-        Ok(self)
+    /// If that cannot start, the rest of BookWeave works without it.
+    pub fn with_updates(self) -> Self {
+        if let Ok(updater) = Updater::start(update::Around::new(&self.shared)) {
+            let _ = self.shared.updater.set(updater);
+        }
+        self
     }
 
     /// Answers until the program ends. It may be stopped at any moment: the

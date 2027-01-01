@@ -25,8 +25,9 @@ async function ask(method = "GET") {
   try {
     now = await (await page.call("/api/update", [], { method })).json();
   } catch (error) {
-    if (ENDS.includes(before)) {
-      // In a browser this page stays behind; the new program opens another one.
+    if ([...ENDS, "gone"].includes(before)) {
+      // Most likely it starts again. In a browser this page stays behind then, and
+      // the new program opens another one. If it does answer, it goes on here.
       now = { ...now, state: "gone" };
     } else if (method !== "GET") {
       page.tell(error.message, { warn: true });
@@ -34,8 +35,7 @@ async function ask(method = "GET") {
   }
   showUpdate();
   if (document.hidden && !doing()) return;
-  if (now.state === "gone") return;
-  timer = setTimeout(ask, doing() ? 700 : now.state === "asking" ? 2_000 : 600_000);
+  timer = setTimeout(ask, doing() ? 700 : now.state === "gone" ? 3_000 : now.state === "asking" ? 2_000 : 600_000);
 }
 
 function press() {
@@ -87,7 +87,7 @@ function drawProgress(t) {
   // Only the words change: a screen reader reads them, and the focus stays.
   const words = dialog.querySelector(".step");
   const loading = state === "loading";
-  if (!words || !dialog.open) {
+  if (!words || !dialog.open || !dialog.querySelector("progress")) {
     const cancel = el("button", { type: "button", className: "stop", onclick: () => ask("DELETE") }, t.cancel);
     open(
       t.updateTitle(now.label),
@@ -119,7 +119,7 @@ function drawFailure(t) {
   const get = () =>
     el("a", { className: "button primary", href: now.page, target: "_blank", rel: "noopener noreferrer" }, t.updatePage, note());
   const what = el("p", { id: "updating-about", role: "alert" }, now.message);
-  open(t.updateFailed, [what, el("p", { className: "muted" }, t.updateOld)], [close, now.by_hand ? get() : again()]);
+  open(t.updateFailed, [what, now.lost ? "" : el("p", { className: "muted" }, t.updateOld)], [close, now.by_hand ? get() : again()]);
 }
 
 // Esc does what the button beside the words does. Without one it does nothing.
@@ -132,7 +132,7 @@ dialog.addEventListener("close", () => {
   document.getElementById("update-start")?.focus();
 });
 document.addEventListener("visibilitychange", () => {
-  if (!document.hidden && now.state !== "gone") ask();
+  if (!document.hidden) ask();
 });
 
 /** `texts` gives those of the language, `busy` whether the page is in the

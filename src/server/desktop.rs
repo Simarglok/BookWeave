@@ -11,12 +11,13 @@
 use super::api::{blocking, json_answer, known, with_library, Answer, Of};
 use super::names::file_name;
 use super::problem::Problem;
+use super::update::Going;
 use super::Shared;
 use crate::store::BookState;
 use axum::extract::{Path as UrlPath, State};
 use axum::http::StatusCode;
 use axum::routing::post;
-use axum::Router;
+use axum::{Extension, Router};
 use serde_json::json;
 use std::collections::HashMap;
 use std::fs::{self, File};
@@ -83,7 +84,11 @@ async fn window(State(shared): State<Arc<Shared>>) -> Answer {
     Ok(json_answer(json!({})))
 }
 
-async fn save(State(shared): State<Arc<Shared>>, of: Of) -> Answer {
+async fn save(
+    State(shared): State<Arc<Shared>>,
+    Extension(going): Extension<Arc<Going>>,
+    of: Of,
+) -> Answer {
     let UrlPath(key) = of.map_err(|_| Problem::not_found())?;
     let Some(folder) = desktop(&shared)?.downloads.clone() else {
         return Err(not_saved(&io::ErrorKind::NotFound.into()));
@@ -97,7 +102,12 @@ async fn save(State(shared): State<Arc<Shared>>, of: Of) -> Answer {
         Ok((file_name(&work), epub, whole.then_some(work.saved)))
     });
     let (name, epub, state) = read.await?;
-    let path = blocking(move || put(&folder, &name, &epub).map_err(|e| not_saved(&e))).await?;
+    let write = move || {
+        // A restart waits for the whole file, also when the caller has left.
+        let _going = going;
+        put(&folder, &name, &epub).map_err(|e| not_saved(&e))
+    };
+    let path = blocking(write).await?;
     desktop(&shared)?.files().insert(key.clone(), path);
     if let Some(state) = state {
         let (site, id) = key;

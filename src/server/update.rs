@@ -8,7 +8,7 @@ use super::guard::language;
 use super::problem::Problem;
 use super::{Shared, Wish};
 use crate::book::Lang;
-use crate::update::{release, Host, Phase, Updater};
+use crate::update::{release, Failure, Host, Phase, Updater};
 use axum::extract::{RawQuery, Request, State};
 use axum::http::{HeaderMap, Method, StatusCode};
 use axum::middleware::Next;
@@ -54,6 +54,7 @@ fn state_json(updater: &Updater, lang: Lang) -> Value {
         Phase::Failed(failure) => {
             answer["message"] = failure.message(lang).into();
             answer["by_hand"] = failure.by_hand().into();
+            answer["lost"] = matches!(failure, Failure::Lost(_)).into();
             "failed"
         }
     };
@@ -114,8 +115,9 @@ impl Changes {
     }
 }
 
-/// Counts a call for as long as it is answered.
-struct Going(Arc<Shared>);
+/// Counts a call for as long as it is answered. Work that goes on after its
+/// caller has left takes a copy along.
+pub struct Going(Arc<Shared>);
 impl Going {
     fn begin(shared: &Arc<Shared>) -> Option<Self> {
         let mut now = shared.changes.lock();
@@ -132,14 +134,17 @@ impl Drop for Going {
     }
 }
 
-pub async fn count(State(shared): State<Arc<Shared>>, request: Request, next: Next) -> Response {
+pub async fn count(
+    State(shared): State<Arc<Shared>>,
+    mut request: Request,
+    next: Next,
+) -> Response {
     let path = request.uri().path();
     let reads = matches!(*request.method(), Method::GET | Method::HEAD);
-    // A download is no change, but it should not break off either.
-    if path == "/api/update" || path == "/api/window" || reads && !path.ends_with("/book") {
+    if path == "/api/update" || path == "/api/window" || reads {
         return next.run(request).await;
     }
-    let Some(_going) = Going::begin(&shared) else {
+    let Some(going) = Going::begin(&shared) else {
         return Problem::new(
             StatusCode::SERVICE_UNAVAILABLE,
             "updating",
@@ -148,6 +153,8 @@ pub async fn count(State(shared): State<Arc<Shared>>, request: Request, next: Ne
         )
         .into_response();
     };
+    let going = Arc::new(going);
+    request.extensions_mut().insert(going.clone());
     next.run(request).await
 }
 

@@ -205,6 +205,16 @@ fn a_failure_of_the_system_leaves_the_old_program() {
 }
 
 #[test]
+fn what_could_not_be_put_back_is_kept() {
+    let mut fake = Fake::new(&["0.1.0-beta.2"]);
+    let lost = Failure::Lost("no".into());
+    fake.fails_at = Some(("exchange", lost.clone()));
+    let (updater, log) = fake.update();
+    assert_eq!(log.last().unwrap(), "exchange");
+    assert_eq!(updater.state().phase, Phase::Failed(lost));
+}
+
+#[test]
 fn it_can_be_cancelled_until_the_exchange() {
     for step in ["prepare", "download", "unpack", "wait"] {
         let mut fake = Fake::new(&["0.1.0-beta.2"]);
@@ -227,6 +237,11 @@ fn a_later_list_changes_the_offer_but_not_an_update_on_its_way() {
     fake.versions.lock().unwrap().push("0.2.0");
     updater.0.ask();
     assert_eq!(updater.state().release.unwrap().version, "0.1.0");
+    updater.0.lock().state.phase = Phase::Idle;
+    // Withdrawn.
+    fake.versions.lock().unwrap().clear();
+    updater.0.ask();
+    assert_eq!(updater.state().release, None);
 }
 
 #[test]
@@ -236,6 +251,7 @@ fn every_failure_has_words_and_a_way_on() {
         Failure::NotMoved,
         Failure::NoRight,
         Failure::Refused("x".into()),
+        Failure::Lost("x".into()),
     ];
     let again = [
         Failure::Unreachable,

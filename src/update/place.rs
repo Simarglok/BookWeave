@@ -39,7 +39,8 @@ pub trait Place: Send + Sync {
     /// Puts the new program beside the old one and tries whether it starts.
     fn unpack(&self, package: &[u8], version: &str) -> Result<(), Failure>;
     /// Lets the two change places. The new one starts as soon as this program
-    /// has ended. After a failure the old one is where it was.
+    /// has ended. After a failure the old one is where it was, except after
+    /// [`Failure::Lost`].
     fn exchange(&self) -> Result<(), Failure>;
     /// Takes away what `prepare` and `unpack` have made.
     fn clear(&self);
@@ -54,36 +55,51 @@ struct Exchange {
     old: PathBuf,
 }
 
+/// Why an exchange failed. `whole`: everything is where it was.
+#[derive(Debug)]
+#[cfg_attr(not(any(target_os = "macos", target_os = "windows")), allow(dead_code))]
+struct Broken {
+    error: io::Error,
+    whole: bool,
+}
+impl From<Broken> for Failure {
+    fn from(broken: Broken) -> Self {
+        let detail = broken.error.to_string();
+        match broken.whole {
+            true => Failure::Refused(detail),
+            false => Failure::Lost(detail),
+        }
+    }
+}
+
 /// All of them, or none.
 #[cfg_attr(not(any(target_os = "macos", target_os = "windows")), allow(dead_code))]
-fn exchange(all: &[Exchange]) -> io::Result<()> {
+fn exchange(all: &[Exchange]) -> Result<(), Broken> {
     for (done, one) in all.iter().enumerate() {
         let moved = match rename(&one.place, &one.old) {
             Err(e) if e.kind() == io::ErrorKind::NotFound => Ok(()),
             moved => moved.and(Ok(())),
         };
-        if let Err(e) = moved.and_then(|()| rename(&one.new, &one.place)) {
+        if let Err(error) = moved.and_then(|()| rename(&one.new, &one.place)) {
             // Of this one at most the old file has been moved.
-            if one.old.exists() && !one.place.exists() {
-                rename(&one.old, &one.place)?;
-            }
-            take_back(&all[..done])?;
-            return Err(e);
+            let moved = one.old.exists() && !one.place.exists();
+            let back = !moved || rename(&one.old, &one.place).is_ok();
+            let whole = take_back(&all[..done]) && back;
+            return Err(Broken { error, whole });
         }
     }
     Ok(())
 }
 
-/// Undoes [`exchange`].
+/// Undoes [`exchange`], as far as it can. False: something is missing now.
 #[cfg_attr(not(any(target_os = "macos", target_os = "windows")), allow(dead_code))]
-fn take_back(all: &[Exchange]) -> io::Result<()> {
+fn take_back(all: &[Exchange]) -> bool {
+    let mut whole = true;
     for one in all.iter().rev() {
-        rename(&one.place, &one.new)?;
-        if one.old.exists() {
-            rename(&one.old, &one.place)?;
-        }
+        whole &= rename(&one.place, &one.new).is_ok();
+        whole &= !one.old.exists() || rename(&one.old, &one.place).is_ok();
     }
-    Ok(())
+    whole
 }
 
 /// On Windows another program, such as a virus scanner, may have a new file
@@ -188,7 +204,7 @@ mod tests {
         assert_eq!(folder.text("a").unwrap(), "new");
         assert_eq!(folder.text("b").unwrap(), "new");
         assert_eq!(folder.text("old/a").unwrap(), "old");
-        take_back(&all).unwrap();
+        assert!(take_back(&all));
         assert_eq!(folder.text("a").unwrap(), "old");
         assert_eq!(folder.text("b"), None);
     }
@@ -202,10 +218,24 @@ mod tests {
         }
         // The new "b" is missing.
         fs::write(&all[0].new, "new").unwrap();
-        assert!(exchange(&all).is_err());
+        assert!(exchange(&all).unwrap_err().whole);
         for name in ["a", "b"] {
             assert_eq!(folder.text(name).unwrap(), "old", "{name}");
         }
+    }
+
+    #[test]
+    fn what_cannot_be_put_back_is_told() {
+        let folder = Folder::new("lost");
+        let one = [folder.one("a")];
+        fs::write(&one[0].place, "new").unwrap();
+        fs::write(&one[0].old, "old").unwrap();
+        // The new one cannot leave the place: no folder is there to take it.
+        fs::remove_dir(folder.0.join("new")).unwrap();
+        fs::remove_file(&one[0].place).unwrap();
+        fs::create_dir(&one[0].place).unwrap();
+        assert!(!take_back(&one));
+        assert_eq!(folder.text("old/a").unwrap(), "old");
     }
 
     #[test]

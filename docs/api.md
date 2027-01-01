@@ -88,7 +88,7 @@ A call never waits for a site, whose answer can take hours. It takes the order a
 | `available` | There is one. Nothing has been downloaded |
 | `loading` | With `percent` |
 | `preparing`, `waiting`, `restarting` | It is checked; what has begun comes to its end; the program ends and starts again at another address |
-| `failed` | `message` says why. `by_hand`: trying again is of no use, the user has to replace the program |
+| `failed` | `message` says why. `by_hand`: trying again is of no use, the user has to replace the program. `lost`: the old one could not be put back in its place either |
 
 From `available` on there are also `version`, `label` (the version as people read it) and `page` (the release on GitHub). How it works: [releases](releases.md#updating).
 

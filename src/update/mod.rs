@@ -30,6 +30,15 @@ use web::{GitHub, Trouble, Web};
 const HOUR: Duration = Duration::from_secs(60 * 60);
 const DAY: Duration = Duration::from_secs(24 * 60 * 60);
 
+/// Held while the two programs change places.
+static EXCHANGE: Mutex<()> = Mutex::new(());
+
+/// For the last moment of the program, however it ends: waits until an exchange
+/// that has begun is over, a few seconds at most, and lets none begin any more.
+pub fn before_the_end() {
+    std::mem::forget(EXCHANGE.lock());
+}
+
 /// Why there is no update. The old program is in its place and goes on.
 #[derive(Clone, Debug, PartialEq)]
 pub enum Failure {
@@ -48,6 +57,9 @@ pub enum Failure {
     Unusable,
     /// The system did not allow the exchange. The detail is its own.
     Refused(String),
+    /// The exchange broke off, and the old program could not be put back. It
+    /// runs on, but is not in its place any more.
+    Lost(String),
 }
 
 impl Failure {
@@ -102,13 +114,19 @@ impl Failure {
                 "Система не дала BookWeave заменить себя. Скачайте новую версию и установите её сами, как в первый раз.",
                 "The system did not let BookWeave replace itself. Download the new version and install it yourself, as the first time.",
             ),
+            Self::Lost(_) => (
+                "Замена BookWeave прервалась, и вернуть прежнюю программу на место не удалось. Ваши книги целы. Скачайте новую версию и установите её сами, как в первый раз.",
+                "Replacing BookWeave broke off, and the program you had could not be put back. Your books are safe. Download the new version and install it yourself, as the first time.",
+            ),
         };
         let text = match lang {
             Lang::Ru => ru,
             Lang::En => en,
         };
         match self {
-            Self::Download(detail) | Self::Refused(detail) => format!("{text} ({detail})"),
+            Self::Download(detail) | Self::Refused(detail) | Self::Lost(detail) => {
+                format!("{text} ({detail})")
+            }
             _ => text.into(),
         }
     }
@@ -298,12 +316,14 @@ impl Core {
         };
         // While one is on its way, it stays that one.
         let busy = !matches!(inner.state.phase, Phase::Idle | Phase::Failed(_));
-        let found = list.and_then(|list| release::pick(&list, self.installed, ending));
-        if let Some(found) = found.filter(|_| !busy) {
-            let label = release::label(&found.version);
-            inner.state.release = Some(found);
+        if let Some(list) = list.filter(|_| !busy) {
+            // Also none: a release may be withdrawn.
+            inner.state.release = release::pick(&list, self.installed, ending);
+            let found = inner.state.release.clone();
             drop(inner);
-            self.host.newer(&label);
+            if let Some(found) = found {
+                self.host.newer(&release::label(&found.version));
+            }
         }
         DAY
     }
@@ -329,7 +349,10 @@ impl Core {
             Ok(Err(stop)) => stop,
             Err(_) => Stop::Failed(Failure::Refused("BookWeave broke down".into())),
         };
-        self.place.clear();
+        // What could not be put back is not deleted.
+        if !matches!(stop, Stop::Failed(Failure::Lost(_))) {
+            self.place.clear();
+        }
         self.lock().state.phase = match stop {
             Stop::Cancelled => Phase::Idle,
             Stop::Failed(failure) => Phase::Failed(failure),
@@ -367,9 +390,10 @@ impl Core {
         let mut done = Err(Stop::Cancelled);
         let goes_on = || !self.lock().cancelled;
         self.host.when_quiet(&goes_on, &mut || {
-            done = self
-                .go_to(Phase::Restarting)
-                .and_then(|()| self.place.exchange().map_err(Stop::from));
+            done = self.go_to(Phase::Restarting).and_then(|()| {
+                let _whole = EXCHANGE.lock().unwrap_or_else(PoisonError::into_inner);
+                self.place.exchange().map_err(Stop::from)
+            });
             done.is_ok()
         });
         done
