@@ -18,7 +18,7 @@ use windows_sys::Win32::System::Com::CoTaskMemFree;
 use windows_sys::Win32::UI::Shell::{FOLDERID_Downloads, SHGetKnownFolderPath, ShellExecuteW};
 use windows_sys::Win32::UI::WindowsAndMessaging::{
     AllowSetForegroundWindow, GetSystemMetrics, MessageBoxW, ASFW_ANY, MB_ICONERROR,
-    MB_ICONINFORMATION, MB_SETFOREGROUND, SM_CXSMICON, SW_SHOWNORMAL,
+    MB_ICONINFORMATION, MB_SETFOREGROUND, MB_TOPMOST, SM_CXSMICON, SW_SHOWNORMAL,
 };
 use wry::WebViewBuilder;
 
@@ -164,7 +164,8 @@ pub enum Tone {
     Trouble,
 }
 
-/// Shows a message and waits until it is closed. On any thread.
+/// Shows a message and waits until it is closed. On any thread. It stands above
+/// all windows: otherwise one of them, such as the browser, may cover it.
 pub fn message(text: &str, tone: Tone) {
     let text = wide(text);
     let icon = match tone {
@@ -177,7 +178,7 @@ pub fn message(text: &str, tone: Tone) {
             std::ptr::null_mut(),
             text.as_ptr(),
             w!("BookWeave"),
-            icon | MB_SETFOREGROUND,
+            icon | MB_SETFOREGROUND | MB_TOPMOST,
         );
     }
 }

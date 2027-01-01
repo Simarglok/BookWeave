@@ -60,6 +60,17 @@ class Mac(startup_check.Mac):
         for (number, one) in found.enumerated() {
             let names = ["AXTitle", "AXDescription", "AXValue"].map { get(one, $0) as? String ?? "" }
             let name = names.first { !$0.isEmpty } ?? ""
+            if words.count > 2 {
+                // The middle of the picture with this name.
+                guard get(one, "AXRole") as? String == "AXImage", names.contains(words.last!)
+                    || get(one, "AXFilename") as? String == words.last!,
+                    let at = get(one, "AXPosition"), let size = get(one, "AXSize") else { continue }
+                var corner = CGPoint.zero, extent = CGSize.zero
+                AXValueGetValue(at as! AXValue, .cgPoint, &corner)
+                AXValueGetValue(size as! AXValue, .cgSize, &extent)
+                print(Int(corner.x + extent.width / 2), Int(corner.y + extent.height / 2))
+                continue
+            }
             if words.count > 1 {
                 if "\\(number)" == words.last! { AXUIElementPerformAction(one, "AXPress" as CFString) }
             } else {
@@ -100,7 +111,7 @@ class Mac(startup_check.Mac):
     def drop(self, path):
         """Out of the Finder."""
         self.script("set position of window 1 to {380, 60}\nset size of window 1 to {620, 640}")
-        place = read("osascript", "-e", f"""
+        read("osascript", "-e", f"""
             tell application "Finder"
                 activate
                 set there to POSIX file "{path.parent}" as alias
@@ -108,11 +119,11 @@ class Mac(startup_check.Mac):
                 set current view of w to icon view
                 set bounds of w to {{20, 60, 360, 400}}
                 delay 2
-                set {{x, y}} to position of item "{path.name}" of there
-                return (x as text) & " " & (y as text)
-            end tell""").split()
-        x, y = 20 + int(place[0]), 60 + 55 + int(place[1])
+            end tell""")
         self.picture(PICTURES / "before-drop.png")
+        place = read(self.tool, read("pgrep", "-x", "Finder").split()[0], "place", path.name)
+        print("the file in the Finder:", place)
+        x, y = place.split()[:2]
         read("osascript", "-l", "JavaScript", "-e", """
             ObjC.import('CoreGraphics');
             function run([x, y, a, b]) {
@@ -129,7 +140,7 @@ class Mac(startup_check.Mac):
                     at($.kCGEventLeftMouseDragged, x + (a - x) * i / 30, y + (b - y) * i / 30);
                 delay(1);
                 at($.kCGEventLeftMouseUp, a, b);
-            }""", str(x), str(y), "690", "450")
+            }""", x, y, "690", "450")
 
     def close_window(self):
         self.script("set frontmost to true")
