@@ -226,7 +226,7 @@ const ru = (t) => ({
         title: "Как убрать работу из списка?",
         body: [
           `Нажмите «${t.removeLoaded}» под описанием работы. BookWeave спросит ещё раз; чтобы подтвердить, нажмите «${t.removeYes}».`,
-          "Вместе с работой удалятся все её сохранённые главы и книга внутри BookWeave. Вернуть их нельзя, а глав, которых уже нет на AO3, не будет и при новой загрузке. Если они вам дороги, сначала скачайте книгу: скачанные файлы BookWeave не трогает. В запасных копиях, сделанных раньше, работа тоже останется.",
+          "Вместе с работой удалятся все её сохранённые главы и книга внутри BookWeave. Вернуть их нельзя, а глав, которых уже нет на AO3, не будет и при новой загрузке. Если они вам дороги, сначала скачайте книгу: скачанные файлы BookWeave не трогает. Работа останется и в запасных копиях, сделанных раньше: и в ваших, и в тех, которые BookWeave иногда делает сам, когда обновляется, – в папке backups внутри своей папки.",
           `Если вы просто не хотите следить за новыми главами, нажмите «${t.unfollow}»: книга останется в списке.`,
         ],
       },
@@ -557,7 +557,7 @@ const en = (t) => ({
         title: "How do I remove a work from the list?",
         body: [
           `Press “${t.removeLoaded}” below the description of the work. BookWeave asks once more; to confirm, press “${t.removeYes}”.`,
-          "All saved chapters of the work and the book inside BookWeave are deleted with it. You cannot get them back, and chapters that are no longer on AO3 will not come with a new loading either. If you care about them, download the book first: BookWeave does not touch downloaded files. Backup copies made earlier keep the work too.",
+          "All saved chapters of the work and the book inside BookWeave are deleted with it. You cannot get them back, and chapters that are no longer on AO3 will not come with a new loading either. If you care about them, download the book first: BookWeave does not touch downloaded files. Backup copies made earlier keep the work too: yours, and those BookWeave sometimes makes itself when it is updated, in the folder backups inside its own folder.",
           `If you only do not want to follow new chapters, press “${t.unfollow}”: the book stays in the list.`,
         ],
       },

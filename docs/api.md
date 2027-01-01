@@ -24,7 +24,7 @@ Messages are in Russian or English: `?lang=ru` or `?lang=en`, else by `Accept-La
 | `GET /api/works/SITE/ID/book` | The EPUB, with a readable file name. 404 `no_book` when there is none. The header `BookWeave-State` says which saved state the book holds; an outdated book has none |
 | `POST /api/works/SITE/ID/downloaded?state=STATE` | The user has the book with this `BookWeave-State`: `news` becomes empty, unless the work has been saved again since. `{"work": WORK}` |
 | `POST /api/works/SITE/ID/book` | Builds the book anew from what is saved: `{"work": WORK}` |
-| `DELETE /api/works/SITE/ID` | Removes the work for good: all its chapters with their earlier texts, also those gone from the site, its book, its following and its order. Ask the user first; there is no way back. `{"removed": true}`. Added again, it is a new work |
+| `DELETE /api/works/SITE/ID` | Removes the work for good: all its chapters with their earlier texts, also those gone from the site, its book, its following and its order. Ask the user first; there is no way back. Copies in `backups/` from before an update of the database keep it. `{"removed": true}`. Added again, it is a new work |
 
 **WORK:** `site`, `id`, `title`, `authors`, `status` (`unknown`, `in-progress`, `complete`, `on-hold`), `updated` (the site's date, may be empty), `chapters` (all in the book), `removed_chapters` (those of them that are gone from the site), `saved` (UTC), `news`, `book` and [`follow`](#works-on-their-sites).
 

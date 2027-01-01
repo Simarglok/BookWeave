@@ -200,3 +200,23 @@ fn data_from_before_removing_are_kept() {
     assert!(library.remove("ao3", "7").unwrap());
     assert_eq!(library.works().unwrap(), []);
 }
+
+#[cfg(windows)]
+#[test]
+fn an_open_book_goes_later_on_windows() {
+    use std::os::windows::fs::OpenOptionsExt;
+    let folder = Folder::new();
+    let mut library = two_works(&folder);
+    let path = library.book_path("ao3", "7").unwrap();
+    let reader = File::options()
+        .read(true)
+        .share_mode(1)
+        .open(&path)
+        .unwrap();
+    assert!(library.remove("ao3", "7").unwrap());
+    assert!(library.load("ao3", "7").unwrap().is_none());
+    assert_eq!(files(&folder), ["ao3.7.epub", "ao3.8.epub"]);
+    drop(reader);
+    library.clear_removed().unwrap();
+    assert_eq!(files(&folder), ["ao3.8.epub"]);
+}
