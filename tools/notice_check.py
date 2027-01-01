@@ -240,12 +240,14 @@ def try_older(system, call, start, quit_program, see):
                 if said := [text for text in notices.shown() if all(word in text for word in words)]:
                     return print("ok: a notification:", said)
                 time.sleep(0.3)
-            if isinstance(notices, Windows):
-                centre = notices.centre()
-                system.picture(PICTURES / f"notice-no-banner-{attempt}.png")
-                expect("without a banner, but in the centre", all(
-                    word in " ".join(notices.texts(centre)) for word in words), True)
-                notices.key(0x1B)
+            if not isinstance(notices, Windows):
+                break
+            centre = notices.centre()
+            system.picture(PICTURES / f"notice-no-banner-{attempt}.png")
+            expect("without a banner, but in the centre", all(
+                word in " ".join(notices.texts(centre)) for word in words), True)
+            notices.key(0x1B)
+            print(f"no banner, attempt {attempt} of 3")
             start(anew=False)
             close_window()
         raise RuntimeError(f"no banner with {words}")
