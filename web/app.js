@@ -4,6 +4,7 @@
 
 import { showHelp } from "./help.js";
 import { TEXTS } from "./texts.js";
+import { showUpdate, updating, watchUpdates } from "./update.js";
 import { askAdult, askChapters, askOlder, askRemove, askSettings, el } from "./questions.js";
 
 const byId = (id) => document.getElementById(id);
@@ -36,6 +37,7 @@ function chooseLanguage() {
     place.textContent = t[place.dataset.text];
   }
   byId("link").placeholder = t.link;
+  byId("update").setAttribute("aria-label", t.updateLabel);
   showHelp(lang);
 }
 
@@ -213,7 +215,7 @@ let queue = Promise.resolve();
 let batches = 0; // not finished yet
 
 function add(files) {
-  if (!files.length) return;
+  if (!files.length || updating()) return;
   leaveHelp();
   clear();
   batches += 1;
@@ -723,6 +725,7 @@ byId("settings").onclick = async () => {
     localStorage.setItem("language", chosen.language);
     chooseLanguage();
     linkError("");
+    showUpdate();
   }
   if (chosen.adult !== adult) leaveHelp();
   try {
@@ -741,4 +744,13 @@ document.addEventListener("visibilitychange", () => {
 });
 
 chooseLanguage();
+watchUpdates({
+  texts: () => t,
+  call,
+  tell: (...message) => {
+    leaveHelp();
+    tell(...message);
+  },
+  busy: () => Boolean(batches || running.size || sending || byId("question").open),
+});
 load();

@@ -114,6 +114,17 @@ impl Queue {
     pub fn state(&self) -> State {
         self.core.state()
     }
+
+    /// Sends nothing until it is told to go on. What waits stays in the queue,
+    /// and a request that is being sent is finished.
+    pub fn rest(&self, on: bool) {
+        self.core.rest(on);
+    }
+
+    /// Whether no request is being sent.
+    pub fn is_quiet(&self) -> bool {
+        self.core.is_quiet()
+    }
 }
 
 impl Drop for Queue {
@@ -155,6 +166,8 @@ struct Inner {
     /// `saved` is newer than what the store has.
     unsaved: bool,
     stopped: bool,
+    /// Nothing is sent for now, see [`Queue::rest`].
+    resting: bool,
 }
 
 /// What to do now.
@@ -186,6 +199,7 @@ impl Core {
             running: None,
             unsaved: false,
             stopped: false,
+            resting: false,
         };
         Ok(Self {
             site,
@@ -248,6 +262,15 @@ impl Core {
         } else {
             State::Free
         }
+    }
+
+    fn rest(&self, on: bool) {
+        self.lock().resting = on;
+        self.changed.notify_all();
+    }
+
+    fn is_quiet(&self) -> bool {
+        self.lock().running.is_none()
     }
 
     fn day_is_full(&self, saved: &Saved, now: Millis) -> bool {
@@ -313,7 +336,7 @@ impl Core {
             // The last wait could not be saved. Tries again each time the thread wakes up.
             let _ = inner.save();
         }
-        if inner.jobs.is_empty() {
+        if inner.jobs.is_empty() || inner.resting {
             return match inner.unsaved {
                 true => Next::Wait(now + 60_000),
                 false => Next::Nothing,

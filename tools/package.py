@@ -41,6 +41,10 @@ WINDOWS_LIBRARIES = {
     "gdi32.dll", "imm32.dll", "kernel32.dll", "msimg32.dll", "ntdll.dll", "ole32.dll", "oleaut32.dll",
     "secur32.dll", "shell32.dll", "shlwapi.dll", "user32.dll", "userenv.dll", "uxtheme.dll", "ws2_32.dll",
 }
+# What the published program asks for newer versions, and what only the program of
+# tools/update_check.py asks (src/update/web.rs).
+RELEASES = b"https://api.github.com/repos/Simarglok/BookWeave/releases"
+STAND_IN = b"127.0.0.1:27499"
 ADDRESS = re.compile(r"(http://127\.0\.0\.1:\d+)/\?token=([0-9a-f]+)")
 SECONDS = 60
 # hdiutil sometimes fails with "Resource busy" while another program looks at the new volume.
@@ -121,10 +125,15 @@ def copy_from_image(image, goal):
         run("ditto", volume / "BookWeave.app", goal / "BookWeave.app")
 
 
-def built(**more):
-    """The program, with its licences beside it in target/."""
-    run(sys.executable, "-B", "tools/licences.py")
-    run("cargo", "build", "--release", "--locked", env={**os.environ, "CARGO_TARGET_DIR": str(ROOT / "target"), **more})
+def built(source=ROOT, *options):
+    """The program, with the licences of this build beside it in target/."""
+    if source == ROOT:
+        run(sys.executable, "-B", "tools/licences.py")
+    settings = {"CARGO_TARGET_DIR": str(ROOT / "target")}
+    if os.name != "nt":
+        settings["MACOSX_DEPLOYMENT_TARGET"] = OLDEST_MACOS
+    subprocess.run(["cargo", "build", "--release", "--locked", *options], cwd=source, check=True,
+                   env={**os.environ, **settings})
     return ROOT / "target" / "release" / ("bookweave.exe" if os.name == "nt" else "bookweave")
 
 
@@ -139,19 +148,18 @@ def check_licences(folder):
             sys.exit(f"{name} in the package is not the one of this build")
 
 
-def make_mac(version, folder, goal):
-    content = folder / "content"
-    app = content / "BookWeave.app"
+def make_app(version, folder, built_program, bundle=BUNDLE):
+    app = folder / "BookWeave.app"
     resources = app / "Contents" / "Resources"
     program = app / "Contents" / "MacOS" / "BookWeave"
     resources.mkdir(parents=True)
     program.parent.mkdir()
-    shutil.copyfile(built(MACOSX_DEPLOYMENT_TARGET=OLDEST_MACOS), program)
+    shutil.copyfile(built_program, program)
     program.chmod(0o755)
     shutil.copyfile(ROOT / "icons" / "BookWeave.icns", resources / "BookWeave.icns")
     add_licences(resources)
     (app / "Contents" / "Info.plist").write_bytes(plistlib.dumps({
-        "CFBundleIdentifier": BUNDLE,
+        "CFBundleIdentifier": bundle,
         "CFBundleName": "BookWeave",
         "CFBundleDisplayName": "BookWeave",
         "CFBundleExecutable": "BookWeave",
@@ -173,8 +181,17 @@ def make_mac(version, folder, goal):
     }))
     # Signed by nobody: Apple silicon starts no program without at least this.
     run("codesign", "--force", "--sign", "-", app)
+
+
+def make_image(content, goal):
     (content / "Applications").symlink_to("/Applications")
     hdiutil("create", "-volname", "BookWeave", "-srcfolder", content, "-fs", "HFS+", "-format", "UDZO", "-ov", goal)
+
+
+def make_mac(version, folder, goal):
+    content = folder / "content"
+    make_app(version, content, built())
+    make_image(content, goal)
 
 
 def check_mac(version, package, folder):
@@ -404,6 +421,8 @@ def main():
             part.mkdir()
         make(version, parts, draft)
         program = check(version, draft, unpacked)
+        content = program.read_bytes()
+        expect("it asks GitHub for newer versions, and nobody else", (RELEASES in content, STAND_IN in content), (True, False))
         check_start(version, program, start)
         if os.name == "nt":
             check_terminal(version, program, start)

@@ -117,6 +117,10 @@ trait Pages: Send + Sync {
     fn load(&self, request: Request, order: Order) -> Result<Receiver<Reply>, NotAllowed>;
     fn withdraw(&self, request: &Request);
     fn state(&self) -> State;
+    /// Sends nothing until it is told to go on.
+    fn rest(&self, on: bool);
+    /// Whether no request is being sent.
+    fn is_quiet(&self) -> bool;
 }
 
 impl Pages for Queue {
@@ -129,6 +133,12 @@ impl Pages for Queue {
     fn state(&self) -> State {
         Queue::state(self)
     }
+    fn rest(&self, on: bool) {
+        Queue::rest(self, on);
+    }
+    fn is_quiet(&self) -> bool {
+        Queue::is_quiet(self)
+    }
 }
 
 /// The queue could not be opened. The rest of BookWeave works without it.
@@ -140,6 +150,10 @@ impl Pages for NoPages {
     fn withdraw(&self, _: &Request) {}
     fn state(&self) -> State {
         State::Stopped
+    }
+    fn rest(&self, _: bool) {}
+    fn is_quiet(&self) -> bool {
+        true
     }
 }
 
@@ -168,6 +182,11 @@ struct Signal {
     /// The works it was asked for.
     ordered: Vec<worker::Key>,
     end: bool,
+    /// The program is about to end, see [`Follower::rest`].
+    resting: bool,
+    /// Since then the worker has looked once at a queue without a request on
+    /// its way: what the last one brought is saved.
+    settled: bool,
 }
 impl Core {
     fn library(&self) -> MutexGuard<'_, Library> {
@@ -180,6 +199,13 @@ impl Core {
         self.changed.notify_all();
     }
 
+    /// Whether the next step of the worker finds all answers there will be.
+    fn is_quiet(&self) -> bool {
+        let resting = |s: &Signal| s.resting;
+        let resting = resting(&self.signal.lock().unwrap_or_else(PoisonError::into_inner));
+        resting && self.pages.is_quiet()
+    }
+
     /// The works something was asked for since the last call.
     fn take_ordered(&self) -> Vec<worker::Key> {
         let mut signal = self.signal.lock().unwrap_or_else(PoisonError::into_inner);
@@ -189,7 +215,9 @@ impl Core {
     fn run(self: Arc<Self>) {
         let mut worker = Worker::new(self.clone());
         loop {
+            let settled = self.is_quiet();
             let until = worker.step();
+            self.signal(|s| s.settled = settled && s.resting);
             let signal = self.signal.lock().unwrap_or_else(PoisonError::into_inner);
             let quiet = |s: &mut Signal| !s.asked && !s.end;
             let mut signal = match until {
@@ -355,6 +383,28 @@ impl Follower {
             s.ordered.push((follow.site, follow.id));
         });
         Ok(())
+    }
+
+    /// Begins nothing new, before an end of the program. What was ordered stays
+    /// ordered: it goes on with `false` or after the next start.
+    pub fn rest(&self, on: bool) {
+        // In this order: once `resting` is set, no request begins any more.
+        self.core.pages.rest(on);
+        self.core.signal(|s| {
+            (s.asked, s.resting, s.settled) = (true, on, false);
+        });
+    }
+
+    /// Whether a request that was on its way when the rest began is answered
+    /// and its result saved. For one that is being sent this takes up to the
+    /// time limit of the site, three minutes.
+    pub fn is_settled(&self) -> bool {
+        let mut settled = false;
+        self.core.signal(|s| {
+            settled = s.settled;
+            s.asked = true;
+        });
+        settled
     }
 
     /// Whether AO3's question about works for adults is answered with yes.

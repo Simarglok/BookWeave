@@ -45,6 +45,10 @@ pub fn routes() -> Router<Arc<Shared>> {
             file(script, include_str!("../../web/texts.js")),
         )
         .route(
+            "/update.js",
+            file(script, include_str!("../../web/update.js")),
+        )
+        .route(
             "/icon.svg",
             file("image/svg+xml", include_str!("../../web/icon.svg")),
         )

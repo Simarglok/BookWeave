@@ -4,7 +4,7 @@ use super::add::{self, Wishes};
 use super::body::whole;
 use super::guard::{guard, language, parameter};
 use super::problem::Problem;
-use super::{desktop, following, names, page, Shared};
+use super::{desktop, following, names, page, update, Shared};
 use crate::book::{timestamp, Lang};
 use crate::sites::ao3::download;
 use crate::store::{from_ms, status_name, to_ms, BookState, Library, Listed, News, Place};
@@ -30,6 +30,7 @@ pub fn routes(shared: Arc<Shared>) -> Router {
         .merge(page::routes())
         .merge(following::routes())
         .merge(desktop::routes())
+        .merge(update::routes())
         .route("/api/status", get(status))
         .route("/api/works", get(works))
         .route(
@@ -47,6 +48,11 @@ pub fn routes(shared: Arc<Shared>) -> Router {
                 "This address is called with another method.",
             )
         })
+        // Behind the guard: only calls that are let in count.
+        .layer(middleware::from_fn_with_state(
+            shared.clone(),
+            update::count,
+        ))
         // After the routes: it stands before all of them and the fallbacks.
         .layer(middleware::from_fn_with_state(shared.clone(), guard))
         .with_state(shared)

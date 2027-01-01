@@ -7,6 +7,11 @@ license = "MIT"
 repository = "https://github.com/Simarglok/BookWeave"
 publish = false
 
+[features]
+# The program that tools/update_check.py builds for itself: a server of this computer stands in for
+# GitHub. Never in a package.
+update-test = []
+
 [dependencies]
 axum = { version = "0.8.9", default-features = false, features = ["http1", "tokio"] }
 getrandom = { version = "0.4.4", features = ["std"] }

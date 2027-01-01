@@ -178,6 +178,12 @@ impl Pages for ByHand {
     fn state(&self) -> State {
         ByHand::state(self)
     }
+    fn rest(&self, on: bool) {
+        ByHand::rest(self, on);
+    }
+    fn is_quiet(&self) -> bool {
+        ByHand::is_quiet(self)
+    }
 }
 struct Time(Arc<World>);
 impl Clock for Time {

@@ -8,13 +8,9 @@ use std::fs::{self, File};
 use std::io::{self, Read, Write};
 use std::net::{SocketAddr, TcpStream};
 use std::path::Path;
-use std::time::{Duration, Instant};
+use std::time::Duration;
 
 const FILE: &str = "server.json";
-/// The other program may have the folder and not answer yet:
-/// bringing a large database up to date takes a while.
-const PATIENCE: Duration = Duration::from_secs(15);
-
 /// What the user opens.
 pub fn address(host: &str, token: &str) -> String {
     format!("http://{host}/?token={token}")
@@ -38,21 +34,12 @@ pub fn write(folder: &Path, host: &str, token: &str) -> io::Result<()> {
     fs::rename(&part, folder.join(FILE))
 }
 
-/// The address of the program that has the folder, once it has answered.
+/// The address of the program that has the folder, if it answers. The file may
+/// still be the one of an earlier start.
 pub fn find(folder: &Path) -> Option<String> {
-    let end = Instant::now() + PATIENCE;
-    loop {
-        // The file may still be the one of an earlier start.
-        if let Some((host, token)) = read(folder) {
-            if answers(host, &token).unwrap_or(false) {
-                return Some(address(&host.to_string(), &token));
-            }
-        }
-        if Instant::now() > end {
-            return None;
-        }
-        std::thread::sleep(Duration::from_millis(100));
-    }
+    let (host, token) = read(folder)?;
+    let there = answers(host, &token).unwrap_or(false);
+    there.then(|| address(&host.to_string(), &token))
 }
 
 fn read(folder: &Path) -> Option<(SocketAddr, String)> {

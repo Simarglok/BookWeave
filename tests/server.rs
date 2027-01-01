@@ -516,6 +516,28 @@ fn without_a_window_nothing_is_saved_or_shown() {
     }
     let address = format!("http://{}/?token={}", client.host, client.token);
     assert!(!show(&address));
+    // Nor does it look for a newer version, as nobody could start it again.
+    let answer = client.send("GET /api/update", "");
+    assert_eq!(answer.json(), json!({ "state": "none" }));
+    for method in ["POST", "DELETE"] {
+        let answer = client.send(&format!("{method} /api/update"), "");
+        assert_eq!(answer.error(), (404, "no_window".into()));
+    }
+}
+
+/// An older BookWeave ends while the new one starts already.
+#[test]
+fn a_start_waits_for_the_folder() {
+    let folder = Folder::new();
+    let library = Library::open(&folder.0).unwrap();
+    let before = std::time::Instant::now();
+    let ending = std::thread::spawn(move || {
+        std::thread::sleep(Duration::from_millis(400));
+        drop(library);
+    });
+    assert!(matches!(start(&folder.0, 0), Ok(Start::Ready(_))));
+    assert!(before.elapsed() >= Duration::from_millis(300));
+    ending.join().unwrap();
 }
 
 #[test]
