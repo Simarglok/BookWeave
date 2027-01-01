@@ -50,7 +50,7 @@ const ru = (t) => ({
           {
             steps: [
               "Откройте работу на AO3.",
-              "Нажмите «Download» над текстом и выберите «HTML». Другие форматы BookWeave не читает.",
+              "Нажмите «Download» над текстом и выберите «HTML» – так называется один из видов файла. Другие виды BookWeave не читает.",
               `Нажмите «${t.addFile}» и выберите скачанный файл. Можно и просто перетащить его в BookWeave.`,
             ],
           },
@@ -170,7 +170,7 @@ const ru = (t) => ({
         id: "help-epub",
         title: "Что такое EPUB и чем его открыть?",
         body: [
-          "EPUB – это электронная книга в одном файле. Текст в ней подстраивается под размер экрана, а шрифт можно увеличить. Её читают на телефоне, планшете, компьютере и электронной книге, и интернет для этого не нужен.",
+          "EPUB – это электронная книга в одном файле. Текст в ней подстраивается под размер экрана, а шрифт можно увеличить. Её можно читать на телефоне, планшете, компьютере и читалке – отдельном устройстве для чтения книг. Интернет для этого не нужен.",
           "На iPhone, iPad и Mac такие файлы открывает приложение «Книги». Для других устройств тоже есть способы.",
           { link: ["Как открыть книгу на вашем устройстве", "#help-read"] },
         ],
@@ -188,8 +188,8 @@ const ru = (t) => ({
         id: "help-private",
         title: "Почему BookWeave открывается в браузере? Видят ли мои книги другие?",
         body: [
-          "Браузер здесь только показывает окно программы. Сама она и все ваши книги находятся на этом компьютере, а не в интернете. Страницу нельзя открыть ни с другого компьютера, ни с телефона.",
-          "Ваши книги увидит только тот, кто пользуется этим компьютером под вашей учётной записью. В интернете BookWeave обращается только к AO3: проверяет и загружает работы, которые вы добавили.",
+          "Браузер только показывает страницу программы. Сама программа и все ваши книги находятся на этом компьютере, а не в интернете. Страницу нельзя открыть ни с другого компьютера, ни с телефона.",
+          "Ваши книги может увидеть тот, кто пользуется этим компьютером под вашей учётной записью или управляет им как администратор. В интернете BookWeave обращается только к AO3: проверяет и загружает работы, которые вы добавили.",
         ],
       },
       {
@@ -234,7 +234,7 @@ const ru = (t) => ({
         id: "help-registered",
         title: "Как добавить работу, которую видят только зарегистрированные пользователи?",
         body: [
-          "Только файлом. Войдите на AO3 в своём браузере, скачайте работу в формате HTML и добавьте файл в BookWeave.",
+          "Только файлом. Войдите на AO3 в своём браузере, скачайте работу как «HTML» и добавьте файл в BookWeave.",
           "Сам BookWeave не входит в ваш аккаунт и не спрашивает пароль. Поэтому и новых глав такой работы он не увидит: когда они выйдут, скачайте и добавьте файл ещё раз.",
         ],
       },
@@ -245,7 +245,7 @@ const ru = (t) => ({
           "BookWeave объясняет причину в сообщении. Чаще всего дело в одном из этого:",
           {
             list: [
-              "Файл скачан не в том формате. Нужен HTML, а не EPUB или PDF.",
+              "Скачан файл другого вида. В списке под «Download» нужно выбрать «HTML», а не «EPUB» или «PDF».",
               "Вместо файла для скачивания сохранена сама страница сайта. Нужен файл, который даёт «Download» над текстом.",
               "Ссылка ведёт на серию, автора или другой сайт. Нужен адрес самой работы на AO3, например archiveofourown.org/works/123.",
             ],
@@ -276,7 +276,7 @@ const ru = (t) => ({
           { place: MAC_FOLDER },
           "В Windows вставьте в адресную строку Проводника:",
           { place: WINDOWS_FOLDER },
-          `Чтобы сделать копию, выберите в меню значка «Завершить» и скопируйте папку BookWeave целиком, например на внешний диск. Чтобы вернуть книги из копии, снова завершите BookWeave и положите скопированную папку на прежнее место. Если потом рядом с работой появится «${t.build}», нажмите эту кнопку.`,
+          `Чтобы сделать копию, выберите в меню значка «Завершить» и скопируйте папку BookWeave целиком, например на внешний диск. Чтобы вернуть книги из копии, снова завершите BookWeave. Папку BookWeave, которая сейчас лежит на этом месте, переименуйте, не удаляя, и только потом положите рядом с ней копию. В копии не будет того, что вы добавили или обновили после неё. Если потом рядом с работой появится «${t.build}», нажмите эту кнопку.`,
           `Не меняйте и не удаляйте в ней отдельные файлы. Чтобы получить книгу для чтения, нажмите «${t.download}».`,
         ],
       },
@@ -373,7 +373,7 @@ const en = (t) => ({
           {
             steps: [
               "Open the work on AO3.",
-              "Press “Download” above the text and choose “HTML”. BookWeave does not read the other formats.",
+              "Press “Download” above the text and choose “HTML”, the name of one kind of file. BookWeave does not read the other kinds.",
               `Press “${t.addFile}” and choose the downloaded file. You can also simply drop it on BookWeave.`,
             ],
           },
@@ -511,8 +511,8 @@ const en = (t) => ({
         id: "help-private",
         title: "Why does BookWeave open in the browser? Can others see my books?",
         body: [
-          "The browser only shows the window of the program here. The program itself and all your books are on this computer, not on the internet. The page cannot be opened from another computer or from a phone.",
-          "Only somebody who uses this computer with your user account can see your books. On the internet BookWeave calls only AO3, to check and load the works you have added.",
+          "The browser only shows the page of the program. The program itself and all your books are on this computer, not on the internet. The page cannot be opened from another computer or from a phone.",
+          "Your books can be seen by somebody who uses this computer with your user account or manages it as an administrator. On the internet BookWeave calls only AO3, to check and load the works you have added.",
         ],
       },
       {
@@ -557,7 +557,7 @@ const en = (t) => ({
         id: "help-registered",
         title: "How do I add a work that only registered users can see?",
         body: [
-          "Only as a file. Log in to AO3 in your own browser, download the work as HTML and add the file to BookWeave.",
+          "Only as a file. Log in to AO3 in your own browser, download the work as “HTML” and add the file to BookWeave.",
           "BookWeave itself does not log in to your account and does not ask for your password. So it does not see new chapters of such a work either: when they come out, download the file and add it again.",
         ],
       },
@@ -568,7 +568,7 @@ const en = (t) => ({
           "BookWeave gives the reason in a message. Most often it is one of these:",
           {
             list: [
-              "The file has the wrong format. It has to be HTML, not EPUB or PDF.",
+              "The file is of another kind. In the list under “Download”, choose “HTML”, not “EPUB” or “PDF”.",
               "The page of the site itself was saved, not the file for downloading. You need the file that “Download” above the text gives.",
               "The link leads to a series, an author or another site. You need the address of the work itself on AO3, for example archiveofourown.org/works/123.",
             ],
@@ -599,7 +599,7 @@ const en = (t) => ({
           { place: MAC_FOLDER },
           "On Windows, paste into the address bar of File Explorer:",
           { place: WINDOWS_FOLDER },
-          `To make a copy, choose “Quit” in the menu of the icon and copy the whole folder BookWeave, for example to an external drive. To get the books back from the copy, quit BookWeave again and put the copied folder in the old place. If “${t.build}” then appears beside a work, press it.`,
+          `To make a copy, choose “Quit” in the menu of the icon and copy the whole folder BookWeave, for example to an external drive. To get the books back from the copy, quit BookWeave again. Rename the folder BookWeave that is there now, without deleting it, and only then put the copy beside it. The copy does not have what you added or updated after making it. If “${t.build}” then appears beside a work, press it.`,
           `Do not change or delete single files in it. To get a book for reading, press “${t.download}”.`,
         ],
       },

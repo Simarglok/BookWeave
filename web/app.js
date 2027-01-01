@@ -198,6 +198,11 @@ async function addLink() {
   await load();
 }
 
+/** The messages are beside the list. */
+function leaveHelp() {
+  if (!byId("help").hidden) location.hash = "";
+}
+
 // Adding files, one after another
 
 let queue = Promise.resolve();
@@ -205,8 +210,7 @@ let batches = 0; // not finished yet
 
 function add(files) {
   if (!files.length) return;
-  // The messages are beside the list.
-  if (!byId("help").hidden) location.hash = "";
+  leaveHelp();
   clear();
   batches += 1;
   queue = queue.then(async () => {
@@ -683,6 +687,7 @@ byId("settings").onclick = async () => {
     chooseLanguage();
     linkError("");
   }
+  if (chosen.adult !== adult) leaveHelp();
   try {
     if (chosen.adult !== adult) await setAdult(chosen.adult);
   } catch (error) {

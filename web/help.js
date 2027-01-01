@@ -85,6 +85,10 @@ export function showHelp(lang) {
   // Only the language has changed: the reader stays where they are.
   if (was && asked === last) return;
   last = asked;
+  goTo(asked);
+}
+
+function goTo(asked) {
   const part = asked === "help" ? null : document.getElementById(asked);
   if (!part) {
     scrollTo(0, 0);
@@ -96,3 +100,12 @@ export function showHelp(lang) {
   const place = part.matches("h2") ? part : part.querySelector("summary, h3");
   place.focus({ preventScroll: true });
 }
+
+// The same link again changes no address, but the part may have been closed.
+help.addEventListener("click", (event) => {
+  const link = event.target.closest('a[href^="#help"]');
+  if (link && link.hash === location.hash) {
+    event.preventDefault();
+    goTo(link.hash.slice(1));
+  }
+});
