@@ -3,7 +3,7 @@
 //! [`Library::open`] is the way in. A folder belongs to one [`Library`] at a
 //! time: a second program gets [`Error::InUse`]. Texts are kept as the
 //! site gave them, and no text of a chapter, title, summary or note that was
-//! saved is ever deleted.
+//! saved is ever deleted, unless the user removes the whole work (`remove.rs`).
 //!
 //! In the folder: `bookweave.db` (SQLite, see `schema.rs`), `bookweave.lock`,
 //! `backups/` (copies made before the database was brought up to date) and
@@ -13,6 +13,7 @@ mod books;
 mod folder;
 mod follow;
 mod news;
+mod remove;
 mod schema;
 mod waiting;
 mod works;
@@ -153,6 +154,8 @@ impl Library {
             folder: folder.to_path_buf(),
             _lock: lock,
         };
+        // First: a book of a removed work must not be put in place.
+        let _ = library.clear_removed();
         // Books must not keep the program from starting: what cannot be put
         // in place now stays where it is and is tried again.
         let _ = library.place_waiting_books();

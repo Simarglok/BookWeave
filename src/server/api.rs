@@ -61,6 +61,8 @@ async fn works(State(shared): State<Arc<Shared>>, query: RawQuery, headers: Head
     // Before the works: one that is saved in between is then not left out.
     let mut sites = following::Sites::read(&shared, lang).await?;
     let list = with_library(shared, move |library| {
+        // A book of a removed work that was open in another program.
+        let _ = library.clear_removed();
         let mut list = vec![];
         for work in library.works()? {
             let mut line = work_json(library, &work, lang)?;

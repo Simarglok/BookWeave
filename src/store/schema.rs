@@ -141,6 +141,14 @@ CREATE TABLE settings (
     value TEXT NOT NULL
 ) STRICT, WITHOUT ROWID;
 ",
+    "
+-- Works the user has removed whose books still have to be deleted, see remove.rs.
+CREATE TABLE removed_works (
+    site TEXT NOT NULL,
+    id TEXT NOT NULL,
+    PRIMARY KEY (site, id)
+) STRICT, WITHOUT ROWID;
+",
 ];
 
 fn number(db: &Connection, pragma: &str) -> Result<i64, Error> {

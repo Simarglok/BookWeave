@@ -319,6 +319,11 @@ p.quiet {
 .following p {
   margin-right: 6px;
 }
+/* Quieter than what is pressed often; its text stands below the other texts. */
+.remove button {
+  margin-left: -10px;
+  color: var(--muted);
+}
 .trouble {
   margin-top: 6px;
 }

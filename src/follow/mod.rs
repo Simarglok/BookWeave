@@ -295,6 +295,20 @@ impl Follower {
         })
     }
 
+    /// Deletes the work with its chapters, its book and its place in the
+    /// queue. Ask the user first. What is still on its way from the site is
+    /// not taken any more: the worker looks for the work under the same lock.
+    pub fn remove(&self, site: &str, id: &str) -> Result<(), Error> {
+        if !self.core.library().remove(site, id)? {
+            return Err(Error::NoWork);
+        }
+        self.core.signal(|s| {
+            s.asked = true;
+            s.ordered.push((site.into(), id.into()));
+        });
+        Ok(())
+    }
+
     /// Checks a saved work before those that are only due.
     pub fn check_now(&self, site: &str, id: &str) -> Result<(), Error> {
         self.change(site, id, false, |follow, saved, now| {

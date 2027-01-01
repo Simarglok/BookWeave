@@ -27,6 +27,7 @@ Messages are in Russian or English: `?lang=ru` or `?lang=en`, else by `Accept-La
 | `POST /api/works/SITE/ID/show` | Shows the file that `save` wrote last, in the Finder or the File Explorer. 404 `no_file` when it is gone or BookWeave was started anew |
 | `POST /api/window` | Brings the window to the front, or opens it. A second start of BookWeave calls it |
 | `POST /api/works/SITE/ID/book` | Builds the book anew from what is saved: `{"work": WORK}` |
+| `DELETE /api/works/SITE/ID` | Removes the work for good: all its chapters with their earlier texts, also those gone from the site, its book, its following and its order. Ask the user first; there is no way back. Copies in `backups/` from before an update of the database keep it. `{"removed": true}`. Added again, it is a new work |
 
 The calls `save`, `show` and `window` need the program with the icon. With `--no-icon` and on Linux they answer 404 `no_window`.
 

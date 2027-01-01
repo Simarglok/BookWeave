@@ -611,3 +611,46 @@ fn only_the_own_pages_and_programs_with_the_token_may_call() {
     assert_eq!(answer.header("x-content-type-options"), Some("nosniff"));
     assert_eq!(answer.header("cache-control"), Some("no-store"));
 }
+
+#[test]
+fn a_removed_work_is_gone_and_can_be_added_again() {
+    let folder = Folder::new();
+    let client = Client::new(&folder.0);
+    let chapters = [("Chapter 1", text("пирс")), ("Chapter 2", text("туман"))];
+    let chapters = chapters.each_ref().map(|(title, text)| (*title, &**text));
+    let whole = file("2026-12-05", &chapters);
+    client.send("POST /api/files", &whole);
+    let other = whole.replace("/works/123", "/works/124");
+    assert_eq!(client.send("POST /api/files", &other).status, 200);
+    assert_eq!(client.works().as_array().unwrap().len(), 2);
+
+    let answer = client.send("DELETE /api/works/ao3/123", "");
+    assert_eq!(
+        (answer.status, answer.json()),
+        (200, json!({ "removed": true }))
+    );
+    let left = client.works();
+    assert_eq!(left.as_array().unwrap().len(), 1);
+    assert_eq!(left[0]["id"], "124");
+    assert!(!folder.0.join("books/ao3.123.epub").exists());
+    assert!(folder.0.join("books/ao3.124.epub").exists());
+    for call in [
+        "DELETE /api/works/ao3/123",
+        "GET /api/works/ao3/123/book",
+        "POST /api/works/ao3/123/book",
+        "POST /api/works/ao3/123/load",
+        "POST /api/works/ao3/123/downloaded?state=1",
+    ] {
+        assert_eq!(
+            client.send(call, "").error(),
+            (404, "no_work".into()),
+            "{call}"
+        );
+    }
+
+    // An older file than the one before: there is nothing to compare it with.
+    let older = file("2026-12-01", &chapters[..1]);
+    let answer = client.send("POST /api/files", &older).json();
+    assert_eq!(answer["new_work"], true);
+    assert_eq!(answer["work"]["chapters"], 1);
+}

@@ -153,7 +153,7 @@ impl Library {
     }
 }
 
-fn with(path: &Path, ending: &str) -> PathBuf {
+pub(super) fn with(path: &Path, ending: &str) -> PathBuf {
     path.with_extension(format!("epub.{ending}"))
 }
 
