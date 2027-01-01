@@ -201,7 +201,7 @@ class Windows:
 
     def nothing_left(self):
         until("the entry of Windows has gone", lambda: not self.registered())
-        expect("the picture for it", (self.system.data / "notification.png").exists(), False)
+        until("the picture for it has gone", lambda: not (self.system.data / "notification.png").exists())
 
 
 def follow(folder):
@@ -348,6 +348,8 @@ def try_newer(system, notices, call, quit_program, older, finished):
         until("the older one", lambda: call_or_none(call))
 
         def leave_one():
+            # The server answers before the window is there, and a key pressed too early is lost.
+            until("the window before it is closed", system.window)
             system.close_window()
             until("the window has closed", lambda: not system.window())
             call(f"/api/news/ao3/{FIRST}", "POST")
