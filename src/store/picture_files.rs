@@ -4,7 +4,7 @@
 //! `pictures/SITE.ID/` has those of one work, and goes with it. A name is made
 //! from the address and from the content: `ADDRESS-CONTENT.jpg`, the beginnings
 //! of two SHA-256 sums. So a damaged file is noticed, and a file without a row
-//! is found by its address, without asking its site again.
+//! is found by its address ([`attach`]), without asking its site again.
 //!
 //! A file is whole on the disk before a row names it, and it is deleted only
 //! after no row does. A stop in between leaves a file too many. A row whose file
@@ -13,7 +13,9 @@
 //! loaded again. Files too many go when the work is saved the next time.
 
 use super::books::sync_folder;
-use super::{at, Error, Library};
+use super::loading::nobody_waits;
+use super::works::to_ms;
+use super::{at, covers, illustrations, Error, Library};
 use crate::book;
 use crate::update::sha256;
 use rusqlite::{params, Connection, TransactionBehavior};
@@ -21,6 +23,7 @@ use std::collections::{HashMap, HashSet};
 use std::fs::{self, File};
 use std::io::{self, Write};
 use std::path::{Path, PathBuf};
+use std::time::SystemTime;
 
 /// Where the content begins in a name, as SQL counts.
 pub(super) const CONTENT: usize = 18;
@@ -53,7 +56,7 @@ pub(super) fn folder_of(db: &Connection, all: &Path, work: i64) -> Result<PathBu
 /// Puts the picture on the disk for good and returns its name.
 pub(super) fn write(folder: &Path, address: &str, picture: &[u8]) -> Result<String, Error> {
     let name = beginning(address) + &content(picture);
-    if read(folder, &name).is_some() {
+    if is_whole(folder, &name) {
         return Ok(name);
     }
     fs::create_dir_all(folder).map_err(at(folder))?;
@@ -72,19 +75,31 @@ pub(super) fn write(folder: &Path, address: &str, picture: &[u8]) -> Result<Stri
     Ok(name)
 }
 
-/// None when the file is missing, cannot be read or is damaged.
-pub(super) fn read(folder: &Path, name: &str) -> Option<Vec<u8>> {
-    let picture = fs::read(folder.join(name)).ok()?;
-    name.ends_with(&content(&picture)).then_some(picture)
+/// None when the file is missing or damaged. An error may pass: on Windows
+/// another program can have the file open.
+pub(super) fn read(folder: &Path, name: &str) -> Result<Option<Vec<u8>>, Error> {
+    let path = folder.join(name);
+    match fs::read(&path) {
+        Ok(picture) => Ok(name.ends_with(&content(&picture)).then_some(picture)),
+        Err(e) if e.kind() == io::ErrorKind::NotFound => Ok(None),
+        Err(e) => Err(at(&path)(e)),
+    }
+}
+
+pub(super) fn is_whole(folder: &Path, name: &str) -> bool {
+    matches!(read(folder, name), Ok(Some(_)))
 }
 
 /// A whole file from this address that perhaps no row knows.
 pub(super) fn find(folder: &Path, address: &str) -> Option<Vec<u8>> {
+    find_in(folder, &names(folder).ok()?, address)
+}
+
+fn find_in(folder: &Path, there: &HashSet<String>, address: &str) -> Option<Vec<u8>> {
     let beginning = beginning(address);
-    let mut names = names(folder).ok()?.into_iter();
-    names.find_map(|name| {
+    there.iter().find_map(|name| {
         let fits = name.starts_with(&beginning) && name.ends_with(".jpg");
-        fits.then(|| read(folder, &name)).flatten()
+        fits.then(|| read(folder, name).ok()).flatten().flatten()
     })
 }
 
@@ -107,15 +122,91 @@ fn lost(db: &Connection, work: i64, name: &str) -> Result<(), Error> {
             "UPDATE {table} SET picture = NULL, tries = 0, due = 0, fresh = 1
             WHERE work = ?1 AND picture = ?2"
         );
+        if table == "pictures" {
+            // The same picture at another address may still be there. If it was
+            // chosen, that one is now.
+            let sql = "UPDATE covers SET picture = coalesce((SELECT min(t.key) FROM pictures t
+                    WHERE t.twin = covers.picture), picture)
+                WHERE picture IN (SELECT key FROM pictures WHERE work = ?1 AND picture = ?2)";
+            db.execute(sql, params![work, name])?;
+            let sql = "UPDATE pictures SET twin = NULL, tries = 0, due = 0, fresh = 1
+                WHERE twin IN (SELECT key FROM pictures WHERE work = ?1 AND picture = ?2)";
+            db.execute(sql, params![work, name])?;
+        }
         db.execute(&sql, params![work, name])?;
+    }
+    nobody_waits(db, to_ms(SystemTime::now()))
+}
+
+/// Gives the rows of a work without a picture the files that are there from
+/// their addresses. No site is asked, so the reader's setting does not matter.
+fn attach(db: &Connection, all: &Path, work: i64) -> Result<(), Error> {
+    let folder = folder_of(db, all, work)?;
+    let there = names(&folder).map_err(at(&folder))?;
+    if there.is_empty() {
+        return Ok(());
+    }
+    let missing = |sql: &str| -> Result<Vec<(i64, Vec<u8>)>, Error> {
+        let mut rows = db.prepare(sql)?;
+        let mut rows = rows.query([work])?;
+        let mut found = vec![];
+        while let Some(row) = rows.next()? {
+            let file = find_in(&folder, &there, &row.get::<_, String>(1)?);
+            found.extend(file.map(|file| (row.get(0), file)));
+        }
+        let found = found.into_iter().map(|(key, file)| Ok((key?, file)));
+        found.collect()
+    };
+    let sql = "SELECT key, address FROM pictures WHERE work = ?1 AND picture IS NULL
+        AND twin IS NULL AND (position IS NOT NULL OR key IN (SELECT picture FROM covers))
+        ORDER BY position, key";
+    for (key, file) in missing(sql)? {
+        let size = image::ImageReader::new(io::Cursor::new(&file)).with_guessed_format();
+        let size = size.ok().and_then(|picture| picture.into_dimensions().ok());
+        if size.is_some_and(|(width, height)| book::fits_cover(width, height)) {
+            covers::keep(db, all, key, &file)?;
+        }
+    }
+    let sql = "SELECT key, address FROM illustrations
+        WHERE work = ?1 AND picture IS NULL AND NOT over ORDER BY position, key";
+    for (key, file) in missing(sql)? {
+        illustrations::keep(db, all, key, &file)?;
     }
     Ok(())
 }
 
 impl Library {
-    /// The picture that a row names. None: it is [`lost`].
+    /// Whether the disk takes a picture and what is noted of it. Asked before a
+    /// site is, once something could not be kept: it would be loaded for nothing.
+    pub fn has_room(&mut self) -> bool {
+        if !self.refused {
+            return true;
+        }
+        let folder = self.folder.join("pictures");
+        let probe = folder.join("room.part");
+        let written = fs::create_dir_all(&folder)
+            .and_then(|()| File::create(&probe))
+            .and_then(|mut file| {
+                // More than a picture has.
+                file.write_all(&vec![1; 8_000_000])?;
+                file.sync_all()
+            });
+        let _ = fs::remove_file(&probe);
+        // The same value, but it is written.
+        let sql = "UPDATE works SET saved_at = saved_at WHERE key = (SELECT min(key) FROM works)";
+        self.refused = written.is_err() || self.db.execute(sql, []).is_err();
+        !self.refused
+    }
+
+    /// What was loaded could not be kept.
+    pub fn refused(&mut self) {
+        self.refused = true;
+    }
+
+    /// The picture that a row names. None: it is [`lost`]. After an error it may
+    /// be read later.
     pub(super) fn picture_file(&self, work: i64, name: &str) -> Result<Option<Vec<u8>>, Error> {
-        let picture = read(&folder_of(&self.db, &self.folder, work)?, name);
+        let picture = read(&folder_of(&self.db, &self.folder, work)?, name)?;
         if picture.is_none() {
             // No reason not to go on without it. The next start notes it then.
             let _ = lost(&self.db, work, name);
@@ -124,7 +215,7 @@ impl Library {
         Ok(picture)
     }
 
-    /// Notes which files are missing. Whether the others are whole is seen when
+    /// Notes which files are missing, and which are there without their row. Whether the others are whole is seen when
     /// they are read.
     pub(super) fn note_lost_pictures(&mut self) -> Result<(), Error> {
         let change = self
@@ -149,10 +240,22 @@ impl Library {
                 lost(&change, work, name)?;
             }
         }
+        let works: Vec<i64> = {
+            let sql = "SELECT work FROM pictures WHERE picture IS NULL
+                UNION SELECT work FROM illustrations WHERE picture IS NULL";
+            let mut rows = change.prepare(sql)?;
+            let works = rows.query_map([], |row| row.get(0))?;
+            works.collect::<Result<_, _>>()?
+        };
+        for work in works {
+            // One that cannot be read must not hold up the others.
+            let _ = attach(&change, &self.folder, work);
+        }
         Ok(change.commit()?)
     }
 
-    /// Deletes the files of a work that are of no use any more. Only after it
+    /// Attaches files to the rows of a work that lack them, and deletes those that
+    /// are of no use any more. Only after it
     /// was saved: then the rows are those of its texts, also when the database
     /// is an older copy, and a picture that still has to come may be among the
     /// files.
@@ -162,6 +265,11 @@ impl Library {
         if there.is_empty() {
             return Ok(());
         }
+        let change = self.db.unchecked_transaction()?;
+        let sql = "SELECT key FROM works WHERE site = ?1 AND id = ?2";
+        let work = change.query_row(sql, [site, id], |row| row.get(0))?;
+        attach(&change, &self.folder, work)?;
+        change.commit()?;
         let (mut used, mut wanted) = (HashSet::new(), HashSet::new());
         for table in ["pictures", "illustrations"] {
             let sql = format!(

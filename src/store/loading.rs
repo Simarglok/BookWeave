@@ -182,9 +182,8 @@ impl Library {
         let mut rows = rows.query([address])?;
         while let Some(row) = rows.next()? {
             let folder = picture_files::folder_of(&self.db, &self.folder, row.get(0)?)?;
-            let file = picture_files::read(&folder, &row.get::<_, String>(1)?);
-            if file.is_some() {
-                return Ok(file);
+            if let Ok(Some(file)) = picture_files::read(&folder, &row.get::<_, String>(1)?) {
+                return Ok(Some(file));
             }
         }
         let folder = picture_files::folder_of(&self.db, &self.folder, work)?;

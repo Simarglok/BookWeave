@@ -163,6 +163,8 @@ impl Drop for Library {
 pub struct Library {
     db: Connection,
     folder: PathBuf,
+    /// Something loaded could not be kept: see [`Library::has_room`].
+    refused: bool,
     /// Rings when there may be pictures to load.
     bell: Arc<Bell>,
     // Declared last: the folder is free only after the database is closed.
@@ -192,6 +194,7 @@ impl Library {
         let mut library = Self {
             db: schema::open(folder, steps)?,
             folder: folder.to_path_buf(),
+            refused: false,
             bell: Arc::default(),
             _lock: lock,
         };

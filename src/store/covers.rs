@@ -200,14 +200,38 @@ pub(super) fn keep(db: &Connection, all: &Path, key: i64, picture: &[u8]) -> Res
             db.execute(sql, [work, key])?;
         }
         // It only has another address now. The reader knows it.
-        Some((old, None)) => moved(db, key, old)?,
+        Some((old, None)) => {
+            moved(db, key, old)?;
+            whole(db, all, work, old, picture)?;
+        }
         // Twice in the chapter: once is enough.
         Some((twin, Some(_))) => {
             let sql = "UPDATE pictures SET twin = ?2, due = NULL, fresh = 0 WHERE key = ?1";
             db.execute(sql, [key, twin])?;
+            whole(db, all, work, twin, picture)?;
+            // Chosen before its file was lost, and now there as the other one.
+            let sql = "UPDATE covers SET picture = ?2 WHERE work = ?3 AND picture = ?1";
+            if db.execute(sql, [key, twin, work])? > 0 {
+                let sql = "UPDATE illustrated SET build_at = 0 WHERE work = ?1";
+                db.execute(sql, [work])?;
+            }
         }
     }
     tidy(db, work)
+}
+
+/// The row has this picture. Its file may be damaged, and here is a good one.
+fn whole(db: &Connection, all: &Path, work: i64, key: i64, picture: &[u8]) -> Result<(), Error> {
+    let folder = picture_files::folder_of(db, all, work)?;
+    let sql = "SELECT address, picture FROM pictures WHERE key = ?1";
+    let (address, name): (String, String) =
+        db.query_row(sql, [key], |row| Ok((row.get(0)?, row.get(1)?)))?;
+    if !picture_files::is_whole(&folder, &name) {
+        let name = picture_files::write(&folder, &address, picture)?;
+        let sql = "UPDATE pictures SET picture = ?2 WHERE key = ?1";
+        db.execute(sql, params![key, name])?;
+    }
+    Ok(())
 }
 
 /// The reader has the book with its cover of now. True if that was another one

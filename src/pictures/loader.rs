@@ -90,11 +90,24 @@ pub fn step(library: &Weak<Mutex<Library>>, web: &dyn Web, now: SystemTime) -> N
         };
         let mut library = library.lock().unwrap_or_else(PoisonError::into_inner);
         // Not at once again and again.
-        change(&mut library).err().map(|_| Next::Wait(LONGEST))
+        change(&mut library).err().map(|_| {
+            library.refused();
+            Next::Wait(LONGEST)
+        })
     };
     let loaded = match &wanted.kept {
         Some(file) => Ok(file.clone()),
-        None => web.load(&wanted.address),
+        None => {
+            let Some(library) = library.upgrade() else {
+                return Next::End;
+            };
+            let mut library = library.lock().unwrap_or_else(PoisonError::into_inner);
+            if !library.has_room() {
+                return Next::Wait(LONGEST);
+            }
+            drop(library);
+            web.load(&wanted.address)
+        }
     };
     let result = match loaded {
         Ok(data) => {

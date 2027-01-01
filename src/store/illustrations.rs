@@ -190,6 +190,14 @@ pub(super) fn built(db: &Connection, work: i64) -> Result<(), Error> {
     Ok(())
 }
 
+/// The book was built without pictures that could not be read just now: once
+/// more in an hour.
+pub(super) fn unread(db: &Connection, work: i64, now: SystemTime) -> Result<(), Error> {
+    let sql = "UPDATE illustrated SET build_at = ?2 WHERE work = ?1";
+    db.execute(sql, [work, to_ms(now + HOUR)])?;
+    Ok(())
+}
+
 /// The reader has the book with its pictures of now. True if the book before
 /// lacked some of them.
 pub(super) fn downloaded(db: &Connection, site: &str, id: &str) -> Result<bool, Error> {
@@ -199,8 +207,12 @@ pub(super) fn downloaded(db: &Connection, site: &str, id: &str) -> Result<bool, 
 }
 
 impl Library {
-    /// All pictures of the work that are there, for its book.
-    pub(super) fn illustrations(&self, work: i64) -> Result<Vec<book::Illustration>, Error> {
+    /// All pictures of the work that are there, for its book, and whether one
+    /// could not be read just now.
+    pub(super) fn illustrations(
+        &self,
+        work: i64,
+    ) -> Result<(Vec<book::Illustration>, bool), Error> {
         let rows: Vec<(i64, String, String)> = {
             let sql = "SELECT key, address, picture FROM illustrations
                 WHERE work = ?1 AND picture IS NOT NULL ORDER BY position, key";
@@ -208,13 +220,16 @@ impl Library {
             let rows = rows.query_map([work], |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?)))?;
             rows.collect::<Result<_, _>>()?
         };
-        let mut all = vec![];
+        let (mut all, mut unread) = (vec![], false);
         for (key, address, name) in rows {
-            if let Some(file) = self.picture_file(work, &name)? {
-                all.push(book::Illustration { key, address, file });
+            match self.picture_file(work, &name) {
+                Ok(Some(file)) => all.push(book::Illustration { key, address, file }),
+                Ok(None) => {}
+                Err(Error::File(..)) => unread = true,
+                Err(error) => return Err(error),
             }
         }
-        Ok(all)
+        Ok((all, unread))
     }
 
     /// A book that has to be built anew for its pictures, once no other one is
@@ -261,7 +276,11 @@ impl Library {
             // Its headings stay in the language they are in.
             let lang = fs::read(path).ok().and_then(|b| book::language_of(&b));
             let lang = lang.or(self.language()?).unwrap_or(book::Lang::En);
-            return self.draft(&site, &id, lang);
+            match self.draft(&site, &id, lang)? {
+                // The book of now may have what cannot be read just now.
+                Some(draft) if draft.unread => continue,
+                draft => return Ok(draft),
+            }
         }
         Ok(None)
     }

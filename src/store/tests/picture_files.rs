@@ -190,7 +190,7 @@ fn files_go_with_their_address_and_their_work() {
     let library = folder.open();
     assert!(!folder.0.join("pictures/ao3.7").exists());
     assert_eq!(pictures(&folder, "8").len(), 1);
-    assert_eq!(library.illustrations(1).unwrap().len(), 0);
+    assert_eq!(library.illustrations(1).unwrap().0.len(), 0);
 }
 
 struct Site(Mutex<u32>);
@@ -212,16 +212,99 @@ fn a_picture_that_cannot_be_kept_is_not_given_up() {
     let library = std::sync::Arc::new(Mutex::new(library));
     let weak = std::sync::Arc::downgrade(&library);
     let site = Site(Mutex::new(0));
+    // Its site is asked for nothing only once.
     for n in 0..8 {
         loader::step(&weak, &site, day(n));
-        // Not at once again.
-        loader::step(&weak, &site, day(n));
-        assert_eq!(*site.0.lock().unwrap(), n as u32 + 1);
+        assert_eq!(*site.0.lock().unwrap(), 1);
     }
     fs::remove_file(folder.0.join("pictures")).unwrap();
     loader::step(&weak, &site, day(9));
     loader::step(&weak, &site, day(9));
     assert!(in_book(&library.lock().unwrap(), "a"));
+
+    // The same when the database cannot be written.
+    let mut open = library.lock().unwrap();
+    open.save(&with("", &["a", "b"]), day(10)).unwrap();
+    open.build_book("ao3", "7", Lang::En).unwrap();
+    open.db.execute_batch("PRAGMA query_only = ON").unwrap();
+    drop(open);
+    for n in 11..15 {
+        loader::step(&weak, &site, day(n));
+        assert_eq!(*site.0.lock().unwrap(), 3);
+    }
+    let open = library.lock().unwrap();
+    open.db.execute_batch("PRAGMA query_only = OFF").unwrap();
+    drop(open);
+    loader::step(&weak, &site, day(16));
+    assert_eq!(*site.0.lock().unwrap(), 4);
+}
+
+/// A folder in place of the file cannot be read, like one that is locked.
+#[test]
+fn a_file_that_cannot_be_read_now_stays_known_without_loading() {
+    let folder = Folder::new();
+    let mut library = folder.open();
+    library.save(&with("", &["a", "b"]), day(0)).unwrap();
+    load_all(&mut library, day(0));
+    library.build_book("ao3", "7", Lang::En).unwrap();
+    library.load_pictures(false).unwrap();
+    let file = file_of(&folder, "a");
+    fs::remove_file(&file).unwrap();
+    fs::create_dir(&file).unwrap();
+    library.build_book("ao3", "7", Lang::En).unwrap();
+    assert!(!in_book(&library, "a") && in_book(&library, "b"));
+    let later = SystemTime::now() + Duration::from_secs(2 * 3600);
+    // Still not: the book stays as it is.
+    assert!(library.next_illustrated(later).unwrap().is_none());
+    fs::remove_dir(&file).unwrap();
+    fs::write(&file, jpeg("a")).unwrap();
+    assert!(illustrate(
+        &mut library,
+        later + Duration::from_secs(2 * 3600)
+    ));
+    assert!(in_book(&library, "a"));
+    drop(library);
+
+    // An older database, and a last attempt that a stop has ended.
+    let library = folder.open();
+    let sql = "UPDATE illustrations SET picture = NULL, due = NULL, useless = 1";
+    library.db.execute(sql, []).unwrap();
+    drop(library);
+    let library = folder.open();
+    library.build_book("ao3", "7", Lang::En).unwrap();
+    assert!(in_book(&library, "a") && in_book(&library, "b"));
+}
+
+#[test]
+fn a_lost_cover_comes_from_its_other_address() {
+    let folder = Folder::new();
+    let mut library = folder.open();
+    library.save(&with("a1", &[]), day(0)).unwrap();
+    let mut both = with("a1", &[]);
+    both.chapters[0].body.insert_str(0, &image("a2"));
+    library.save(&both, day(0)).unwrap();
+    let cover = still::jpeg(&RgbImage::from_pixel(600, 900, Rgb([1, 90, 40]))).unwrap();
+    while let Some(wanted) = library.next_picture(day(0)).unwrap() {
+        library.keep_picture(&wanted, &cover, true).unwrap();
+    }
+    let covers = |library: &Library| library.covers("ao3", "7").unwrap().unwrap();
+    let [shown] = &covers(&library).pictures[..] else {
+        panic!("one picture, shown once");
+    };
+    library
+        .choose_cover("ao3", "7", Some(shown.key), day(1))
+        .unwrap();
+    let sql = "SELECT picture FROM pictures WHERE picture IS NOT NULL";
+    let name: String = library.db.query_row(sql, [], |row| row.get(0)).unwrap();
+    drop(library);
+    fs::remove_file(folder.0.join("pictures/ao3.7").join(name)).unwrap();
+    // The other address has its file, for the text. No site is asked.
+    let library = folder.open();
+    let now = covers(&library);
+    assert_eq!(now.pictures.len(), 1);
+    assert_eq!(now.chosen, Some(now.pictures[0].key));
+    let file = library.picture("ao3", "7", now.pictures[0].key).unwrap();
+    assert_eq!(file, Some(cover));
 }
 
 #[test]
