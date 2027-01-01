@@ -29,6 +29,7 @@ Tried on GitHub's machines on 1 January 2027, macOS 26.7:
 - Windows takes notifications only from a program with a name of its own (AppUserModelID). Without an installer the name is a key of the user, `HKCU\Software\Classes\AppUserModelId\Simarglok.BookWeave`, with "BookWeave" and the picture `notification.png` in the data folder. Both come with the first notification and go when notifications are switched off. The help tells to do that before deleting BookWeave.
 - What Windows itself notes about the name, such as a choice of the user in its settings, is not ours and stays.
 - The older way, a message of the icon (`Shell_NotifyIcon`), needs no name, but Windows forgets such a message after a few seconds: it never gets to the notification centre, and under "Do not disturb" nobody sees it. So it is not used.
+- New chapters change the text of the notification that is there (`UpdateWithTag`). A second one without a banner in its place is not the same: Windows then leaves the first banner standing and does not take it away when asked.
 - Only the running program hears of a press. So BookWeave takes its notification away when it ends, and at the start what an interrupted one has left. If the reader has not seen the list yet, the next start puts the notification back quietly. macOS keeps its own.
 
 ## Trying it

@@ -26,7 +26,8 @@ use windows::core::{Result, HSTRING};
 use windows::Data::Xml::Dom::XmlDocument;
 use windows::Foundation::TypedEventHandler;
 use windows::UI::Notifications::{
-    NotificationSetting, ToastNotification, ToastNotificationManager,
+    NotificationData, NotificationSetting, NotificationUpdateResult, ToastNotification,
+    ToastNotificationManager,
 };
 use windows_sys::core::{w, PCWSTR};
 use windows_sys::Win32::Foundation::ERROR_SUCCESS;
@@ -38,6 +39,8 @@ const ID: &str = "Simarglok.BookWeave";
 const KEY: PCWSTR = w!(r"Software\Classes\AppUserModelId\Simarglok.BookWeave");
 /// There is only ever one: a new one takes its place.
 const TAG: &str = "new-chapters";
+/// Without a sound: nothing here is urgent.
+const CONTENT: &str = r#"<toast><visual><binding template="ToastGeneric"><text>{title}</text><text>{text}</text></binding></visual><audio silent="true"/></toast>"#;
 /// In the data folder, for the notification centre: it takes no icon out of a
 /// program.
 const PICTURE: &str = "notification.png";
@@ -46,10 +49,8 @@ const ICONS: &[u8] = include_bytes!("../../icons/BookWeave.ico");
 pub struct Poster {
     proxy: EventLoopProxy<Event>,
     picture: PathBuf,
-    /// They hear of the press as long as they live: the last one with a banner,
-    /// and the last quiet one, which takes its place under the same banner.
-    banner: Option<ToastNotification>,
-    quiet: Option<ToastNotification>,
+    /// It hears of the press as long as it lives.
+    last: Option<ToastNotification>,
 }
 
 impl Poster {
@@ -57,8 +58,7 @@ impl Poster {
         let mut poster = Self {
             proxy,
             picture: folder.join(PICTURE),
-            banner: None,
-            quiet: None,
+            last: None,
         };
         poster.withdraw();
         poster
@@ -67,20 +67,24 @@ impl Poster {
     /// Takes the place of the one before. When Windows refuses, there is still
     /// the dot on the icon.
     pub fn post(&mut self, title: &str, text: &str, loud: bool) {
+        // The one that is there gets another text, also in a banner. A quiet one
+        // in its place would leave a banner that Windows does not take away
+        // any more (tried on GitHub's machines on 2 January 2027).
+        if !loud && self.last.is_some() && update(title, text).unwrap_or(false) {
+            return;
+        }
         if let Ok(toast) = self.show(title, text, loud) {
-            match loud {
-                true => self.banner = Some(toast),
-                false => self.quiet = Some(toast),
-            }
+            self.last = Some(toast);
         }
     }
 
     fn show(&self, title: &str, text: &str, loud: bool) -> Result<ToastNotification> {
         register(&self.picture)?;
         let content = XmlDocument::new()?;
-        content.LoadXml(&HSTRING::from(xml(title, text)))?;
+        content.LoadXml(&HSTRING::from(CONTENT))?;
         let toast = ToastNotification::CreateToastNotification(&content)?;
         toast.SetTag(&HSTRING::from(TAG))?;
+        toast.SetData(&data(title, text)?)?;
         toast.SetSuppressPopup(!loud)?;
         let proxy = self.proxy.clone();
         toast.Activated(&TypedEventHandler::new(move |_, _| {
@@ -94,7 +98,7 @@ impl Poster {
 
     /// The reader has seen the list.
     pub fn withdraw(&mut self) {
-        (self.banner, self.quiet) = (None, None);
+        self.last = None;
         // Takes away the banner too, if it is still on the screen.
         if is_registered() {
             let _ = ToastNotificationManager::History()
@@ -162,29 +166,27 @@ fn register(picture: &Path) -> io::Result<()> {
     Ok(())
 }
 
-/// Without a sound: nothing here is urgent.
-fn xml(title: &str, text: &str) -> String {
-    format!(
-        "<toast><visual><binding template=\"ToastGeneric\"><text>{}</text><text>{}</text></binding></visual><audio silent=\"true\"/></toast>",
-        plain(title),
-        plain(text)
-    )
+/// Gives false when the reader has closed it.
+fn update(title: &str, text: &str) -> Result<bool> {
+    let notifier = ToastNotificationManager::CreateToastNotifierWithId(&HSTRING::from(ID))?;
+    let done = notifier.UpdateWithTag(&data(title, text)?, &HSTRING::from(TAG))?;
+    Ok(done == NotificationUpdateResult::Succeeded)
 }
 
-/// A title may have any character, XML may not.
-fn plain(text: &str) -> String {
-    let mut out = String::new();
-    for c in text.chars() {
-        match c {
-            '&' => out.push_str("&amp;"),
-            '<' => out.push_str("&lt;"),
-            '>' => out.push_str("&gt;"),
-            '\n' => out.push(c),
-            c if c.is_control() || matches!(c, '\u{fffe}' | '\u{ffff}') => out.push(' '),
-            c => out.push(c),
-        }
+/// What stands for the names in [`CONTENT`].
+fn data(title: &str, text: &str) -> Result<NotificationData> {
+    let data = NotificationData::new()?;
+    let values = data.Values()?;
+    for (name, value) in [("title", title), ("text", text)] {
+        values.Insert(&HSTRING::from(name), &HSTRING::from(plain(value)))?;
     }
-    out
+    Ok(data)
+}
+
+/// A title may have any character, a notification may not.
+fn plain(text: &str) -> String {
+    let odd = |c: char| (c.is_control() && c != '\n') || matches!(c, '\u{fffe}' | '\u{ffff}');
+    text.replace(odd, " ")
 }
 
 /// Windows asks nobody: it allows them until the user switches them off.
@@ -211,15 +213,13 @@ mod tests {
 
     /// Shows nothing and writes nothing.
     #[test]
-    fn any_title_makes_sound_xml() {
-        let odd = "Lamp & <b>\u{1}\u{ffff} «Соль» \"'😀";
+    fn any_title_goes_into_the_content() {
         let content = XmlDocument::new().unwrap();
-        content.LoadXml(&HSTRING::from(xml(odd, "1\n2"))).unwrap();
-        let texts = content
-            .GetElementsByTagName(&HSTRING::from("text"))
-            .unwrap();
-        let text = texts.Item(0).unwrap().InnerText().unwrap().to_string();
-        assert_eq!(text, "Lamp & <b>   «Соль» \"'😀");
+        content.LoadXml(&HSTRING::from(CONTENT)).unwrap();
+        let data = data("Lamp & <b>\u{1}\u{ffff} «Соль» {text}", "1\n2").unwrap();
+        let value = |name| data.Values().unwrap().Lookup(&HSTRING::from(name)).unwrap();
+        assert_eq!(value("title").to_string(), "Lamp & <b>   «Соль» {text}");
+        assert_eq!(value("text").to_string(), "1\n2");
     }
 
     #[test]
