@@ -7,6 +7,7 @@
 //!
 //! Without a followed work and without an order no request is made.
 
+pub mod announce;
 mod course;
 pub mod problem;
 pub mod settle;
@@ -21,12 +22,13 @@ use crate::sites::ao3::address::{self, NoLink};
 use crate::sites::ao3::{answer::NoWork, SITE};
 use crate::sites::{self, FileStore, NotAllowed, Order, Queue, Reply, Request, State};
 use crate::store::{self, Follow, Library, Outline, Wish};
+use announce::Fresh;
 use problem::Problem;
 use settle::{settle, Decisions, Question, Unsettled};
 use state::{period, Followed};
 use std::path::Path;
 use std::sync::mpsc::Receiver;
-use std::sync::{Arc, Condvar, Mutex, MutexGuard, PoisonError};
+use std::sync::{Arc, Condvar, Mutex, MutexGuard, OnceLock, PoisonError};
 use std::thread::JoinHandle;
 use std::time::{Duration, SystemTime};
 use worker::Worker;
@@ -174,6 +176,8 @@ struct Core {
     clock: Box<dyn Clock>,
     signal: Mutex<Signal>,
     changed: Condvar,
+    /// Called without the library's lock.
+    tell: OnceLock<Box<dyn Fn(Fresh) + Send + Sync>>,
 }
 #[derive(Default)]
 struct Signal {
@@ -283,9 +287,17 @@ impl Follower {
                 clock,
                 signal: Mutex::default(),
                 changed: Condvar::new(),
+                tell: OnceLock::new(),
             }),
             thread: None,
         }
+    }
+
+    /// From now on `tell` hears of the new chapters that a check BookWeave
+    /// makes on its own finds: each chapter once, see `announce.rs`. It must
+    /// not wait. Only the first call counts.
+    pub fn on_news(&self, tell: impl Fn(Fresh) + Send + Sync + 'static) {
+        let _ = self.core.tell.set(Box::new(tell));
     }
 
     /// Follows the work of a link and returns its site and ID. A work that is
@@ -423,6 +435,25 @@ impl Follower {
     /// two calls a check of this work could be sent as well.
     pub fn allow_adult_for(&self, site: &str, id: &str, lang: Lang) -> Result<(), Error> {
         self.choose_adult(true, Some((site, id, lang)))
+    }
+
+    /// Whether the user wants notifications about new chapters. At first yes.
+    pub fn notifies(&self) -> Result<bool, Error> {
+        Ok(self.core.library().notifies()?)
+    }
+
+    pub fn notify(&self, yes: bool) -> Result<(), Error> {
+        Ok(self.core.library().notify(yes)?)
+    }
+
+    /// The language of the page, which notifications have too. None: no page
+    /// has said it yet.
+    pub fn language(&self) -> Result<Option<Lang>, Error> {
+        Ok(self.core.library().language()?)
+    }
+
+    pub fn speak(&self, lang: Lang) -> Result<(), Error> {
+        Ok(self.core.library().speak(lang)?)
     }
 
     fn choose_adult(&self, yes: bool, load: Option<(&str, &str, Lang)>) -> Result<(), Error> {

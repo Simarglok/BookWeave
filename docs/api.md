@@ -34,7 +34,7 @@ Messages are in Russian or English: `?lang=ru` or `?lang=en`, else by `Accept-La
 
 The calls about covers are [below](#covers).
 
-The calls `save`, `show` and `window`, and `POST` and `DELETE` of `update`, need the program with the icon. With `--no-icon` and on Linux they answer 404 `no_window`.
+The calls `save`, `show`, `window` and `notifications/settings`, and `POST` and `DELETE` of `update`, need the program with the icon. With `--no-icon` and on Linux they answer 404 `no_window`.
 
 In the last moment before a restart all calls that change something answer 503 `updating`.
 
@@ -67,7 +67,10 @@ A call never waits for a site, whose answer can take hours. It takes the order a
 | `POST /api/works/SITE/ID/follow`, `DELETE …/follow` | Starts and stops checking from time to time. Stopping also drops an order that waits; everything saved stays |
 | `GET /api/works/SITE/ID/question` | When `follow.question` is true: `title` and `chapters` as in `unclear_chapters` below |
 | `POST /api/works/SITE/ID/question?chapter=3:17&chapter=4:new` | Answers it, saves the loaded work and builds the book. 200 with `follow`. With an empty `chapters` the answer has no parameters |
-| `GET /api/settings` | `{"loads_adult": false}` |
+| `GET /api/settings` | `{"loads_adult": false, "notifications": {"on": true, "system": "allowed"}}`. `on` is the choice of the user, `system` says whether the system shows them: `allowed`, `denied`, `unasked` (macOS has not asked yet), `impossible`. `notifications` is null without the icon |
+| `POST /api/settings?notifications=yes` (or `no`) | Whether new chapters are [announced](notifications.md). With `yes` macOS asks the user if it has not done so yet. The answer is that of `GET` |
+| `POST /api/settings?language=ru` (or `en`) | The language of notifications. The page says which one it has |
+| `POST /api/notifications/settings` | Opens the settings of the system for notifications |
 | `POST /api/settings?adult=yes` (or `no`) | Whether to confirm to AO3 that the user is willing to see works for adults. Ask the user first. `&load=SITE/ID` also loads the work that asked |
 
 **FOLLOW:** `followed`, `wanted` (the order that waits or runs: `load`, `check` or null), `question`, and when something is known of the work on its site:

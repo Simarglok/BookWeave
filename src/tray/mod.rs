@@ -12,6 +12,7 @@
 mod drawing;
 #[cfg(target_os = "macos")]
 mod menus;
+mod notice;
 mod place;
 mod startup;
 #[cfg_attr(target_os = "macos", path = "macos.rs")]
@@ -21,14 +22,17 @@ mod window;
 
 use crate::say;
 use bookweave::book::Lang;
+use bookweave::follow::announce::Fresh;
 use bookweave::update::release;
 use bookweave::{server, store};
+use notice::{Poster, Unread};
 use place::Kept;
 use std::panic::{catch_unwind, AssertUnwindSafe};
 use std::path::PathBuf;
 use std::process::ExitCode;
+use std::sync::atomic::{AtomicBool, Ordering::Relaxed};
 use std::sync::Arc;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 use system::Tone;
 use tao::event::{Event as Loop, StartCause, WindowEvent};
 use tao::event_loop::{
@@ -49,7 +53,7 @@ const PATIENCE: Duration = Duration::from_secs(5);
 #[derive(Clone)]
 enum Event {
     /// The server has this address, with the token.
-    Ready(String),
+    Ready(String, server::Choices),
     /// Another program has the folder and answers at this address.
     Running(String),
     /// There is no server, or no longer. The text is for the user.
@@ -76,7 +80,26 @@ enum Event {
     Startup,
     /// The user has read that only the settings of the system can help.
     Settings,
+    News(News),
+    /// The notification was pressed.
+    Pressed,
+    /// Notifications were turned on or off in the settings of BookWeave.
+    Notify(bool),
+    NotificationSettings,
+    /// What is unread is to be in the notification centre again, in this language.
+    PutBack(Lang),
+    /// The user knows what the permission for notifications is for.
+    Asked,
     Quit,
+}
+
+/// A check has found new chapters.
+#[derive(Clone)]
+struct News {
+    fresh: Fresh,
+    /// Whether the user wants notifications, and in which language.
+    on: bool,
+    lang: Lang,
 }
 
 /// Started by the version before, which has just been replaced.
@@ -91,11 +114,20 @@ pub fn run() -> ExitCode {
     system::prepare(&mut events);
     let _awake = system::stay_awake();
     let folder = store::default_folder();
+    let kept = folder.as_deref().map(Kept::read).unwrap_or_default();
+    let unread = folder.as_deref().map(Unread::read).unwrap_or_default();
+    let folder = folder.unwrap_or_default();
     let mut program = Program {
         lang: system::lang(),
         proxy: events.create_proxy(),
-        kept: folder.as_deref().map(Kept::read).unwrap_or_default(),
-        folder: folder.unwrap_or_default(),
+        poster: Poster::new(events.create_proxy(), &folder),
+        kept,
+        asking: Arc::default(),
+        unread,
+        seen: vec![],
+        pressed: false,
+        choices: None,
+        folder,
         shown: None,
         address: None,
         window: None,
@@ -119,12 +151,14 @@ pub fn run() -> ExitCode {
                     WindowEvent::CloseRequested => program.close(),
                     // Also when the computer is turned off, nothing of it is lost.
                     WindowEvent::Focused(false) => program.keep(),
+                    WindowEvent::Focused(true) => program.read(),
                     _ => {}
                 }
                 true
             }
             Loop::LoopDestroyed => {
                 program.keep();
+                program.poster.end();
                 bookweave::update::before_the_end();
                 true
             }
@@ -153,6 +187,16 @@ struct Program {
     /// the server does not start either.
     folder: PathBuf,
     kept: Kept,
+    /// While a message explains the permission, closing the window again brings no second one.
+    asking: Arc<AtomicBool>,
+    poster: Poster,
+    /// New chapters the reader does not know of yet.
+    unread: Unread,
+    /// The works that were the last ones there.
+    seen: Vec<(String, String)>,
+    /// A notification was pressed: the page is to lead to these works.
+    pressed: bool,
+    choices: Option<server::Choices>,
     shown: Option<Shown>,
     address: Option<String>,
     window: Option<Window>,
@@ -173,6 +217,7 @@ impl Program {
         self.wanted = !self.by_system;
         // Without the icon nobody could end the program: no server then.
         let started = show(self.lang, &self.proxy).and_then(|shown| {
+            shown.mark(self.lang, !self.unread.is_empty());
             self.shown = Some(shown);
             Ok(serve(self.lang, &self.proxy)?)
         });
@@ -184,14 +229,16 @@ impl Program {
 
     fn take(&mut self, event: Event, target: &EventLoopWindowTarget<Event>) -> bool {
         match event {
-            Event::Ready(at) => {
+            Event::Ready(at, choices) => {
                 self.address = Some(at);
+                self.choices = Some(choices);
                 if self.wanted {
                     self.open(target);
                 }
                 if !self.by_system {
                     startup::put_right();
                 }
+                self.put_back();
             }
             // While the server starts there is nothing to open yet. The page
             // comes on its own then.
@@ -228,6 +275,25 @@ impl Program {
                 }
             }
             Event::Settings => startup::open_settings(),
+            Event::News(news) => self.tell(news),
+            Event::Pressed => {
+                self.pressed = true;
+                return self.take(Event::Open, target);
+            }
+            Event::Notify(true) => {
+                self.explained();
+                std::thread::spawn(notice::ask);
+            }
+            Event::Notify(false) => self.poster.off(),
+            Event::NotificationSettings => notice::open_settings(),
+            Event::PutBack(lang) => {
+                // The reader may have opened the list meanwhile.
+                if !self.unread.is_empty() {
+                    let (title, text) = self.unread.text(lang);
+                    self.poster.post(&title, &text, false);
+                }
+            }
+            Event::Asked => self.explained(),
             Event::Newer(label) => {
                 if let Some(shown) = &mut self.shown {
                     // Without it there is still the button in the window.
@@ -266,12 +332,27 @@ impl Program {
     /// Shows the window, and makes it first when there is none. When it cannot
     /// be made, the page opens in the browser.
     fn open(&mut self, target: &EventLoopWindowTarget<Event>) {
+        self.read();
+        let place = match std::mem::take(&mut self.pressed) {
+            true => notice::place(&self.seen),
+            false => String::new(),
+        };
         if let Some(window) = &mut self.window {
-            return window.bring_forward();
+            let loaded = window.is_shown();
+            window.bring_forward();
+            match (&self.address, loaded) {
+                _ if place.is_empty() => {}
+                // macOS tells of the press that has started the program when the
+                // window may be there already, but not yet the page.
+                (Some(address), false) => window.load(&format!("{address}{place}")),
+                _ => window.lead(&place),
+            }
+            return;
         }
         let Some(address) = &self.address else {
             return;
         };
+        let address = &format!("{address}{place}");
         system::in_dock(true);
         match Window::open(target, &self.proxy, address, &self.folder, &self.kept) {
             Ok(window) => {
@@ -293,16 +374,94 @@ impl Program {
         }
     }
 
-    /// The program goes on. The first time the user is told so.
+    /// Tells of new chapters, unless the reader looks at the list.
+    fn tell(&mut self, news: News) {
+        if self.window.as_ref().is_some_and(Window::is_in_front) {
+            return;
+        }
+        self.unread.add(news.fresh);
+        self.unread.write(&self.folder);
+        if let Some(shown) = &self.shown {
+            shown.mark(self.lang, true);
+        }
+        if news.on {
+            let (title, text) = self.unread.text(news.lang);
+            let loud = self.unread.loud(Instant::now());
+            self.poster.post(&title, &text, loud);
+        }
+    }
+
+    /// The program was started anew before the reader has seen everything.
+    /// macOS keeps its notification, Windows needs it again. Quietly: it was
+    /// announced before.
+    fn put_back(&mut self) {
+        let Some(choices) = self.choices.clone() else {
+            return;
+        };
+        if cfg!(windows) && !self.unread.is_empty() {
+            let (lang, proxy) = (self.lang, self.proxy.clone());
+            // The library may be busy with a book, and the icon is not to wait for it.
+            std::thread::spawn(move || {
+                if choices.notifies() {
+                    let lang = choices.language().unwrap_or(lang);
+                    let _ = proxy.send_event(Event::PutBack(lang));
+                }
+            });
+        }
+    }
+
+    /// The reader has the list in front of them.
+    fn read(&mut self) {
+        if self.unread.is_empty() {
+            return;
+        }
+        self.seen = self.unread.take();
+        self.unread.write(&self.folder);
+        self.poster.withdraw();
+        if let Some(shown) = &self.shown {
+            shown.mark(self.lang, false);
+        }
+    }
+
+    fn explained(&mut self) {
+        if !std::mem::replace(&mut self.kept.asked, true) {
+            self.kept.write(&self.folder);
+        }
+    }
+
+    /// The program goes on. The first time the user is told so. Here it also
+    /// makes sense to the user why BookWeave may want to send notifications, so
+    /// where the system needs a permission, this is the moment to ask.
     fn close(&mut self) {
         self.keep();
         self.window = None;
         system::in_dock(false);
-        if !std::mem::replace(&mut self.kept.told, true) {
+        let first = !std::mem::replace(&mut self.kept.told, true);
+        if first {
             self.kept.write(&self.folder);
-            let text = goes_on(self.lang);
-            std::thread::spawn(move || system::message(text, Tone::Note));
         }
+        let (lang, proxy) = (self.lang, self.proxy.clone());
+        let asking = self.asking.clone();
+        let choices = self.choices.clone().filter(|_| !self.kept.asked);
+        let choices = choices.filter(|_| !asking.load(Relaxed));
+        std::thread::spawn(move || {
+            let asks = choices.is_some_and(|choices| {
+                notice::allowed() == server::Allowed::Unasked
+                    && choices.notifies()
+                    && choices.follows()
+            }) && !asking.swap(true, Relaxed);
+            let texts = [(first, goes_on(lang)), (asks, notice::why(lang))];
+            let texts = texts.iter().filter(|(there, _)| *there);
+            let text = texts.map(|(_, text)| *text).collect::<Vec<_>>();
+            if !text.is_empty() {
+                system::message(&text.join("\n\n"), Tone::Note);
+            }
+            if asks {
+                let _ = proxy.send_event(Event::Asked);
+                notice::ask();
+                asking.store(false, Relaxed);
+            }
+        });
     }
 
     fn keep(&mut self) {
@@ -331,16 +490,25 @@ fn serve(lang: Lang, proxy: &EventLoopProxy<Event>) -> std::io::Result<()> {
                 server::Start::Running(address) => tell(Event::Running(address)),
                 server::Start::Ready(server) => {
                     let proxy = proxy.clone();
+                    let choices = server.choices();
+                    let chosen = choices.clone();
                     let act = move |wish| {
                         let _ = proxy.send_event(match wish {
                             server::Wish::Window => Event::Open,
                             server::Wish::Show(file) => Event::Show(file),
                             server::Wish::Newer(label) => Event::Newer(label),
                             server::Wish::End => Event::Replaced,
+                            server::Wish::News(fresh) => Event::News(News {
+                                fresh,
+                                on: chosen.notifies(),
+                                lang: chosen.language().unwrap_or(lang),
+                            }),
+                            server::Wish::Notify(on) => Event::Notify(on),
+                            server::Wish::NotificationSettings => Event::NotificationSettings,
                         });
                     };
-                    let desktop = server::Desktop::new(system::downloads(), act);
-                    tell(Event::Ready(server.address()));
+                    let desktop = server::Desktop::new(system::downloads(), act, notice::allowed);
+                    tell(Event::Ready(server.address(), choices));
                     server.with(desktop).with_updates().with_pictures().run()?;
                 }
             }
@@ -373,7 +541,7 @@ fn quit_name(lang: Lang) -> &'static str {
 
 /// What is in the menu bar or beside the clock, as long as this lives.
 struct Shown {
-    _icon: TrayIcon,
+    icon: TrayIcon,
     #[cfg(target_os = "macos")]
     _menus: Menu,
     menu: Menu,
@@ -385,6 +553,14 @@ struct Shown {
 }
 
 impl Shown {
+    /// The dot for new chapters, which needs no permission. In words too: a dot
+    /// is small.
+    fn mark(&self, lang: Lang, new: bool) {
+        system::mark(&self.icon, new);
+        let text = if new { notice::hint(lang) } else { "BookWeave" };
+        let _ = self.icon.set_tooltip(Some(text));
+    }
+
     fn tell_newer(&mut self, text: String) -> Result<(), tray_icon::menu::Error> {
         self.newer.set_text(text);
         if !std::mem::replace(&mut self.has_newer, true) {
@@ -441,7 +617,7 @@ fn show(lang: Lang, proxy: &EventLoopProxy<Event>) -> Result<Shown, Box<dyn std:
         .with_tooltip("BookWeave")
         .with_menu(Box::new(menu.clone()));
     Ok(Shown {
-        _icon: system::draw(icon)?.build()?,
+        icon: system::draw(icon)?.build()?,
         #[cfg(target_os = "macos")]
         _menus,
         menu,

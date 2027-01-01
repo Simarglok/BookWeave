@@ -158,9 +158,27 @@ export function askAdult(t) {
   ]);
 }
 
+/** The notifications, as a part of the settings. `state` is null where there are none. */
+function notifications(t, state, openSettings) {
+  if (!state) return null;
+  if (state.system === "impossible") return el("p", { className: "muted" }, t.notifyImpossible);
+  const choice = el(
+    "label",
+    { className: "choice" },
+    el("input", { type: "checkbox", name: "notifications", checked: state.on }),
+    el("span", {}, t.notify, el("span", { className: "begins" }, t.notifyWhat)),
+  );
+  if (state.system === "unasked" && state.on) return el("div", {}, choice, el("p", {}, t.notifyUnasked));
+  if (state.system !== "denied") return choice;
+  const open = el("button", { type: "button", onclick: openSettings }, t.notifyOpen);
+  return el("div", {}, choice, el("p", {}, mac ? t.notifyDeniedMac : t.notifyDeniedWindows), open);
+}
+
+const mac = navigator.platform.startsWith("Mac");
+
 /** The chosen language, "" for the system's, and whether to load works for
  * adults. `adult` is null when the server did not say what is set. */
-export function askSettings(t, { language, adult }) {
+export function askSettings(t, { language, adult, notify, openSettings }) {
   const languages = [
     ["", t.systemLanguage, ""],
     ["ru", "Русский", "ru"],
@@ -168,6 +186,7 @@ export function askSettings(t, { language, adult }) {
   ].map(([value, text, lang]) => el("option", { value, lang, selected: value === language }, text));
   const content = [
     el("label", { className: "field" }, t.language, el("select", { name: "language" }, ...languages)),
+    notifications(t, notify, openSettings),
     adult === null
       ? null
       : el(
@@ -181,5 +200,6 @@ export function askSettings(t, { language, adult }) {
   return ask(t.settings, content, buttons, (form) => ({
     language: form.elements.language.value,
     adult: adult === null ? null : form.elements.adult.checked,
+    notify: form.elements.notifications?.checked ?? null,
   }));
 }

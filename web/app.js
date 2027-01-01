@@ -3,6 +3,7 @@
 // the list then tells what has become of it.
 
 import { showHelp } from "./help.js";
+import { leadToNews, tellLanguage } from "./news.js";
 import { TEXTS } from "./texts.js";
 import { showUpdate, updating, watchUpdates } from "./update.js";
 import { askAdult, askChapters, askCover, askOlder, askRemove, askSettings, el } from "./questions.js";
@@ -98,8 +99,15 @@ async function whole(reading) {
 }
 
 let asked = 0;
+let newest;
 
-async function load() {
+/** Done when the list shows what the newest call has found, also for an earlier one. */
+function load() {
+  newest = loadNow();
+  return newest;
+}
+
+async function loadNow() {
   asked += 1;
   const mine = asked;
   let answer = null;
@@ -110,7 +118,7 @@ async function load() {
     why = error.message;
   }
   // A later call knows more.
-  if (mine !== asked) return;
+  if (mine !== asked) return newest;
   if (answer && list) announce(list, answer);
   list = answer;
   trouble = why;
@@ -877,13 +885,15 @@ addEventListener("drop", (event) => {
 });
 byId("settings").onclick = async () => {
   let adult = null;
+  let notify = null;
   try {
-    adult = (await whole((await call("/api/settings")).json())).loads_adult;
+    ({ loads_adult: adult, notifications: notify } = await whole((await call("/api/settings")).json()));
   } catch {
     // The language can be chosen all the same.
   }
   const before = chosenLanguage();
-  const chosen = await askSettings(t, { language: before, adult });
+  const openSettings = () => call("/api/notifications/settings", [], { method: "POST" }).catch((error) => tell(error.message, { warn: true }));
+  const chosen = await askSettings(t, { language: before, adult, notify, openSettings });
   if (!chosen) return;
   clear();
   if (chosen.language !== before) {
@@ -891,9 +901,17 @@ byId("settings").onclick = async () => {
     chooseLanguage();
     linkError("");
     showUpdate();
+    tellLanguage(call, lang);
   }
-  if (chosen.adult !== adult) leaveHelp();
+  // On, but macOS has not asked yet: saving brings its question.
+  const asks = chosen.notify && notify?.system === "unasked";
+  const turned = notify && chosen.notify !== null && (chosen.notify !== notify.on || asks);
+  if (chosen.adult !== adult || turned) leaveHelp();
   try {
+    if (turned) {
+      await call("/api/settings", [["notifications", chosen.notify ? "yes" : "no"]], { method: "POST" });
+      tell(asks ? t.notifyAsks : chosen.notify ? t.notifyOn : t.notifyOff);
+    }
     if (chosen.adult !== adult) await setAdult(chosen.adult);
   } catch (error) {
     tell(error.message, { warn: true });
@@ -918,4 +936,6 @@ watchUpdates({
   },
   busy: () => Boolean(batches || running.size || sending || byId("question").open),
 });
+tellLanguage(call, lang);
+leadToNews(load);
 load();

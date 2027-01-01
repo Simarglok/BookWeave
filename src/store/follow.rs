@@ -61,6 +61,8 @@ pub struct Follow {
     pub damaged_chapters: Vec<i64>,
     /// A code and its detail, see `src/follow/problem.rs`.
     pub problem: Option<(String, String)>,
+    /// IDs of the chapters that were announced, see `src/follow/announce.rs`.
+    pub announced: Vec<String>,
 }
 
 impl Follow {
@@ -85,6 +87,7 @@ impl Follow {
             damaged_details: false,
             damaged_chapters: vec![],
             problem: None,
+            announced: vec![],
         }
     }
 
@@ -137,7 +140,7 @@ pub struct OutlineChapter {
 
 const COLUMNS: &str = "site, id, followed, wanted, wanted_at, lang, retry_at, tries, next_check,
     asked_at, checked_at, seen_stamp, seen_words, seen_chapters, compared_at, stamp, words,
-    damaged_details, damaged_chapters, problem, problem_detail";
+    damaged_details, damaged_chapters, problem, problem_detail, announced";
 
 fn read(row: &Row) -> rusqlite::Result<Follow> {
     let time = |i| Ok::<_, rusqlite::Error>(from_ms(row.get(i)?));
@@ -148,6 +151,7 @@ fn read(row: &Row) -> rusqlite::Result<Follow> {
     let damaged: String = row.get(18)?;
     let problem: Option<String> = row.get(19)?;
     let detail = row.get(20)?;
+    let announced: String = row.get(21)?;
     Ok(Follow {
         site: row.get(0)?,
         id: row.get(1)?,
@@ -181,6 +185,7 @@ fn read(row: &Row) -> rusqlite::Result<Follow> {
             .filter_map(|k| k.parse().ok())
             .collect(),
         problem: problem.map(|code| (code, detail)),
+        announced: announced.split_whitespace().map(str::to_string).collect(),
     })
 }
 
@@ -191,7 +196,7 @@ pub(super) fn put(db: &Connection, f: &Follow) -> Result<(), Error> {
     let keys: Vec<String> = f.damaged_chapters.iter().map(i64::to_string).collect();
     let sql = format!(
         "INSERT OR REPLACE INTO follows ({COLUMNS}) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9,
-            ?10, ?11, ?12, ?13, ?14, ?15, ?16, ?17, ?18, ?19, ?20, ?21)"
+            ?10, ?11, ?12, ?13, ?14, ?15, ?16, ?17, ?18, ?19, ?20, ?21, ?22)"
     );
     let values = params![
         f.site,
@@ -221,6 +226,7 @@ pub(super) fn put(db: &Connection, f: &Follow) -> Result<(), Error> {
         keys.join(" "),
         f.problem.as_ref().map(|p| &p.0),
         f.problem.as_ref().map_or("", |p| &p.1),
+        f.announced.join(" "),
     ];
     db.execute(&sql, values)?;
     Ok(())
@@ -238,6 +244,10 @@ pub(super) fn forget_comparison(db: &Connection, site: &str, id: &str) -> Result
 
 /// The setting that lets BookWeave answer AO3's question about works for adults.
 const ADULT: &str = "adult_works";
+/// Whether the system shows a notification about new chapters.
+const NOTIFY: &str = "notifications";
+/// The language of the page: notifications are in it too.
+const LANGUAGE: &str = "language";
 
 impl Library {
     /// All works with something to know about, also those that are not
@@ -258,17 +268,50 @@ impl Library {
         put(&self.db, follow)
     }
 
+    fn setting(&self, name: &str) -> Result<Option<String>, Error> {
+        let sql = "SELECT value FROM settings WHERE name = ?1";
+        let value = self.db.query_row(sql, [name], |row| row.get(0));
+        Ok(value.optional()?)
+    }
+
+    fn set(&mut self, name: &str, value: &str) -> Result<(), Error> {
+        let sql = "INSERT OR REPLACE INTO settings (name, value) VALUES (?1, ?2)";
+        self.db.execute(sql, [name, value])?;
+        Ok(())
+    }
+
     /// Whether the user has chosen to load works for adults.
     pub fn loads_adult(&self) -> Result<bool, Error> {
-        let sql = "SELECT value FROM settings WHERE name = ?1";
-        let value = self.db.query_row(sql, [ADULT], |row| row.get(0));
-        Ok(value.optional()?.is_some_and(|v: String| v == "yes"))
+        Ok(self.setting(ADULT)?.as_deref() == Some("yes"))
     }
 
     pub fn load_adult(&mut self, yes: bool) -> Result<(), Error> {
-        let sql = "INSERT OR REPLACE INTO settings (name, value) VALUES (?1, ?2)";
-        let value = if yes { "yes" } else { "no" };
-        self.db.execute(sql, [ADULT, value])?;
-        Ok(())
+        self.set(ADULT, if yes { "yes" } else { "no" })
+    }
+
+    /// At first they do.
+    pub fn notifies(&self) -> Result<bool, Error> {
+        Ok(self.setting(NOTIFY)?.as_deref() != Some("no"))
+    }
+
+    pub fn notify(&mut self, yes: bool) -> Result<(), Error> {
+        self.set(NOTIFY, if yes { "yes" } else { "no" })
+    }
+
+    /// None: no page has said it yet.
+    pub fn language(&self) -> Result<Option<Lang>, Error> {
+        Ok(match self.setting(LANGUAGE)?.as_deref() {
+            Some("ru") => Some(Lang::Ru),
+            Some("en") => Some(Lang::En),
+            _ => None,
+        })
+    }
+
+    pub fn speak(&mut self, lang: Lang) -> Result<(), Error> {
+        let name = match lang {
+            Lang::Ru => "ru",
+            Lang::En => "en",
+        };
+        self.set(LANGUAGE, name)
     }
 }

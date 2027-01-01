@@ -190,23 +190,23 @@ fn the_book_of_a_work_added_again_is_not_cleared() {
 fn data_from_before_removing_are_kept() {
     let folder = Folder::new();
     // As the version with following had it.
-    let mut library = open_with(&folder, &schema::STEPS[..4]).unwrap();
+    let library = open_with(&folder, &schema::STEPS[..4]).unwrap();
     let sql = "INSERT INTO works VALUES (1, 'ao3', '7', 'https://site.example/works/7',
             'The Lamp', 'en', '', '', '', 'complete', '2026-01-31', '', 1798329600000, '');
         INSERT INTO chapters VALUES (1, 1, '1', NULL, 0, 'Chapter 1', '', '', '<p>One</p>', '',
             1798329600000, NULL);
-        INSERT INTO news VALUES (1, 'added');";
+        INSERT INTO news VALUES (1, 'added');
+        INSERT INTO follows VALUES ('ao3', '7', 1, NULL, 0, 'ru', 0, 0, 5, NULL, 1798329600000,
+            9, NULL, '1 2', NULL, NULL, NULL, 0, '', 'adult', 'x');";
     library.db.execute_batch(sql).unwrap();
-    let follow = Follow {
-        followed: true,
-        ..Follow::new("ao3", "7")
-    };
-    library.put_follow(&follow).unwrap();
     drop(library);
 
     let mut library = folder.open();
     assert_eq!(load(&library).chapters[0].chapter.body, "<p>One</p>");
-    assert!(library.follow("ao3", "7").unwrap().unwrap().followed);
+    let follow = library.follow("ao3", "7").unwrap().unwrap();
+    assert!(follow.followed && follow.announced.is_empty());
+    assert_eq!(follow.seen.chapters, Some(vec!["1".into(), "2".into()]));
+    assert_eq!(follow.problem, Some(("adult".into(), "x".into())));
     assert!(library.remove("ao3", "7").unwrap());
     assert_eq!(library.works().unwrap(), []);
 }

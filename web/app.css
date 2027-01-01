@@ -565,7 +565,8 @@ dialog h1 {
   font-size: 25px;
   outline: none;
 }
-dialog p {
+dialog p,
+dialog p + button {
   margin-top: 10px;
 }
 dialog .actions {

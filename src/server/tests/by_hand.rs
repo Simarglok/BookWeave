@@ -3,6 +3,7 @@
 //! ```sh
 //! cargo test --locked --lib invented_site -- --ignored --nocapture
 //! BOOKWEAVE_SITE=busy cargo test ...   # or: full, offline
+//! BOOKWEAVE_NOTIFICATIONS=denied cargo test ...   # or: allowed, unasked, impossible
 //! ```
 //!
 //! It exists only in the tests, so the program cannot be started with it. Its
@@ -223,7 +224,19 @@ fn invented_site() {
     }
     let (library, follower) = t.parts();
     crate::pictures::covers::start(&library, Box::new(Scenes)).unwrap();
-    let server = open(&t.folder, 0, library, follower).unwrap();
+    let mut server = open(&t.folder, 0, library, follower).unwrap();
+    // As with the icon, which only says here what it is asked to do.
+    let allowed = match std::env::var("BOOKWEAVE_NOTIFICATIONS").as_deref() {
+        Ok("allowed") => Some(Allowed::Yes),
+        Ok("denied") => Some(Allowed::No),
+        Ok("unasked") => Some(Allowed::Unasked),
+        Ok("impossible") => Some(Allowed::Impossible),
+        _ => None,
+    };
+    if let Some(allowed) = allowed {
+        let act = |wish| println!("{wish:?}");
+        server = server.with(Desktop::new(None, act, move || allowed));
+    }
     println!("\nBookWeave with an invented site:\n{}", server.address());
     std::thread::spawn(move || server.run());
     // The clock goes with the real one, and faster while an order waits for

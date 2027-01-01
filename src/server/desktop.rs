@@ -14,12 +14,13 @@ use super::names::file_name;
 use super::problem::Problem;
 use super::update::Going;
 use super::Shared;
+use crate::follow::announce::Fresh;
 use crate::store::BookState;
 use axum::extract::{Path as UrlPath, State};
 use axum::http::StatusCode;
 use axum::routing::post;
 use axum::{Extension, Router};
-use serde_json::json;
+use serde_json::{json, Value};
 use std::fs::{self, File};
 use std::io::{self, Write};
 use std::path::{Path, PathBuf};
@@ -29,6 +30,19 @@ pub struct Desktop {
     /// The system's folder for downloads.
     downloads: Option<PathBuf>,
     pub(super) act: Box<dyn Fn(Wish) + Send + Sync>,
+    allowed: Box<dyn Fn() -> Allowed + Send + Sync>,
+}
+
+/// Whether the system lets the program show notifications.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Allowed {
+    Yes,
+    /// The user has refused it. Only the settings of the system can allow it.
+    No,
+    /// macOS has not asked the user yet.
+    Unasked,
+    /// This system or this copy of the program cannot do it.
+    Impossible,
 }
 
 /// What the program is asked to do. It must not wait for it.
@@ -41,20 +55,36 @@ pub enum Wish {
     Newer(String),
     /// End the program: the new one waits for that.
     End,
+    /// A check has found new chapters.
+    News(Fresh),
+    /// The user has turned the notifications on or off.
+    Notify(bool),
+    /// Open the settings of the system where notifications are allowed.
+    NotificationSettings,
 }
 
 impl Desktop {
-    pub fn new(downloads: Option<PathBuf>, act: impl Fn(Wish) + Send + Sync + 'static) -> Self {
+    /// `allowed` may take a moment: it asks the system.
+    pub fn new(
+        downloads: Option<PathBuf>,
+        act: impl Fn(Wish) + Send + Sync + 'static,
+        allowed: impl Fn() -> Allowed + Send + Sync + 'static,
+    ) -> Self {
         Self {
             downloads,
             act: Box::new(act),
+            allowed: Box::new(allowed),
         }
     }
 }
 
 pub fn routes() -> Router<Arc<Shared>> {
-    Router::new()
+    let routes = Router::new();
+    #[cfg(feature = "update-test")]
+    let routes = routes.route("/api/news/{site}/{id}", post(invented_news));
+    routes
         .route("/api/window", post(window))
+        .route("/api/notifications/settings", post(notification_settings))
         .route("/api/works/{site}/{id}/save", post(save))
         .route("/api/works/{site}/{id}/show", post(show))
 }
@@ -73,6 +103,46 @@ pub(super) fn desktop(shared: &Shared) -> Result<&Desktop, Problem> {
 async fn window(State(shared): State<Arc<Shared>>) -> Answer {
     (desktop(&shared)?.act)(Wish::Window);
     Ok(json_answer(json!({})))
+}
+
+/// As if a check had found a new chapter: tools/notice_check.py asks no site.
+#[cfg(feature = "update-test")]
+async fn invented_news(State(shared): State<Arc<Shared>>, of: Of) -> Answer {
+    let UrlPath((site, id)) = of.map_err(|_| Problem::not_found())?;
+    let (key, number) = (site.clone(), id.clone());
+    let work = with_library(shared.clone(), move |library| known(library, &key, &number));
+    let title = work.await?.title;
+    let fresh = Fresh {
+        site,
+        id,
+        title,
+        new: 1,
+    };
+    // As the follower does: away from the thread that answers.
+    blocking(move || {
+        (desktop(&shared)?.act)(Wish::News(fresh));
+        Ok(json_answer(json!({})))
+    })
+    .await
+}
+
+async fn notification_settings(State(shared): State<Arc<Shared>>) -> Answer {
+    (desktop(&shared)?.act)(Wish::NotificationSettings);
+    Ok(json_answer(json!({})))
+}
+
+/// For `GET /api/settings`. Null without an icon: then nothing can show them.
+/// On a thread that may wait.
+pub(super) fn notifications(shared: &Shared, on: bool) -> Value {
+    shared.desktop.get().map_or(Value::Null, |desktop| {
+        let system = match (desktop.allowed)() {
+            Allowed::Yes => "allowed",
+            Allowed::No => "denied",
+            Allowed::Unasked => "unasked",
+            Allowed::Impossible => "impossible",
+        };
+        json!({ "on": on, "system": system })
+    })
 }
 
 async fn save(

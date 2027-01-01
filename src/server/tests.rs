@@ -23,7 +23,9 @@ struct Client {
 impl Client {
     fn new(t: &Test) -> Self {
         let (library, follower) = t.parts();
-        let server = open(&t.folder, 0, library, follower).unwrap();
+        Self::of(open(&t.folder, 0, library, follower).unwrap())
+    }
+    fn of(server: Server) -> Self {
         let shared = server.shared.clone();
         std::thread::spawn(move || server.run());
         Self {
@@ -223,7 +225,7 @@ fn works_for_adults_wait_for_the_setting() {
     let client = Client::new(&t);
     assert_eq!(
         client.send("GET /api/settings", "").1,
-        json!({ "loads_adult": false })
+        json!({ "loads_adult": false, "notifications": null })
     );
     client.send("POST /api/links", LINK);
     t.run(HOUR);
@@ -236,7 +238,10 @@ fn works_for_adults_wait_for_the_setting() {
     assert_eq!(t.paths(), [WHOLE]);
 
     let (status, answer) = client.send("POST /api/settings?adult=yes", "");
-    assert_eq!((status, answer), (200, json!({ "loads_adult": true })));
+    assert_eq!(
+        (status, answer),
+        (200, json!({ "loads_adult": true, "notifications": null }))
+    );
     t.run(HOUR);
     let list = client.list();
     assert_eq!(
@@ -346,4 +351,51 @@ fn only_the_own_page_and_programs_with_the_token_give_orders() {
     assert_eq!(list["works"][0]["follow"]["followed"], true);
     let page = format!("{own}{cookie}Origin: http://{host}\r\n");
     assert_eq!(client.raw("POST /api/works/ao3/1/load", &page, "").0, 202);
+}
+
+#[test]
+fn notifications_are_a_choice_of_the_user() {
+    let mut t = Test::new();
+    t.put("1", two());
+    let (library, follower) = t.parts();
+    let server = open(&t.folder, 0, library, follower).unwrap();
+    let (sender, wishes) = std::sync::mpsc::channel();
+    let act = move |wish| sender.send(wish).unwrap();
+    let server = server.with(Desktop::new(None, act, || Allowed::No));
+    let choices = server.choices();
+    let client = Client::of(server);
+    assert!(choices.notifies() && !choices.follows());
+    assert_eq!(choices.language(), None);
+    let settings = client.send("GET /api/settings", "").1;
+    let want = json!({ "on": true, "system": "denied" });
+    assert_eq!(settings["notifications"], want);
+
+    for wrong in ["notifications=1", "language=de", "notifications=no&adult=1"] {
+        let call = format!("POST /api/settings?{wrong}");
+        assert_eq!(client.send(&call, "").0, 400, "{wrong}");
+    }
+    assert!(choices.notifies() && wishes.try_recv().is_err());
+    // The language of the page alone is no choice about notifications.
+    client.send("POST /api/settings?language=ru", "");
+    assert_eq!(choices.language(), Some(Lang::Ru));
+    assert!(wishes.try_recv().is_err());
+    let settings = client.send("POST /api/settings?notifications=no", "").1;
+    assert_eq!(settings["notifications"]["on"], false);
+    assert_eq!(settings["loads_adult"], false);
+    assert_eq!(wishes.try_recv(), Ok(Wish::Notify(false)));
+    assert!(!choices.notifies());
+    client.send("POST /api/notifications/settings", "");
+    assert_eq!(wishes.try_recv(), Ok(Wish::NotificationSettings));
+
+    // What a check finds reaches the program, whatever was chosen.
+    client.send("POST /api/links", LINK);
+    t.run(HOUR);
+    assert!(choices.follows());
+    assert!(wishes.try_recv().is_err());
+    t.change("1", |w| w.chapters.push((13, "", text("storm"))));
+    t.run(DAY);
+    let Ok(Wish::News(fresh)) = wishes.try_recv() else {
+        panic!("no news");
+    };
+    assert_eq!((fresh.title.as_str(), fresh.new), ("Lamp 1", 1));
 }

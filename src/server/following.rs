@@ -6,9 +6,10 @@
 use super::add::Wishes;
 use super::api::{blocking, json_answer, Answer, Of};
 use super::body::small;
+use super::desktop::notifications;
 use super::guard::{language, parameter};
 use super::problem::{question_json, Problem};
-use super::Shared;
+use super::{Shared, Wish as Act};
 use crate::book::{timestamp, Lang};
 use crate::follow::state::Followed;
 use crate::follow::{self, site_message, Follower};
@@ -238,21 +239,43 @@ async fn answer_question(
 }
 
 async fn settings(State(shared): State<Arc<Shared>>) -> Answer {
-    let adult = ask(shared, Follower::loads_adult).await?;
-    Ok(json_answer(json!({ "loads_adult": adult })))
+    settings_answer(shared).await
 }
 
+async fn settings_answer(shared: Arc<Shared>) -> Answer {
+    blocking(move || {
+        let adult = shared.follower.loads_adult()?;
+        let notifies = shared.follower.notifies()?;
+        Ok(json_answer(json!({
+            "loads_adult": adult,
+            "notifications": notifications(&shared, notifies),
+        })))
+    })
+    .await
+}
+
+/// Changes what is named and nothing else.
 async fn change_settings(
     State(shared): State<Arc<Shared>>,
     query: RawQuery,
     headers: HeaderMap,
 ) -> Answer {
     let lang = language(query.0.as_deref(), &headers);
-    let load = parameter(query.0.as_deref(), "load");
-    let yes = match parameter(query.0.as_deref(), "adult").as_deref() {
-        Some("yes") => true,
-        Some("no") => false,
-        _ => {
+    let named = |name: &str| parameter(query.0.as_deref(), name);
+    let choice = |name: &str| match named(name).as_deref() {
+        Some("yes") => Ok(Some(true)),
+        Some("no") => Ok(Some(false)),
+        None => Ok(None),
+        Some(_) => Err(()),
+    };
+    let spoken = match named("language").as_deref() {
+        Some("ru") => Ok(Some(Lang::Ru)),
+        Some("en") => Ok(Some(Lang::En)),
+        None => Ok(None),
+        Some(_) => Err(()),
+    };
+    let (adult, notify, spoken) = match (choice("adult"), choice("notifications"), spoken) {
+        (Ok(None), Ok(None), Ok(None)) | (Err(()), ..) | (_, Err(()), _) | (.., Err(())) => {
             return Err(Problem::new(
                 StatusCode::BAD_REQUEST,
                 "bad_request",
@@ -260,18 +283,32 @@ async fn change_settings(
                 "It is not said what to change.",
             ))
         }
+        (Ok(adult), Ok(notify), Ok(spoken)) => (adult, notify, spoken),
     };
-    let adult = ask(shared, move |follower| {
-        match load.filter(|_| yes) {
-            Some(work) => {
+    let load = named("load");
+    ask(shared.clone(), move |follower| {
+        // First what may be refused.
+        match (adult, load) {
+            (Some(true), Some(work)) => {
                 let (site, id) = work.split_once('/').ok_or(follow::Error::NoWork)?;
                 follower.allow_adult_for(site, id, lang)?;
             }
-            None => follower.load_adult(yes)?,
+            (Some(yes), _) => follower.load_adult(yes)?,
+            (None, _) => {}
         }
-        follower.loads_adult()
-    });
-    Ok(json_answer(json!({ "loads_adult": adult.await? })))
+        if let Some(spoken) = spoken {
+            follower.speak(spoken)?;
+        }
+        match notify {
+            Some(notify) => follower.notify(notify),
+            None => Ok(()),
+        }
+    })
+    .await?;
+    if let (Some(on), Some(desktop)) = (notify, shared.desktop.get()) {
+        (desktop.act)(Act::Notify(on));
+    }
+    settings_answer(shared).await
 }
 
 fn follow_json(work: Option<&Followed>, lang: Lang) -> Value {

@@ -55,7 +55,8 @@ BUILD_ONLY = {"cc": "a probe of the compiler", "vcpkg": "test data"}
 # licence themselves. The coordinator decides about a new one.
 TEXT_IN_NOTICE = dict.fromkeys([
     "block2", "dispatch2", "objc2", "objc2-app-kit", "objc2-core-foundation", "objc2-core-graphics",
-    "objc2-encode", "objc2-exception-helper", "objc2-foundation", "objc2-web-kit",
+    "objc2-encode", "objc2-exception-helper", "objc2-foundation", "objc2-user-notifications",
+    "objc2-web-kit",
 ], "objc2") | dict.fromkeys([
     "webview2-com", "webview2-com-macros", "webview2-com-sys",
 ], "webview2-com-sys") | {"dunce": "dunce"}

@@ -36,6 +36,7 @@ pub fn routes() -> Router<Arc<Shared>> {
             "/help-texts.js",
             file(script, include_str!("../../web/help-texts.js")),
         )
+        .route("/news.js", file(script, include_str!("../../web/news.js")))
         .route(
             "/questions.js",
             file(script, include_str!("../../web/questions.js")),
