@@ -34,4 +34,4 @@ Tried on GitHub's machines on 1 January 2027, macOS 26.7:
 
 ## Trying it
 
-`tools/notice_check.py` tries it with the finished program on GitHub's machines. On a computer in use nothing shows notifications under the name of BookWeave but BookWeave itself.
+`tools/notice_check.py` tries it with the finished program on GitHub's machines. Windows there sometimes shows no banner, though the notification is in its centre: the trial then reads it there and sends another. On a computer in use nothing shows notifications under the name of BookWeave but BookWeave itself.
