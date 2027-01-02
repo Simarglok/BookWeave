@@ -306,10 +306,10 @@ const ru = (t) => ({
         body: [
           "Картинки приходят позже текста. Книга готова сразу, и вместо картинок в ней пока описания и ссылки. Когда картинки загрузятся, BookWeave соберёт книгу ещё раз, сам.",
           `Если книгу вы скачали раньше, картинок в вашем файле нет. У такой книги появится пометка «${t.pictures.changed}»: скачайте её ещё раз.`,
-          "Некоторые картинки загрузить нельзя: например, их уже удалили с сайта, где они лежали. Тогда в книге останутся описание и ссылка. Если дело в связи или в сайте картинки, BookWeave попробует ещё раз, когда вы обновите работу. Картинка, которая уже попала в книгу, останется в ней, даже если потом исчезнет с сайта.",
+          "Некоторые картинки загрузить нельзя: например, их уже удалили с сайта, где они лежали. Они могут не загрузиться и через прокси или программу VPN. Тогда в книге останутся описание и ссылка. Если дело в связи или в сайте картинки, BookWeave попробует ещё раз, когда вы обновите работу. Картинка, которая уже попала в книгу, останется в ней, даже если потом исчезнет с сайта.",
           "В книге может быть не больше 300 картинок, и очень большие BookWeave уменьшает, чтобы книгу можно было отправить на читалку. Вместо движущейся картинки в книге будет неподвижная.",
           "Картинки обычно лежат не на AO3, а на других сайтах, которые выбрал автор. BookWeave скачивает каждую один раз. Тот сайт видит, что картинку запросила программа BookWeave, и адрес вашего подключения к интернету, как при открытии любой страницы. Какую работу вы читаете и кто вы, BookWeave ему не сообщает.",
-          `Если вы не хотите, чтобы BookWeave обращался к этим сайтам, нажмите «${t.settings}» и снимите отметку «${t.pictures.load}». Картинки, которые уже есть в книгах, останутся.`,
+          `Если вы не хотите, чтобы BookWeave обращался к этим сайтам, откройте «${t.settings}», снимите отметку «${t.pictures.load}» и нажмите «${t.save}». Картинки, которые уже есть в книгах, останутся.`,
         ],
       },
       {
@@ -321,7 +321,7 @@ const ru = (t) => ({
           "Если картинки нет или она не загрузилась, обложку рисует сам BookWeave: название, автор и переплетённые нити на тёмном фоне. Цвет и узор у каждой работы свои и после обновлений не меняются.",
           "В тексте книги эта картинка тоже останется, на том месте, где её поместил автор. Откуда BookWeave берёт картинки и как это выключить, написано в предыдущем ответе.",
           "Если название или имя автора написано, например, по-китайски или по-арабски, на рисунке BookWeave его не будет: таких букв у него нет. В самой книге всё останется как есть.",
-          "У книг, собранных прежней версией BookWeave, обложки нет. Она появится, когда работа обновится или когда вы сами выберете обложку: после этого скачайте книгу ещё раз.",
+          `У книг, собранных самой первой версией BookWeave, обложки сначала нет. Когда в книгу придут картинки автора из текста, обложка появится вместе с ними. Если картинок нет или они не загрузились, нажмите рядом с работой «${t.update}» или ещё раз добавьте скачанный файл: BookWeave соберёт книгу с обложкой. Потом скачайте книгу ещё раз.`,
         ],
       },
       {
@@ -379,7 +379,7 @@ const ru = (t) => ({
         id: "help-not-yet",
         title: "Что пока не работает?",
         body: [
-          "BookWeave – новая программа. Загрузку с самого сайта AO3 ещё мало пробовали. Если она не получается, добавьте работу файлом.",
+          "BookWeave – новая программа. Загрузка по ссылке с самого сайта AO3 работает, но пробовали её пока мало, а с работами для взрослых ещё ни разу. Если она не получается, добавьте работу файлом.",
           "Пока нельзя:",
           {
             list: [
@@ -683,10 +683,10 @@ const en = (t) => ({
         body: [
           "Pictures come later than the text. The book is ready at once, and for now it has descriptions and links in place of the pictures. When the pictures are there, BookWeave builds the book once more by itself.",
           `If you downloaded the book before that, your file has no pictures. Such a book gets the mark “${t.pictures.changed}”: download it again.`,
-          "Some pictures cannot be loaded, for example because they were deleted from the site they were on. Then the description and the link stay in the book. If the connection or the picture’s site is to blame, BookWeave tries again when you update the work. A picture that is in the book stays there, even if it vanishes from its site later.",
+          "Some pictures cannot be loaded, for example because they were deleted from the site they were on. They may also fail to load through a proxy or a VPN program. Then the description and the link stay in the book. If the connection or the picture’s site is to blame, BookWeave tries again when you update the work. A picture that is in the book stays there, even if it vanishes from its site later.",
           "A book can have at most 300 pictures, and BookWeave makes very large ones smaller, so that the book can be sent to an e-reader. In place of a moving picture the book has a still one.",
           "Pictures are usually not on AO3 but on other sites that the author has chosen. BookWeave downloads each one once. That site sees that the program BookWeave has asked for the picture, and the address of your internet connection, as with any page you open. BookWeave does not tell it which work you read or who you are.",
-          `If you do not want BookWeave to call these sites, press “${t.settings}” and clear “${t.pictures.load}”. The pictures already in your books stay.`,
+          `If you do not want BookWeave to call these sites, press “${t.settings}” and clear “${t.pictures.load}”, then press “${t.save}”. The pictures already in your books stay.`,
         ],
       },
       {
@@ -698,7 +698,7 @@ const en = (t) => ({
           "If there is no picture, or it could not be loaded, BookWeave draws the cover itself: the title, the author and interwoven threads on a dark ground. Each work has its own colour and pattern, and they stay the same after updates.",
           "The picture also stays in the text of the book, where the author has put it. Where BookWeave gets pictures from, and how to switch this off, is in the answer before this one.",
           "A title or a name written in Chinese or Arabic, for example, is missing on BookWeave’s drawing, because it does not have those letters. In the book itself everything stays as it is.",
-          "Books made by an earlier version of BookWeave have no cover. They get one when the work is updated or when you choose a cover yourself: download the book again after that.",
+          `Books made by the very first version of BookWeave have no cover at first. When the author’s pictures come into the text, the cover comes with them. If there are no pictures, or they could not be loaded, press “${t.update}” beside the work or add the downloaded file again: BookWeave builds the book with a cover. Then download the book again.`,
         ],
       },
       {
@@ -756,7 +756,7 @@ const en = (t) => ({
         id: "help-not-yet",
         title: "What does not work yet?",
         body: [
-          "BookWeave is a new program. Loading from the real site of AO3 has not been tried much yet. If it does not work, add the work as a file.",
+          "BookWeave is a new program. Loading by link from the real site of AO3 works, but it has not been tried much yet, and never with a work for adults. If it fails, add the work as a file.",
           "For now you cannot:",
           {
             list: [
