@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Draws the icons of the application from web/icon.svg: icons/BookWeave.icns and icons/BookWeave.ico.
+"""Draws the icons of the application from web/icon.svg: icons/BookWeave.icns, icons/BookWeave.ico and icon.png.
 
 Only after a change of the picture, and only on a Mac: it uses sips and iconutil. The results are in git.
 
@@ -62,7 +62,13 @@ def windows(folder):
     (ROOT / "icons" / "BookWeave.ico").write_bytes(head + b"".join(pictures))
 
 
+def root(folder):
+    """The look of the Mac in the root of the repository, where other programs find it for the project."""
+    (ROOT / "icon.png").write_bytes(png(folder, 512, MAC).read_bytes())
+
+
 if __name__ == "__main__":
     with tempfile.TemporaryDirectory() as name:
         mac(Path(name))
         windows(Path(name))
+        root(Path(name))
