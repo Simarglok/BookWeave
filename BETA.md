@@ -60,7 +60,9 @@ Everything else is in the program itself: press "Help".
 - **GitHub,** where BookWeave is published: whether there is a new version.
 - **New: the sites on which authors keep their pictures.** These are usually not on AO3, and the author chooses them. Such a site sees the name and version of BookWeave and the address of your internet connection, as with any page you open. BookWeave does not tell it who you are or what you read.
 
-If you do not want the pictures, press "Settings" and clear "Load pictures", then press "Save". If you go online through a proxy or a VPN program, pictures may fail to load; the book then has descriptions and links in their place. Only this setting switches them off for certain.
+If you do not want the pictures, press "Settings" and clear "Load pictures", then press "Save". The book then has descriptions and links in their place. Some VPN programs also keep pictures from loading.
+
+**If you have set a proxy on your computer:** BookWeave does not use a proxy from the settings of macOS or Windows. It connects directly, so AO3, GitHub and the sites with the pictures see the real address of your internet connection. If you do not want that for the pictures, switch off "Load pictures".
 
 ### What does not work yet
 
@@ -142,7 +144,9 @@ BookWeave нужен тем, кто читает истории, которые 
 - **К GitHub,** где опубликован BookWeave: узнать, нет ли новой версии.
 - **Новое: к сайтам, где авторы хранят картинки.** Обычно это не AO3, а другие сайты, которые выбрал автор. Такой сайт видит название и версию BookWeave и адрес вашего подключения к интернету, как при открытии любой страницы. Кто вы и что читаете, BookWeave ему не сообщает.
 
-Если картинки вам не нужны, откройте «Настройки», снимите отметку «Загружать картинки» и нажмите «Сохранить». Если вы выходите в интернет через прокси или программу VPN, картинки могут не загрузиться: вместо них в книге будут описания и ссылки. Полностью отключить загрузку картинок можно только этой настройкой.
+Если картинки вам не нужны, откройте «Настройки», снимите отметку «Загружать картинки» и нажмите «Сохранить». Вместо них в книге будут описания и ссылки. Некоторые программы VPN тоже мешают картинкам загрузиться.
+
+**Если на компьютере настроен прокси:** BookWeave не использует прокси из настроек macOS или Windows. Он подключается напрямую, поэтому AO3, GitHub и сайты с картинками видят настоящий адрес вашего подключения к интернету. Если для картинок вы этого не хотите, выключите «Загружать картинки».
 
 ### Что пока не работает
 
