@@ -10,7 +10,7 @@ BookWeave is for stories that are published chapter by chapter on the Archive of
 
 Open BookWeave and press "Update to 0.1.0 beta 2" above the list of books. BookWeave downloads the new version, closes and opens again. Your works, books and settings stay. If there is no such button, choose "Quit" in the menu of its icon and open BookWeave again.
 
-Nobody has tried this update between two published versions yet: you are among the first. If BookWeave says that it cannot update itself, install the new version as described below, over the old one. On a Mac choose "Replace"; on Windows put the new folder in the place of the old one. Before that, choose "Quit" in the menu of the icon.
+Nobody has tried this update between two published versions yet: you are among the first. If BookWeave says that it cannot update itself, choose "Quit" in the menu of its icon and install the new version as described below, over the old one. On a Mac choose "Replace"; on Windows put the new folder in the place of the old one.
 
 ### What is new
 
@@ -20,7 +20,7 @@ Nobody has tried this update between two published versions yet: you are among t
 - **Pictures in the text.** They stand in the book where the author has put them. They come a little after the text; then the book gets the mark "Pictures added", and you download it again.
 - **You see that a book is saved.** After the download there is a tick beside the button, and "Show the file" leads to the book.
 
-**Books from the first beta** keep their old look at first. If a work has pictures in its text, BookWeave loads them by itself after the update and builds the book again, with the pictures and a cover. If it has none, press "Update" beside the work, or add the downloaded file again: then the book gets its cover. Books you have downloaded earlier do not change: download them again.
+**Books from the first beta** keep their old look at first. If a work has pictures in its text, BookWeave loads them by itself after the update and builds the book again, with the pictures and a cover. If it has none, or they could not be loaded, press "Update" beside the work, or add the downloaded file again: then the book gets its cover. Books you have downloaded earlier do not change: download them again.
 
 ### Install on a Mac
 
@@ -60,7 +60,7 @@ Everything else is in the program itself: press "Help".
 - **GitHub,** where BookWeave is published: whether there is a new version.
 - **New: the sites on which authors keep their pictures.** These are usually not on AO3, and the author chooses them. Such a site sees the name and version of BookWeave and the address of your internet connection, as with any page you open. BookWeave does not tell it who you are or what you read.
 
-If you do not want the pictures, press "Settings" and clear "Load pictures". If your computer uses a proxy, and with some VPN programs, no pictures are loaded; the book then has descriptions and links in their place.
+If you do not want the pictures, press "Settings" and clear "Load pictures", then press "Save". If you go online through a proxy or a VPN program, pictures may fail to load; the book then has descriptions and links in their place. Only this setting switches them off for certain.
 
 ### What does not work yet
 
@@ -73,7 +73,7 @@ If you do not want the pictures, press "Settings" and clear "Load pictures". If 
 
 ### What has not been tried
 
-- **Updating from one published version to the next.** So far only trial versions have been updated.
+- **Updating from one published version to the next.** So far this has been tested only with versions that were never published.
 - **Loading from AO3 by link** has worked, but so far with two works only, and not yet with a work for adults. If it fails, add the work as a downloaded file.
 - **Notifications** have been seen only on test computers, not in everyday use. Windows sometimes shows no message on the screen; it is then in the notification centre, which opens at the bottom right, by the clock.
 - **Starting with the computer:** nobody has restarted a computer with it yet.
@@ -102,7 +102,7 @@ BookWeave нужен тем, кто читает истории, которые 
 - **Картинки в тексте.** Они стоят в книге там, где их поместил автор. Приходят они чуть позже текста: тогда у книги появится пометка «Появились картинки», и её нужно скачать ещё раз.
 - **Видно, что книга сохранена.** После скачивания рядом с кнопкой стоит галочка, а кнопка «Показать файл» приведёт к книге.
 
-**Книги из первой бета-версии** сначала останутся прежними. Если в тексте работы есть картинки, после обновления BookWeave сам загрузит их и соберёт книгу заново, с картинками и обложкой. Если картинок нет, нажмите рядом с работой «Обновить» или ещё раз добавьте скачанный файл: тогда у книги появится обложка. Книги, которые вы скачали раньше, сами не изменятся: скачайте их ещё раз.
+**Книги из первой бета-версии** сначала останутся прежними. Если в тексте работы есть картинки, после обновления BookWeave сам загрузит их и соберёт книгу заново, с картинками и обложкой. Если картинок нет или они не загрузились, нажмите рядом с работой «Обновить» или ещё раз добавьте скачанный файл: тогда у книги появится обложка. Книги, которые вы скачали раньше, сами не изменятся: скачайте их ещё раз.
 
 ### Как установить на Mac
 
@@ -142,7 +142,7 @@ BookWeave нужен тем, кто читает истории, которые 
 - **К GitHub,** где опубликован BookWeave: узнать, нет ли новой версии.
 - **Новое: к сайтам, где авторы хранят картинки.** Обычно это не AO3, а другие сайты, которые выбрал автор. Такой сайт видит название и версию BookWeave и адрес вашего подключения к интернету, как при открытии любой страницы. Кто вы и что читаете, BookWeave ему не сообщает.
 
-Если картинки вам не нужны, нажмите «Настройки» и снимите отметку «Загружать картинки». Если компьютер выходит в интернет через прокси, а также с некоторыми программами VPN картинки не загружаются: вместо них в книге будут описания и ссылки.
+Если картинки вам не нужны, нажмите «Настройки» и снимите отметку «Загружать картинки» и нажмите «Сохранить». Если вы выходите в интернет через прокси или программу VPN, картинки могут не загрузиться: вместо них в книге будут описания и ссылки. Но наверняка их выключает только эта настройка.
 
 ### Что пока не работает
 
@@ -155,10 +155,10 @@ BookWeave нужен тем, кто читает истории, которые 
 
 ### Что ещё не проверено
 
-- **Обновление с одной выпущенной версии на другую.** До сих пор обновляли только пробные сборки.
+- **Обновление с одной выпущенной версии на другую.** До сих пор это проверяли только на версиях, которые не публиковались.
 - **Загрузка с AO3 по ссылке** работает, но пока так загрузили только две работы, и ни одной для взрослых. Если она не получится, добавьте работу скачанным файлом.
 - **Уведомления** видели только на компьютерах для проверок, а не в обычной жизни. Windows иногда не показывает сообщение на экране; тогда оно лежит в центре уведомлений, который открывается справа внизу, у часов.
-- **Запуск вместе с компьютером:** с ним ещё никто не перезагружал компьютер.
+- **Запуск вместе с компьютером:** никто ещё не проверял, откроется ли BookWeave сам после перезагрузки.
 - **Windows:** программа прошла там автоматические проверки, но никто из людей ею ещё не пользовался.
 - **Программы чтения с экрана и читалки:** с ними BookWeave и его книги ещё никто не пробовал.
 
