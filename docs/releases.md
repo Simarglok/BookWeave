@@ -39,7 +39,7 @@ gh run download ID --dir target/scratch/packages                                
 - `bookweave.exe` contains the runtime of Visual C++ (`.cargo/config.toml`). The packaging stops when it asks for a library that is not part of Windows.
 - `tools/update_check.py` then builds an older version from the same commit and has it replace itself with the finished package: see [Updating](#updating).
 - Around that update `tools/notice_check.py` has both versions show real [notifications](notifications.md): it answers the question of macOS, presses a notification, and sees that the finished version may still show them. Nothing in it asks a site. What the notifications look like is in the same pictures.
-- The icons in `icons/` are drawn from `web/icon.svg` by `tools/icons.py`, on a Mac, after a change of the picture.
+- The icons in `icons/` and `icon.png` in the root, which other programs show for the project, are drawn from `web/icon.svg` by `tools/icons.py`, on a Mac, after a change of the picture.
 
 ## Updating
 
