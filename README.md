@@ -6,11 +6,11 @@
 
 BookWeave is a macOS and Windows application for fiction that is published chapter by chapter. You follow a work, and BookWeave keeps one EPUB of it up to date: all chapters, a table of contents and full metadata.
 
-> **Status: the first beta.** You can [download it](https://github.com/Simarglok/BookWeave/releases) for a Mac with Apple silicon and for Windows; [how to install it](#install) is below.
+> **Status: beta.** You can [download it](https://github.com/Simarglok/BookWeave/releases) for a Mac with Apple silicon and for Windows; [how to install it](#install) is below.
 >
-> What works: an icon in the menu bar of macOS or beside the clock on Windows, and a window with your books. Add a work from the Archive of Our Own by its link or as a downloaded file, follow it, see what is new on the site and in the book, update by a button, download the EPUB, remove a work from the list. BookWeave also replaces itself with a newer version at the press of a button. How to use it, and answers to questions, are in the program itself, under "Help".
+> What works: an icon in the menu bar of macOS or beside the clock on Windows, and a window with your books. Add a work from the Archive of Our Own by its link or as a downloaded file, follow it, hear of new chapters by a notification, see what is new on the site and in the book, update by a button, download the EPUB with a cover and the author's pictures, remove a work from the list. BookWeave also replaces itself with a newer version at the press of a button. How to use it, and answers to questions, are in the program itself, under "Help".
 >
-> What has not been tried: no person has loaded a work from the live site of the Archive of Our Own yet; this has been tested only without the site. If it fails, add the work as a downloaded file.
+> What has hardly been tried: loading from the live site of the Archive of Our Own by link has worked, but so far with two works only, and not yet with one for adults. If it fails, add the work as a downloaded file. On Windows the program has passed automatic tests, but no person has used it yet.
 >
 > What does not work yet: Ficbook, Calibre, and following tags and series. Planned for later are a Docker image and a browser extension that hands the open page of the Archive of Our Own over to BookWeave with one press.
 
@@ -101,11 +101,11 @@ cargo run --locked
 
 BookWeave – приложение для macOS и Windows, которое собирает книги, выходящие по главам. Вы подписываетесь на работу, а BookWeave поддерживает один актуальный EPUB: все главы, оглавление и метаданные.
 
-> **Вышла первая бета-версия.** Её можно [скачать](https://github.com/Simarglok/BookWeave/releases) для Mac с процессором Apple и для Windows; [как установить](#установка) – ниже.
+> **Сейчас это бета-версия.** Её можно [скачать](https://github.com/Simarglok/BookWeave/releases) для Mac с процессором Apple и для Windows; [как установить](#установка) – ниже.
 >
-> Что работает: значок в строке меню macOS или у часов Windows и окно с вашими книгами. Можно добавить работу с Archive of Our Own по ссылке или скачанным файлом, отслеживать её, видеть, что нового на сайте и в книге, обновлять кнопкой, скачивать EPUB и убирать работу из списка. Сам BookWeave тоже обновляется кнопкой, когда выходит новая версия. Инструкция и ответы на вопросы есть в самой программе: кнопка «Помощь». Если сайт занят, загрузка может длиться часами: окно можно закрыть, но программа должна работать. Работы для взрослых загружаются только после разрешения в настройках, работы для зарегистрированных пользователей добавляются только файлом.
+> Что работает: значок в строке меню macOS или у часов Windows и окно с вашими книгами. Можно добавить работу с Archive of Our Own по ссылке или скачанным файлом, отслеживать её, получать уведомления о новых главах, видеть, что нового на сайте и в книге, обновлять кнопкой, скачивать EPUB с обложкой и картинками автора и убирать работу из списка. Сам BookWeave тоже обновляется кнопкой, когда выходит новая версия. Инструкция и ответы на вопросы есть в самой программе: кнопка «Помощь». Если сайт занят, загрузка может длиться часами: окно можно закрыть, но программа должна работать. Работы для взрослых загружаются только после разрешения в настройках, работы для зарегистрированных пользователей добавляются только файлом.
 >
-> Что не проверено: никто из людей ещё не загружал работы с настоящего сайта Archive of Our Own, проверки шли без обращения к сайту. Если загрузка не получится, добавьте работу скачанным файлом.
+> Что почти не проверено: загрузка по ссылке с настоящего сайта Archive of Our Own работает, но пока так загрузили только две работы, и ни одной для взрослых. Если загрузка не получится, добавьте работу скачанным файлом. В Windows программа прошла автоматические проверки, но никто из людей ею там ещё не пользовался.
 >
 > Что пока не работает: Ficbook, Calibre, подписки на теги и серии. Позже планируются образ Docker и расширение для браузера, которое одним нажатием передаёт в BookWeave открытую страницу Archive of Our Own.
 >
